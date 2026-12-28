@@ -1,5 +1,7 @@
 # Nutrição em mãos
 
+**Link publicado:** https://befoda.github.io/nutricao-em-maos/ (GitHub Pages, branch `main`, raiz `/` — mesmo fluxo do Life OS)
+
 Aplicativo web para organizar a rotina de uma nutricionista: consultas, pacientes, fichas com alergias, planos alimentares, evolução, notas, pacotes, pagamentos e lista de compras.
 
 - **100% local**: tudo fica no `localStorage` do navegador deste aparelho.
