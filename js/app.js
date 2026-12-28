@@ -1,0 +1,2231 @@
+(function () {
+  "use strict";
+
+  const CFG = window.APP_CONFIG;
+  const D = window.APP_DATA;
+  const STORAGE_KEY = "nutri_em_maos_state_v1";
+
+  const FOOD_MAP = {};
+  D.FOODS.forEach(function (f) { FOOD_MAP[f.id] = f; });
+
+  const STATUS = { confirmada: "Confirmada", aguardando: "Aguardando", concluida: "Concluída", faltou: "Faltou" };
+  const STATUS_ORDER = ["confirmada", "aguardando", "concluida", "faltou"];
+  const APPT_TYPES = { primeira: "Primeira consulta", retorno: "Retorno", online: "Online" };
+
+  let state = null;
+  let ui = {
+    tab: "hoje", sub: null, patientId: null, selectedPlanPatient: null, planId: null,
+    patientSearch: "", foodSearch: "", foodTab: "buscar", phraseText: "", parsedItems: [],
+    evoMetric: "peso", notesPatientId: null, shoppingPlanId: null,
+    modalStack: [], recognition: null
+  };
+
+  function esc(v) {
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function norm(v) {
+    return String(v == null ? "" : v).toLowerCase().normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9\s.,/-]/g, " ")
+      .replace(/\s+/g, " ").trim();
+  }
+  function n(v, digits) {
+    const x = Number(v);
+    if (!isFinite(x)) return "0";
+    const d = digits == null ? 1 : digits;
+    return x.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+  function money(v) {
+    return Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+  function todayISO() { return D.isoDate(new Date()); }
+  function parseISO(iso) {
+    const p = String(iso || "").split("-");
+    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0);
+  }
+  function dateBR(iso) {
+    if (!iso) return "—";
+    const d = parseISO(iso);
+    if (isNaN(d.getTime())) return iso;
+    return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
+  }
+  function dateShort(iso) {
+    if (!iso) return "—";
+    const d = parseISO(iso);
+    if (isNaN(d.getTime())) return iso;
+    return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
+  }
+  function dateLong(iso) {
+    const d = parseISO(iso);
+    if (isNaN(d.getTime())) return dateBR(iso);
+    return d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+  }
+  function daysBetween(isoA, isoB) {
+    return Math.round((parseISO(isoA) - parseISO(isoB)) / 86400000);
+  }
+  function dateOffset(days) {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() + days);
+    return D.isoDate(d);
+  }
+  function initials(name) {
+    const parts = String(name || "?").trim().split(/\s+/);
+    return ((parts[0] || "")[0] || "?") + ((parts.length > 1 ? parts[parts.length - 1][0] : "") || "");
+  }
+  function uid(prefix) { return D.uid(prefix); }
+  function cfg() {
+    return Object.assign({
+      professionalName: CFG.professionalName || "Nutricionista",
+      professionalRole: CFG.professionalRole || "Nutricionista",
+      giftSignature: CFG.giftSignature || "",
+      defaultTheme: CFG.defaultTheme || "salvia",
+      appName: CFG.appName || "Nutrição em mãos"
+    }, state.config || {});
+  }
+
+  function icon(name) {
+    const paths = {
+      home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/>',
+      users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6"/><path d="M17.5 14.2A6 6 0 0 1 21.5 20"/>',
+      plan: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h7"/>',
+      chart: '<path d="M3 20h18"/><path d="m4 15 5-5 4 3 7-8"/>',
+      more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+      back: '<path d="m15 18-6-6 6-6"/>',
+      chevron: '<path d="m9 18 6-6-6-6"/>',
+      calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+      check: '<path d="m5 13 4 4L19 7"/>',
+      close: '<path d="M18 6 6 18M6 6l12 12"/>',
+      edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/>',
+      trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/>',
+      copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+      doc: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+      note: '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 11h8M8 15h6"/>',
+      shield: '<path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+      swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
+      sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+      mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+      alert: '<path d="M12 3 2 20h20z"/><path d="M12 9v5M12 17h.01"/>',
+      info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+      heart: '<path d="M12 20s-7-4.5-7-9.5a4 4 0 0 1 7-2.6 4 4 0 0 1 7 2.6C19 15.5 12 20 12 20z"/>',
+      wallet: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 14h2"/>',
+      box: '<path d="M3 8 12 3l9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+      download: '<path d="M12 3v12m-4-4 4 4 4-4M4 19h16"/>',
+      upload: '<path d="M12 17V5m-4 4 4-4 4 4M4 19h16"/>',
+      tune: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+      spark: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+      eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>',
+      eyeOff: '<path d="M3 3l18 18M10.6 6.2A10.8 10.8 0 0 1 12 6c6.5 0 10 6 10 6a18 18 0 0 1-3.2 3.7M6.5 8.3A18 18 0 0 0 2 12s3.5 6 10 6c1.2 0 2.3-.2 3.3-.5"/>',
+      cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.5h11L21 7H6"/>'
+    };
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || paths.info) + '</svg>';
+  }
+
+  function toast(msg, isErr) {
+    const root = document.getElementById("toast-root");
+    if (!root) return;
+    const el = document.createElement("div");
+    el.className = "toast" + (isErr ? " err" : "");
+    el.textContent = msg;
+    root.appendChild(el);
+    setTimeout(function () { el.remove(); }, 3200);
+  }
+  function fallbackCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); toast("Copiado para a área de transferência."); }
+    catch (e) { toast("Não foi possível copiar automaticamente. Selecione o texto e copie.", true); }
+    ta.remove();
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast("Copiado para a área de transferência."); }, function () { fallbackCopy(text); });
+    } else fallbackCopy(text);
+  }
+  function downloadFile(name, content, mime) {
+    const blob = new Blob([content], { type: mime || "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.patients)) {
+          ["appointments", "plans", "notes", "evolutions", "packages", "payments"].forEach(function (k) {
+            if (!Array.isArray(parsed[k])) parsed[k] = [];
+          });
+          if (!parsed.config || typeof parsed.config !== "object") parsed.config = {};
+          if (!parsed.shoppingChecked || typeof parsed.shoppingChecked !== "object") parsed.shoppingChecked = {};
+          return parsed;
+        }
+      }
+    } catch (e) { console.warn("Não foi possível ler o localStorage:", e); }
+    return D.sampleState();
+  }
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    catch (e) { toast("Não foi possível salvar neste navegador: " + e.message, true); }
+  }
+  function applyTheme() {
+    const theme = cfg().defaultTheme;
+    const valid = CFG.themes.some(function (t) { return t.id === theme; });
+    document.documentElement.setAttribute("data-theme", valid ? theme : "salvia");
+    document.title = cfg().appName;
+  }
+
+  function getPatient(id) { return state.patients.find(function (p) { return p.id === id; }) || null; }
+  function getPlan(id) { return state.plans.find(function (p) { return p.id === id; }) || null; }
+  function patientName(id) { const p = getPatient(id); return p ? p.name : "Paciente removido"; }
+  function patientAllergenKeys(p) {
+    if (!p) return [];
+    const txt = norm((p.allergies || []).concat(p.intolerances || []).join(" "));
+    return Object.keys(D.ALLERGEN_LABELS).filter(function (k) {
+      const nk = norm(k);
+      const singular = nk.endsWith("s") ? nk.slice(0, -1) : nk;
+      return txt.includes(nk) || txt.includes(singular);
+    });
+  }
+  function allergenConflict(food, patient) {
+    if (!food || !patient) return [];
+    const pk = patientAllergenKeys(patient);
+    return (food.allergens || []).filter(function (a) { return pk.includes(a); });
+  }
+  function allergenLabelList(keys) {
+    return keys.map(function (k) { return D.ALLERGEN_LABELS[k] || k; }).join(", ");
+  }
+  function foodUnits(food) { return food ? [{ label: "100 g", grams: 100 }].concat(food.portions || []) : []; }
+  function pluralizeUnit(label) {
+    if (label.indexOf("colher") === 0) return label.replace("colher", "colheres");
+    if (label === "xícara") return "xícaras";
+    if (label === "fatia") return "fatias";
+    if (label === "porção") return "porções";
+    return label + "s";
+  }
+  function bestMeasure(food, grams) {
+    const units = (food.portions || []).slice().sort(function (a, b) { return Math.abs(a.grams - grams) - Math.abs(b.grams - grams); });
+    if (!units.length) return n(grams, 0) + " g";
+    const u = units[0];
+    const count = grams / u.grams;
+    const rounded = Math.round(count * 4) / 4;
+    const formatted = n(rounded, rounded % 1 === 0 ? 0 : 2);
+    return formatted + " " + (count > 1.05 ? pluralizeUnit(u.label) : u.label) + " (" + n(grams, 0) + " g)";
+  }
+  function itemMacros(item) {
+    const f = FOOD_MAP[item.foodId];
+    if (!f) return { kcal: 0, p: 0, c: 0, fat: 0 };
+    const r = Number(item.grams || 0) / 100;
+    return { kcal: f.kcal * r, p: f.p * r, c: f.c * r, fat: f.fat * r };
+  }
+  function sumMacros(items) {
+    const t = { kcal: 0, p: 0, c: 0, fat: 0 };
+    (items || []).forEach(function (it) {
+      const m = itemMacros(it);
+      t.kcal += m.kcal; t.p += m.p; t.c += m.c; t.fat += m.fat;
+    });
+    return t;
+  }
+  function mealTotals(meal) { return sumMacros(meal.items); }
+  function planTotals(plan) {
+    const t = { kcal: 0, p: 0, c: 0, fat: 0 };
+    (plan.meals || []).forEach(function (m) {
+      const mt = mealTotals(m);
+      t.kcal += mt.kcal; t.p += mt.p; t.c += mt.c; t.fat += mt.fat;
+    });
+    return t;
+  }
+  function activePlan() {
+    if (ui.planId) { const p = getPlan(ui.planId); if (p) return p; }
+    return state.plans[0] || null;
+  }
+  function plansForPatient(pid) { return state.plans.filter(function (p) { return p.patientId === pid; }); }
+  function evolutionsForPatient(pid) {
+    return state.evolutions.filter(function (e) { return e.patientId === pid; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
+  function appointmentsSorted() {
+    return state.appointments.slice().sort(function (a, b) {
+      return (a.date + " " + a.time).localeCompare(b.date + " " + b.time);
+    });
+  }
+  function packageStatus(pkg) {
+    const left = Math.max(0, Number(pkg.total) - Number(pkg.used));
+    const days = daysBetween(pkg.expiresAt, todayISO());
+    if (left <= 0) return { key: "acabou", label: "Encerrado" };
+    if (days < 0) return { key: "vencido", label: "Vencido" };
+    if (left <= 2 || days <= 14) return { key: "vencendo", label: days <= 14 ? "Vencendo em " + days + "d" : "Acabando" };
+    return { key: "ok", label: "Em dia" };
+  }
+  function paymentStatus(pay) {
+    if (pay.paid) return { key: "pago", label: "Pago" };
+    const days = daysBetween(pay.dueDate, todayISO());
+    if (days > 0) return { key: "vencido", label: "Vencido há " + days + "d" };
+    if (days === 0) return { key: "pendente", label: "Vence hoje" };
+    return { key: "pendente", label: "Pendente" };
+  }
+  function alertPackages() {
+    return state.packages.filter(function (p) { return ["vencendo", "vencido", "acabou"].indexOf(packageStatus(p).key) >= 0; });
+  }
+  function pendingPayments() { return state.payments.filter(function (p) { return !p.paid; }); }
+
+  function openModal(title, bodyHTML, footHTML, opts) {
+    opts = opts || {};
+    const root = document.getElementById("modal-root");
+    const wrap = document.createElement("div");
+    wrap.className = "modal-backdrop";
+    wrap.setAttribute("data-backdrop", "1");
+    wrap.innerHTML =
+      '<div class="modal" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
+        '<div class="modal-head"><h2>' + esc(title) + '</h2>' +
+          '<button type="button" class="icon-btn" data-act="close-modal" aria-label="Fechar">' + icon("close") + '</button>' +
+        '</div>' +
+        '<div class="modal-body">' + bodyHTML + '</div>' +
+        (footHTML ? '<div class="modal-foot">' + footHTML + '</div>' : '') +
+      '</div>';
+    root.appendChild(wrap);
+    ui.modalStack.push(wrap);
+    const focusEl = wrap.querySelector("input:not([type=hidden]), textarea, select, button:not([data-act='close-modal'])");
+    if (focusEl && !opts.noFocus) setTimeout(function () { focusEl.focus(); }, 40);
+    return wrap;
+  }
+  function closeModal(modalEl) {
+    const root = document.getElementById("modal-root");
+    if (modalEl) {
+      const idx = ui.modalStack.indexOf(modalEl);
+      if (idx >= 0) ui.modalStack.splice(idx, 1);
+      modalEl.remove();
+    } else if (ui.modalStack.length) {
+      ui.modalStack.pop().remove();
+    }
+    if (!root.querySelector(".modal-backdrop") && ui.recognition) {
+      try { ui.recognition.stop(); } catch (e) {}
+      ui.recognition = null;
+    }
+  }
+  function confirmAction(title, message, onConfirm, opts) {
+    opts = opts || {};
+    const requireType = opts.requireType || null;
+    const body =
+      '<div class="' + (opts.danger ? "alert-box" : "info-box") + '">' + icon(opts.danger ? "alert" : "info") +
+        '<div><strong>' + esc(message) + '</strong>' + (opts.extra ? '<div style="margin-top:8px">' + opts.extra + '</div>' : '') + '</div></div>' +
+      (requireType ? '<div class="field" style="margin-top:14px"><label for="confirm-type">Digite <strong>' + esc(requireType) + '</strong> para confirmar</label><input type="text" id="confirm-type" autocomplete="off"></div>' : '');
+    const foot =
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="button" class="btn ' + (opts.danger ? "btn-danger" : "") + '" data-act="confirm-yes">' + esc(opts.okLabel || "Confirmar") + '</button>';
+    const wrap = openModal(title, body, foot, { noFocus: !requireType });
+    wrap.querySelector("[data-act='confirm-yes']").addEventListener("click", function () {
+      if (requireType && wrap.querySelector("#confirm-type").value.trim() !== requireType) {
+        toast("Texto de confirmação incorreto.", true);
+        return;
+      }
+      closeModal(wrap);
+      onConfirm();
+    });
+  }
+  function fieldHTML(name, label, value, opts) {
+    opts = opts || {};
+    const type = opts.type || "text";
+    let input;
+    if (type === "textarea") {
+      input = '<textarea id="f-' + name + '" name="' + name + '" placeholder="' + esc(opts.placeholder || "") + '">' + esc(value || "") + '</textarea>';
+    } else if (type === "select") {
+      input = '<select id="f-' + name + '" name="' + name + '">' + (opts.options || []).map(function (o) {
+        const v = typeof o === "string" ? o : o.value;
+        const l = typeof o === "string" ? o : o.label;
+        return '<option value="' + esc(v) + '"' + (String(value) === String(v) ? " selected" : "") + '>' + esc(l) + '</option>';
+      }).join("") + '</select>';
+    } else {
+      input = '<input id="f-' + name + '" name="' + name + '" type="' + type + '" value="' + esc(value == null ? "" : value) + '"' +
+        (opts.step ? ' step="' + opts.step + '"' : '') +
+        (opts.min != null ? ' min="' + opts.min + '"' : '') +
+        (opts.placeholder ? ' placeholder="' + esc(opts.placeholder) + '"' : '') + '>';
+    }
+    return '<div class="field" data-field="' + name + '"><label for="f-' + name + '">' + esc(label) + '</label>' + input +
+      (opts.hint ? '<div class="field-hint">' + esc(opts.hint) + '</div>' : '') +
+      '<div class="field-error">' + esc(opts.error || "Preencha este campo corretamente.") + '</div></div>';
+  }
+  function markInvalid(form, name) {
+    const f = form.querySelector('[data-field="' + name + '"]');
+    if (f) { f.classList.add("invalid"); const inp = f.querySelector("input,select,textarea"); if (inp) inp.focus(); }
+  }
+  function clearInvalid(form) { form.querySelectorAll(".field.invalid").forEach(function (f) { f.classList.remove("invalid"); }); }
+  function formNum(form, name, fallback) {
+    const v = form.elements[name] ? Number(String(form.elements[name].value).replace(",", ".")) : NaN;
+    return isFinite(v) ? v : (fallback || 0);
+  }
+  function splitCSV(v) {
+    return String(v || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function navItems() {
+    return [
+      { id: "hoje", label: "Hoje", icon: "home" },
+      { id: "pacientes", label: "Pacientes", icon: "users" },
+      { id: "plano", label: "Plano", icon: "plan" },
+      { id: "evolucao", label: "Evolução", icon: "chart" },
+      { id: "mais", label: "Mais", icon: "more" }
+    ];
+  }
+  function headerInfo() {
+    const c = cfg();
+    if (ui.tab === "hoje") return { eyebrow: "", title: "" };
+    const map = { pacientes: "Pacientes", plano: "Plano alimentar", evolucao: "Evolução", mais: "Mais" };
+    let title = map[ui.tab] || "";
+    if (ui.sub) {
+      const subs = {
+        "paciente-ficha": patientName(ui.patientId),
+        "notes": "Notas de consulta", "retornos": "Retornos", "packages": "Pacotes",
+        "payments": "Pagamentos", "shopping": "Lista de compras", "settings": "Configurações",
+        "privacy": "Privacidade"
+      };
+      title = subs[ui.sub] || title;
+    }
+    return { eyebrow: c.professionalName + " · " + c.professionalRole, title: title, back: !!ui.sub };
+  }
+  function renderShell() {
+    const h = headerInfo();
+    document.getElementById("topbar").innerHTML =
+      '<div class="topbar-row">' +
+        (h.back ? '<button type="button" class="icon-btn" data-act="back" aria-label="Voltar">' + icon("back") + '</button>' : '') +
+        '<div class="topbar-title">' + (h.eyebrow ? '<span class="eyebrow">' + esc(h.eyebrow) + '</span>' : '') +
+          (h.title ? '<strong>' + esc(h.title) + '</strong>' : '') + '</div>' +
+        (h.back ? '' : '<span class="badge badge-brand">' + icon("shield") + ' Local</span>') +
+      '</div>';
+    document.getElementById("bottomnav").innerHTML = navItems().map(function (it) {
+      return '<button type="button" class="nav-item" data-act="tab" data-tab="' + it.id + '"' +
+        (ui.tab === it.id ? ' aria-current="page"' : '') + '>' + icon(it.icon) + '<span>' + it.label + '</span></button>';
+    }).join("");
+  }
+  function footerNote() {
+    const sig = cfg().giftSignature;
+    return '<div class="footer-note">' + (sig ? '<span class="heart">' + icon("heart") + '</span> ' + esc(sig) : '') + '</div>';
+  }
+  function emptyState(title, text, actionLabel, act, extraAttrs) {
+    return '<div class="ghost-empty"><div class="empty-icon">' + icon("spark") + '</div>' +
+      '<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p>' +
+      (actionLabel ? '<button type="button" class="btn" data-act="' + act + '"' + (extraAttrs || "") + '>' + esc(actionLabel) + '</button>' : '') +
+      '</div>';
+  }
+  function render() {
+    applyTheme();
+    renderShell();
+    const view = document.getElementById("view");
+    let html = "";
+    if (ui.tab === "hoje") html = viewHoje();
+    else if (ui.tab === "pacientes") html = ui.sub === "paciente-ficha" && getPatient(ui.patientId) ? viewPatientFicha() : viewPacientes();
+    else if (ui.tab === "plano") html = viewPlano();
+    else if (ui.tab === "evolucao") html = viewEvolucao();
+    else if (ui.tab === "mais") html = viewMais();
+    view.innerHTML = html + footerNote();
+  }
+
+  function statusBtn(appt) {
+    const cls = appt.status === "confirmada" ? "status-confirmada" :
+      appt.status === "concluida" ? "status-concluida" :
+      appt.status === "faltou" ? "status-faltou" : "status-aguardando";
+    return '<button type="button" class="status-btn ' + cls + '" data-act="cycle-appt" data-id="' + esc(appt.id) + '" title="Toque para mudar o status">' +
+      esc(STATUS[appt.status] || appt.status) + '</button>';
+  }
+  function viewHoje() {
+    const c = cfg(), today = todayISO();
+    const todays = appointmentsSorted().filter(function (a) { return a.date === today; });
+    const next7 = appointmentsSorted().filter(function (a) {
+      return a.type === "retorno" && a.date >= today && daysBetween(a.date, today) <= 7 && a.status !== "concluida";
+    });
+    const pend = pendingPayments();
+    const warnPkg = alertPackages();
+    const hour = new Date().getHours();
+    const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
+
+    let html =
+      '<div class="hero-greeting">' +
+        '<h1>' + esc(greeting) + ', ' + esc(c.professionalName) + '</h1>' +
+        '<div class="hero-date">' + esc(dateLong(today)) + '</div>' +
+        '<div class="hero-note">' + icon("spark") + ' Seu dia organizado, um passo de cada vez.</div>' +
+        '<div class="hero-actions">' +
+          '<button type="button" class="btn" data-act="new-appt">' + icon("plus") + ' Nova consulta</button>' +
+          '<button type="button" class="btn btn-outline-hero" data-act="start-plan">' + icon("plan") + ' Começar plano alimentar</button>' +
+        '</div>' +
+      '</div>';
+
+    html += '<div class="section"><div class="section-head"><h2>Resumo rápido</h2></div><div class="stat-grid">' +
+      '<button type="button" class="stat" data-act="scroll-consultas">' +
+        '<div class="stat-head"><span>Consultas hoje</span>' + icon("calendar") + '</div>' +
+        '<div class="stat-value num">' + todays.length + '</div><div class="stat-foot">Toque para ver a lista</div></button>' +
+      '<button type="button" class="stat" data-act="go-sub" data-tab="mais" data-sub="retornos">' +
+        '<div class="stat-head"><span>Retornos próximos</span>' + icon("users") + '</div>' +
+        '<div class="stat-value num">' + next7.length + '</div><div class="stat-foot">Próximos 7 dias</div></button>' +
+      '<button type="button" class="stat ' + (warnPkg.length ? "warn" : "") + '" data-act="go-sub" data-tab="mais" data-sub="packages">' +
+        '<div class="stat-head"><span>Pacotes vencendo</span>' + icon("box") + '</div>' +
+        '<div class="stat-value num">' + warnPkg.length + '</div><div class="stat-foot">Atenção aos prazos</div></button>' +
+      '<button type="button" class="stat ' + (pend.length ? "alert" : "") + '" data-act="go-sub" data-tab="mais" data-sub="payments">' +
+        '<div class="stat-head"><span>Pagamentos pendentes</span>' + icon("wallet") + '</div>' +
+        '<div class="stat-value num">' + pend.length + '</div><div class="stat-foot">' + money(pend.reduce(function (s, p) { return s + Number(p.amount || 0); }, 0)) + ' a receber</div></button>' +
+      '</div></div>';
+
+    html += '<div class="section" id="consultas"><div class="section-head"><div><h2>Consultas de hoje</h2>' +
+      '<div class="section-sub">' + esc(dateBR(today)) + ' · toque no status para alterar</div></div>' +
+      '<button type="button" class="btn btn-sm btn-soft" data-act="new-appt">' + icon("plus") + ' Adicionar</button></div>';
+    if (!todays.length) {
+      html += emptyState("Nenhuma consulta hoje", "Aproveite para organizar os planos ou cadastrar um paciente.", "Adicionar consulta", "new-appt");
+    } else {
+      html += '<div class="card">' + todays.map(function (a) {
+        const p = getPatient(a.patientId);
+        return '<div class="list-item">' +
+          '<div class="avatar">' + esc(initials(p ? p.name : "?")) + '</div>' +
+          '<div class="item-main"><div class="item-title">' + esc(p ? p.name : "Paciente removido") + '</div>' +
+          '<div class="item-sub">' + esc(APPT_TYPES[a.type] || a.type) + ' · ' + esc(a.time) + '</div></div>' +
+          '<div class="item-side">' + statusBtn(a) + '</div></div>';
+      }).join("") + '</div>';
+    }
+    html += '</div>';
+
+    const upComing = appointmentsSorted().filter(function (a) { return a.date > today && a.status !== "concluida"; }).slice(0, 5);
+    if (upComing.length) {
+      html += '<div class="section"><div class="section-head"><h2>Próximas consultas</h2></div><div class="card">' +
+        upComing.map(function (a) {
+          return '<div class="list-item"><div class="avatar avatar-warn">' + esc(dateShort(a.date)) + '</div>' +
+            '<div class="item-main"><div class="item-title">' + esc(patientName(a.patientId)) + '</div>' +
+            '<div class="item-sub">' + esc(dateBR(a.date)) + ' · ' + esc(a.time) + ' · ' + esc(APPT_TYPES[a.type] || a.type) + '</div></div>' +
+            '<div class="item-side">' + statusBtn(a) + '</div></div>';
+        }).join("") + '</div></div>';
+    }
+    return html;
+  }
+
+  function viewPacientes() {
+    const q = norm(ui.patientSearch);
+    const list = state.patients.filter(function (p) { return !q || norm(p.name).includes(q) || norm(p.goal).includes(q); })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, "pt-BR"); });
+    let html = '<div class="section"><div class="section-head"><div><h2>' + state.patients.length + ' pacientes</h2>' +
+      '<div class="section-sub">Fichas com alergias, planos, notas e evolução</div></div>' +
+      '<button type="button" class="btn btn-sm" data-act="new-patient">' + icon("plus") + ' Novo paciente</button></div>';
+    html += '<div class="search-wrap">' + icon("search") +
+      '<input type="search" id="patient-search" data-live="patient-search" value="' + esc(ui.patientSearch) + '" placeholder="Buscar por nome ou objetivo" aria-label="Buscar pacientes"></div>';
+    html += '<div id="patients-list">' + patientListHTML(list) + '</div></div>';
+    return html;
+  }
+  function patientListHTML(list) {
+    if (!list.length) return emptyState("Nenhum paciente encontrado", "Cadastre um paciente ou ajuste a busca.", "Novo paciente", "new-patient");
+    return '<div class="card">' + list.map(function (p) {
+      const alg = patientAllergenKeys(p);
+      return '<div class="list-item">' +
+        '<button type="button" class="avatar" data-act="open-patient" data-id="' + esc(p.id) + '" aria-label="Abrir ficha de ' + esc(p.name) + '">' + esc(initials(p.name)) + '</button>' +
+        '<button type="button" class="item-main" style="border:0;background:none;text-align:left;padding:0" data-act="open-patient" data-id="' + esc(p.id) + '">' +
+          '<div class="item-title">' + esc(p.name) + '</div>' +
+          '<div class="item-sub">' + esc(p.goal || "Sem objetivo informado") + ' · ' + n(p.weight, 1) + ' kg</div></button>' +
+        '<div class="item-side">' + (alg.length ? '<span class="badge badge-danger">' + icon("alert") + ' ' + alg.length + '</span>' : icon("chevron")) + '</div></div>';
+    }).join("") + '</div>';
+  }
+  function variationText(a, b, unit) {
+    if (a == null || b == null) return "—";
+    const d = Number(b) - Number(a);
+    const arrow = d > 0 ? "↑" : d < 0 ? "↓" : "→";
+    return arrow + " " + (d > 0 ? "+" : "") + n(d, 1) + unit;
+  }
+  function viewPatientFicha() {
+    const p = getPatient(ui.patientId);
+    if (!p) return viewPacientes();
+    const alg = patientAllergenKeys(p);
+    const plans = plansForPatient(p.id);
+    const notes = state.notes.filter(function (x) { return x.patientId === p.id; }).sort(function (a, b) { return b.date.localeCompare(a.date); });
+    const evos = evolutionsForPatient(p.id);
+    const pkgs = state.packages.filter(function (x) { return x.patientId === p.id; });
+    const pays = state.payments.filter(function (x) { return x.patientId === p.id; });
+
+    let html = '<div class="section"><div class="card card-tint"><div class="row-between">' +
+      '<div class="row"><div class="avatar">' + esc(initials(p.name)) + '</div><div><h2>' + esc(p.name) + '</h2>' +
+      '<div class="small muted">' + esc(p.age || "—") + ' anos · ' + esc(p.sex || "—") + ' · ' + esc(p.goal || "Sem objetivo") + '</div></div></div>' +
+      '<div class="row"><button type="button" class="icon-btn" data-act="edit-patient" data-id="' + esc(p.id) + '" aria-label="Editar paciente">' + icon("edit") + '</button>' +
+      '<button type="button" class="icon-btn" data-act="delete-patient" data-id="' + esc(p.id) + '" aria-label="Excluir paciente">' + icon("trash") + '</button></div>' +
+      '</div><div class="divider"></div><div class="grid-3">' +
+        '<div><div class="eyebrow">Altura</div><div class="strong num">' + esc(p.height || "—") + ' cm</div></div>' +
+        '<div><div class="eyebrow">Peso atual</div><div class="strong num">' + (p.hideWeight ? "Oculto" : n(p.weight, 1) + " kg") + '</div></div>' +
+        '<div><div class="eyebrow">Meta diária</div><div class="strong num">' + n((p.target && p.target.kcal) || 0, 0) + ' kcal</div></div>' +
+      '</div></div>';
+    if (alg.length) {
+      html += '<div class="card card-danger"><div class="row" style="align-items:flex-start">' + icon("alert") +
+        '<div><strong>Alergias e intolerâncias em destaque</strong>' +
+        '<div class="small" style="margin-top:4px">' + esc(allergenLabelList(alg)) + '</div>' +
+        '<div class="tiny" style="margin-top:4px">O app avisará antes de adicionar alimentos com esses alérgenos.</div></div></div></div>';
+    }
+    html += '</div>';
+
+    html += '<div class="section"><div class="section-head"><h2>Planos alimentares (' + plans.length + ')</h2>' +
+      '<button type="button" class="btn btn-sm btn-soft" data-act="new-plan-for" data-id="' + esc(p.id) + '">' + icon("plus") + ' Novo plano</button></div>';
+    if (!plans.length) html += emptyState("Sem planos ainda", "Crie o primeiro plano alimentar para este paciente.", "Criar plano", "new-plan-for", ' data-id="' + esc(p.id) + '"');
+    else html += '<div class="card">' + plans.map(function (pl) {
+      const t = planTotals(pl);
+      return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(pl.name) + '</div>' +
+        '<div class="item-sub">' + n(t.kcal, 0) + ' kcal · ' + n(t.p, 0) + ' g proteína · ' + (pl.meals || []).length + ' refeições</div></div>' +
+        '<button type="button" class="btn btn-sm btn-secondary" data-act="open-plan" data-id="' + esc(pl.id) + '">Abrir</button></div>';
+    }).join("") + '</div>';
+    html += '</div>';
+
+    html += '<div class="section"><div class="section-head"><h2>Notas de consulta (' + notes.length + ')</h2>' +
+      '<button type="button" class="btn btn-sm btn-soft" data-act="new-note-for" data-id="' + esc(p.id) + '">' + icon("plus") + ' Nova nota</button></div>';
+    if (!notes.length) html += '<div class="card small muted">Nenhuma nota registrada.</div>';
+    else html += '<div class="card">' + notes.map(function (nt) {
+      return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(dateBR(nt.date)) + '</div>' +
+        '<div class="item-sub">' + esc(String(nt.text || "").slice(0, 100)) + (String(nt.text || "").length > 100 ? "…" : "") + '</div></div>' +
+        '<button type="button" class="btn btn-sm btn-ghost" data-act="edit-note" data-id="' + esc(nt.id) + '">Abrir</button></div>';
+    }).join("") + '</div>';
+    html += '</div>';
+
+    html += '<div class="section"><div class="section-head"><h2>Evolução</h2>' +
+      '<button type="button" class="btn btn-sm btn-soft" data-act="open-evo-for" data-id="' + esc(p.id) + '">Ver gráfico</button></div>';
+    if (!evos.length) html += '<div class="card small muted">Nenhuma medição registrada.</div>';
+    else {
+      const first = evos[0], last = evos[evos.length - 1];
+      html += '<div class="card"><div class="small muted">De ' + esc(dateBR(first.date)) + ' a ' + esc(dateBR(last.date)) + '</div>' +
+        '<div class="grid-3" style="margin-top:10px">' +
+        '<div><div class="eyebrow">Peso</div><div class="strong num">' + (p.hideWeight ? "Oculto" : n(last.weight, 1) + " kg") + '</div><div class="tiny muted">' + (p.hideWeight ? "Modo tendência" : variationText(first.weight, last.weight, " kg")) + '</div></div>' +
+        '<div><div class="eyebrow">Cintura</div><div class="strong num">' + n(last.waist, 1) + ' cm</div><div class="tiny muted">' + variationText(first.waist, last.waist, " cm") + '</div></div>' +
+        '<div><div class="eyebrow">Massa magra</div><div class="strong num">' + n(last.leanMass, 1) + ' kg</div><div class="tiny muted">' + variationText(first.leanMass, last.leanMass, " kg") + '</div></div>' +
+        '</div></div>';
+    }
+    html += '</div>';
+
+    html += '<div class="section"><div class="section-head"><h2>Pacotes e pagamentos</h2></div><div class="grid-2">' +
+      '<div class="card"><div class="eyebrow" style="margin-bottom:8px">Pacotes</div>' +
+      (pkgs.length ? pkgs.map(function (pk) {
+        const st = packageStatus(pk);
+        return '<div class="small" style="padding:6px 0;border-bottom:1px solid var(--line)"><strong>' + esc(pk.name) + '</strong><br>' +
+          Math.max(0, pk.total - pk.used) + ' de ' + pk.total + ' restantes · ' + esc(dateBR(pk.expiresAt)) +
+          ' <span class="badge ' + (st.key === "ok" ? "badge-ok" : "badge-warn") + '">' + esc(st.label) + '</span></div>';
+      }).join("") : '<div class="small muted">Nenhum pacote.</div>') + '</div>' +
+      '<div class="card"><div class="eyebrow" style="margin-bottom:8px">Pagamentos</div>' +
+      (pays.length ? pays.map(function (py) {
+        const st = paymentStatus(py);
+        return '<div class="small" style="padding:6px 0;border-bottom:1px solid var(--line)"><strong>' + money(py.amount) + '</strong> · ' + esc(py.description || "") + '<br>' +
+          esc(dateBR(py.dueDate)) + ' <span class="badge ' + (py.paid ? "badge-ok" : "badge-danger") + '">' + esc(st.label) + '</span></div>';
+      }).join("") : '<div class="small muted">Nenhum pagamento.</div>') + '</div>' +
+      '</div></div>';
+    return html;
+  }
+
+  function targetRow(label, actual, target) {
+    const pct = target > 0 ? Math.min(100, Math.round(actual / target * 100)) : 0;
+    const diff = actual - target;
+    return '<div style="margin-top:12px"><div class="row-between small"><span>' + label + '</span>' +
+      '<span class="strong num">' + n(actual, 0) + ' / ' + n(target, 0) + ' · ' + (diff > 0 ? "+" : "") + n(diff, 0) + '</span></div>' +
+      '<div class="progress ' + (diff > 0 ? "over" : "") + '"><span style="width:' + pct + '%"></span></div></div>';
+  }
+  function viewPlano() {
+    if (!state.patients.length) return emptyState("Cadastre um paciente primeiro", "Os planos alimentares são criados para um paciente.", "Novo paciente", "new-patient");
+    if (!state.plans.length) return '<div class="section-head"><h2>Planos alimentares</h2></div>' +
+      emptyState("Nenhum plano criado", "Monte um plano com refeições, alimentos e metas calculadas automaticamente.", "Criar plano alimentar", "new-plan");
+
+    const plan = activePlan();
+    if (!plan) return "";
+    const patient = getPatient(plan.patientId);
+    const t = planTotals(plan);
+    const target = plan.target || { kcal: 2000, p: 100, c: 200, f: 60 };
+    const alg = patientAllergenKeys(patient);
+    const pidForSelect = ui.selectedPlanPatient || (patient ? patient.id : state.patients[0].id);
+
+    let html = '<div class="section">' +
+      '<div class="row-between" style="margin-bottom:10px"><div class="eyebrow">Paciente e plano</div>' +
+      '<button type="button" class="btn btn-sm btn-secondary" data-act="manage-plan" data-id="' + esc(plan.id) + '">' + icon("sliders") + ' Gerenciar</button></div>' +
+      '<div class="grid-2">' +
+        '<div><label class="field-label" for="plan-patient-sel">Paciente</label><select id="plan-patient-sel" data-act="switch-plan-patient">' +
+          state.patients.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === pidForSelect ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") +
+        '</select></div>' +
+        '<div><label class="field-label" for="plan-sel">Plano</label><select id="plan-sel" data-act="switch-plan">' +
+          plansForPatient(pidForSelect).map(function (pl) {
+            return '<option value="' + esc(pl.id) + '"' + (pl.id === plan.id ? " selected" : "") + '>' + esc(pl.name) + '</option>';
+          }).join("") + '</select></div>' +
+      '</div></div>';
+
+    if (patient && alg.length) {
+      html += '<div class="alert-box" style="margin-bottom:14px">' + icon("alert") +
+        '<div><strong>Atenção às alergias de ' + esc(patient.name) + '</strong><div>' + esc(allergenLabelList(alg)) +
+        ' — o app avisa antes de adicionar alimentos com esses alérgenos.</div></div></div>';
+    }
+
+    html += '<div class="card card-tint" style="margin-bottom:14px"><div class="row-between">' +
+      '<div><div class="eyebrow">Totais do dia</div><h2 class="num">' + n(t.kcal, 0) + ' kcal</h2>' +
+      '<div class="small muted">Meta: ' + n(target.kcal, 0) + ' kcal · ' +
+      (t.kcal - target.kcal > 0 ? "+" : "") + n(t.kcal - target.kcal, 0) + ' kcal em relação à meta</div></div>' +
+      '<button type="button" class="btn btn-sm btn-soft" data-act="edit-target" data-id="' + esc(plan.id) + '">' + icon("tune") + ' Meta</button></div>' +
+      targetRow("Proteínas (g)", t.p, target.p) +
+      targetRow("Carboidratos (g)", t.c, target.c) +
+      targetRow("Gorduras (g)", t.fat, target.f) +
+      '<div class="row" style="margin-top:16px">' +
+        '<button type="button" class="btn btn-sm" data-act="adjust-target" data-id="' + esc(plan.id) + '">' + icon("sliders") + ' Ajustar para a meta</button>' +
+        '<button type="button" class="btn btn-sm btn-secondary" data-act="export-plan" data-id="' + esc(plan.id) + '">' + icon("doc") + ' Exportar / Compartilhar</button>' +
+        '<button type="button" class="btn btn-sm btn-secondary" data-act="open-shopping-for" data-id="' + esc(plan.id) + '">' + icon("cart") + ' Compras</button>' +
+      '</div></div>';
+
+    (plan.meals || []).forEach(function (meal) {
+      const mt = mealTotals(meal);
+      html += '<div class="card meal-card"><div class="meal-head"><div><div class="meal-title">' + esc(meal.name) + '</div>' +
+        '<div class="small muted num">' + n(mt.kcal, 0) + ' kcal · P ' + n(mt.p, 0) + 'g · C ' + n(mt.c, 0) + 'g · G ' + n(mt.fat, 0) + 'g</div></div>' +
+        '<div class="row">' +
+          '<button type="button" class="icon-btn" data-act="rename-meal" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '" aria-label="Renomear refeição">' + icon("edit") + '</button>' +
+          '<button type="button" class="icon-btn" data-act="delete-meal" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '" aria-label="Excluir refeição">' + icon("trash") + '</button>' +
+          '<button type="button" class="btn btn-sm btn-soft" data-act="add-food" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '">' + icon("plus") + ' Alimento</button>' +
+        '</div></div>';
+      if (!meal.items.length) {
+        html += '<div class="small muted" style="padding:8px 0">Nenhum alimento nesta refeição. Toque em "Alimento" para adicionar.</div>';
+      } else {
+        meal.items.forEach(function (it) {
+          const f = FOOD_MAP[it.foodId];
+          if (!f) return;
+          const m = itemMacros(it);
+          const conflict = allergenConflict(f, patient);
+          const rowCls = it.flagged || conflict.length ? "flagged" : "";
+          html += '<div class="' + rowCls + '"><div class="food-row">' +
+            '<div class="food-main"><div class="food-name">' + esc(f.name) +
+              ((it.flagged || conflict.length) ? ' <span class="badge badge-danger">' + icon("alert") + ' Alérgeno</span>' : '') + '</div>' +
+            '<div class="food-meta">' + n(it.grams, 0) + ' g · ' + esc(bestMeasure(f, it.grams)) +
+              ' · P ' + n(m.p, 1) + 'g C ' + n(m.c, 1) + 'g G ' + n(m.fat, 1) + 'g</div></div>' +
+            '<div class="food-kcal num">' + n(m.kcal, 0) + ' kcal</div>' +
+            '<div class="food-actions">' +
+              '<button type="button" class="icon-btn" data-act="edit-item" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '" data-item="' + esc(it.id) + '" aria-label="Editar quantidade de ' + esc(f.name) + '">' + icon("edit") + '</button>' +
+              '<button type="button" class="icon-btn" data-act="swap-item" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '" data-item="' + esc(it.id) + '" aria-label="Trocar ' + esc(f.name) + ' por equivalente">' + icon("swap") + '</button>' +
+              '<button type="button" class="icon-btn" data-act="delete-item" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '" data-item="' + esc(it.id) + '" aria-label="Remover ' + esc(f.name) + '">' + icon("trash") + '</button>' +
+            '</div></div></div>';
+        });
+      }
+      html += '</div>';
+    });
+    html += '<button type="button" class="btn btn-secondary btn-block" data-act="add-meal" data-id="' + esc(plan.id) + '">' + icon("plus") + ' Adicionar refeição</button>';
+    return html;
+  }
+
+  function buildChart(records, metric, hideWeight) {
+    const W = 620, H = 250, padL = hideWeight ? 16 : 48, padR = 18, padT = 18, padB = 32;
+    const innerW = W - padL - padR, innerH = H - padT - padB;
+    const colors = { peso: "#4A6F5B", cintura: "#C98A5B", massa: "#3F6C88", gordura: "#A3693F", tendencia: "#4A6F5B" };
+    const color = colors[metric] || colors.peso;
+    const unit = metric === "cintura" ? "cm" : (metric === "gordura" ? "%" : "kg");
+    const isTrend = metric === "tendencia";
+    const field = metric === "massa" ? "leanMass" : metric === "gordura" ? "bodyFat" : "weight";
+
+    let vals = records.map(function (r) { return Number(r[field]); }).filter(function (v) { return isFinite(v) && v > 0; });
+    if (!vals.length) return "";
+    const base = vals[0];
+    if (isTrend && vals.length > 1) vals = vals.map(function (v) { return v / base * 100; });
+    const minV = Math.min.apply(null, vals), maxV = Math.max.apply(null, vals);
+    const spread = Math.max(maxV - minV, isTrend ? 1 : 2);
+    const lo = minV - spread * 0.18, hi = maxV + spread * 0.18;
+    const x = function (i) { return padL + (records.length === 1 ? innerW / 2 : (i / (records.length - 1)) * innerW); };
+    const y = function (v) { return padT + innerH - ((v - lo) / (hi - lo)) * innerH; };
+
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gráfico de evolução">';
+    for (let i = 0; i <= 4; i++) {
+      const gy = padT + (innerH / 4) * i;
+      s += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" stroke="#E5E2D9" stroke-width="1"/>';
+      if (!(hideWeight && isTrend)) {
+        const gv = hi - ((hi - lo) / 4) * i;
+        s += '<text x="' + (padL - 6) + '" y="' + (gy + 4) + '" text-anchor="end" font-size="11" fill="#647168">' + n(gv, 1) + '</text>';
+      }
+    }
+    const pts = [];
+    records.forEach(function (r, i) {
+      let v = Number(r[field]);
+      if (isTrend && base) v = v / base * 100;
+      if (isFinite(v)) pts.push({ x: x(i), y: y(v), v: v, r: r });
+    });
+    if (pts.length > 1) {
+      s += '<polyline fill="none" stroke="' + color + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="' +
+        pts.map(function (p) { return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" ") + '"/>';
+    }
+    pts.forEach(function (p) {
+      const label = (hideWeight && isTrend) ? "Tendência em " + dateBR(p.r.date) : dateBR(p.r.date) + ": " + n(p.v, 1) + unit;
+      s += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="5" fill="#fff" stroke="' + color + '" stroke-width="2.5"><title>' + esc(label) + '</title></circle>';
+    });
+    [0, Math.floor((records.length - 1) / 2), records.length - 1].forEach(function (idx) {
+      if (!records[idx]) return;
+      s += '<text x="' + x(idx).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="#647168">' + esc(dateShort(records[idx].date)) + '</text>';
+    });
+    s += '</svg>';
+    return s;
+  }
+  function viewEvolucao() {
+    if (!state.patients.length) return emptyState("Cadastre um paciente", "As medições de evolução ficam vinculadas a um paciente.", "Novo paciente", "new-patient");
+    const pid = ui.patientId || state.patients[0].id;
+    const p = getPatient(pid) || state.patients[0];
+    ui.patientId = p.id;
+    const records = evolutionsForPatient(p.id);
+    const hideWeight = !!p.hideWeight;
+    if (hideWeight && ui.evoMetric !== "tendencia") ui.evoMetric = "tendencia";
+    if (!hideWeight && ui.evoMetric === "tendencia") ui.evoMetric = "peso";
+
+    let html = '<div class="section"><div class="row-between" style="margin-bottom:12px"><div class="eyebrow">Paciente</div>' +
+      '<button type="button" class="btn btn-sm" data-act="new-evo" data-id="' + esc(p.id) + '">' + icon("plus") + ' Nova medição</button></div>' +
+      '<select id="evo-patient-sel" data-act="switch-evo-patient">' +
+        state.patients.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; }).join("") +
+      '</select></div>';
+
+    if (!records.length) return html + emptyState("Nenhuma medição registrada", "Registre peso, cintura e massa magra para acompanhar a evolução.", "Registrar medição", "new-evo", ' data-id="' + esc(p.id) + '"');
+
+    const first = records[0], last = records[records.length - 1], prev = records.length > 1 ? records[records.length - 2] : null;
+    html += '<div class="card" style="margin-bottom:14px"><div class="row-between">' +
+      '<div><div class="eyebrow">Variação desde o início</div><div class="small muted">' + esc(dateBR(first.date)) + ' → ' + esc(dateBR(last.date)) + '</div></div>' +
+      '<button type="button" class="btn btn-sm btn-secondary" data-act="toggle-hide-weight" data-id="' + esc(p.id) + '" aria-pressed="' + hideWeight + '">' +
+        icon(hideWeight ? "eyeOff" : "eye") + ' ' + (hideWeight ? "Mostrar peso" : "Esconder peso") + '</button></div>' +
+      '<div class="grid-3" style="margin-top:12px">' +
+        '<div><div class="eyebrow">Peso</div><div class="strong num">' + (hideWeight ? "Oculto" : n(last.weight, 1) + " kg") + '</div><div class="small">' + variationText(first.weight, last.weight, " kg") + '</div></div>' +
+        '<div><div class="eyebrow">Cintura</div><div class="strong num">' + n(last.waist, 1) + ' cm</div><div class="small">' + variationText(first.waist, last.waist, " cm") + '</div></div>' +
+        '<div><div class="eyebrow">Massa magra</div><div class="strong num">' + n(last.leanMass, 1) + ' kg</div><div class="small">' + variationText(first.leanMass, last.leanMass, " kg") + '</div></div>' +
+      '</div>' +
+      (prev ? '<div class="divider"></div><div class="small muted">Desde a última medição (' + esc(dateBR(prev.date)) + '): ' +
+        '<strong>' + variationText(prev.weight, last.weight, " kg") + '</strong> no peso · ' +
+        '<strong>' + variationText(prev.waist, last.waist, " cm") + '</strong> na cintura</div>' : '') +
+      '</div>';
+
+    html += '<div class="card"><div class="row-between" style="margin-bottom:10px"><h3>Gráfico</h3>' +
+      '<span class="badge badge-brand">' + (hideWeight ? "Só tendência" : "Valores visíveis") + '</span></div>' +
+      '<div class="segmented" role="tablist" aria-label="Métrica do gráfico">' +
+        (hideWeight ? [{ id: "tendencia", label: "Tendência" }] : [
+          { id: "peso", label: "Peso" }, { id: "cintura", label: "Cintura" }, { id: "massa", label: "Massa magra" }, { id: "gordura", label: "Gordura" }
+        ]).map(function (m) {
+          return '<button type="button" role="tab" aria-selected="' + (ui.evoMetric === m.id) + '" data-act="evo-metric" data-metric="' + m.id + '">' + m.label + '</button>';
+        }).join("") +
+      '</div>' +
+      '<div class="chart-wrap" style="margin-top:12px">' + buildChart(records, ui.evoMetric, hideWeight) + '</div>' +
+      '<div class="small muted" style="margin-top:6px">' +
+        (hideWeight ? 'Modo "esconder peso" ativo: o valor absoluto do peso não aparece, apenas a tendência e a variação.' : 'Toque ou passe o cursor nos pontos para ver os valores de cada data.') +
+      '</div></div>';
+
+    html += '<div class="section"><div class="section-head"><h2>Histórico (' + records.length + ')</h2></div><div class="card">' +
+      records.slice().reverse().map(function (r) {
+        return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(dateBR(r.date)) + '</div>' +
+          '<div class="item-sub">' + (hideWeight ? "Peso oculto" : n(r.weight, 1) + " kg") + ' · Cintura ' + n(r.waist, 1) + ' cm · Massa magra ' + n(r.leanMass, 1) + ' kg' +
+          (r.bodyFat ? ' · Gordura ' + n(r.bodyFat, 1) + '%' : '') + '</div></div>' +
+          '<button type="button" class="icon-btn" data-act="delete-evo" data-id="' + esc(r.id) + '" aria-label="Excluir medição de ' + esc(dateBR(r.date)) + '">' + icon("trash") + '</button></div>';
+      }).join("") + '</div></div>';
+    return html;
+  }
+
+  function viewMais() {
+    if (ui.sub === "notes") return viewNotes();
+    if (ui.sub === "retornos") return viewRetornos();
+    if (ui.sub === "packages") return viewPackages();
+    if (ui.sub === "payments") return viewPayments();
+    if (ui.sub === "shopping") return viewShopping();
+    if (ui.sub === "settings") return viewSettings();
+    if (ui.sub === "privacy") return viewPrivacy();
+
+    const c = cfg();
+    const items = [
+      { sub: "notes", title: "Notas de consulta", desc: "Registros por paciente e data, com anonimização para IA", ico: "note" },
+      { sub: "retornos", title: "Retornos", desc: "Próximos retornos, atrasados e os da semana", ico: "calendar" },
+      { sub: "packages", title: "Pacotes de consultas", desc: "Sessões compradas, usadas, restantes e vencimentos", ico: "box" },
+      { sub: "payments", title: "Pagamentos", desc: "Controle manual de valores, vencimentos e recebimentos", ico: "wallet" },
+      { sub: "shopping", title: "Lista de compras", desc: "Gerada automaticamente a partir do plano alimentar", ico: "cart" },
+      { sub: "settings", title: "Configurações e dados", desc: "Nome, assinatura, tema, backup e privacidade", ico: "sliders" }
+    ];
+    return '<div class="section"><div class="section-head"><div><h2>Olá, ' + esc(c.professionalName) + '</h2>' +
+      '<div class="section-sub">Tudo o que você precisa além do plano alimentar</div></div></div>' +
+      '<div class="menu-grid">' + items.map(function (it) {
+        return '<button type="button" class="menu-card" data-act="go-sub" data-tab="mais" data-sub="' + it.sub + '">' +
+          '<span class="menu-icon">' + icon(it.ico) + '</span><span class="menu-text"><strong>' + esc(it.title) + '</strong><small>' + esc(it.desc) + '</small></span>' + icon("chevron") + '</button>';
+      }).join("") + '</div></div>' +
+      '<div class="card card-tint"><div class="row-between"><div><strong>Privacidade primeiro</strong>' +
+      '<div class="small muted">Os dados ficam só neste aparelho/navegador. Nada é enviado automaticamente.</div></div>' +
+      '<button type="button" class="btn btn-sm btn-secondary" data-act="go-sub" data-tab="mais" data-sub="privacy">Ler mais</button></div></div>';
+  }
+  function viewPrivacy() {
+    return '<div class="section"><div class="card stack">' +
+      '<h3>Seus dados ficam com você</h3>' +
+      '<p class="small">Todas as informações (pacientes, planos, notas, medições, pagamentos e configurações) são salvas apenas no <strong>localStorage</strong> deste navegador, neste aparelho.</p>' +
+      '<p class="small">Não há servidor, login, banco de dados online nem envio automático de dados para fora do aparelho. O botão "Anonimizar para IA" apenas gera uma cópia local com marcadores no lugar de dados pessoais — a decisão de copiar e colar é inteiramente sua.</p>' +
+      '<div class="info-box">' + icon("info") + '<div><strong>Ferramenta de apoio</strong><div>Este aplicativo organiza informações e faz cálculos de apoio, mas não substitui o julgamento, a avaliação clínica nem a responsabilidade profissional da nutricionista.</div></div></div>' +
+      '<p class="small muted">Dica: faça exports periódicos do backup em JSON nas Configurações, especialmente se usar o app no celular.</p>' +
+      '</div></div>';
+  }
+  function viewNotes() {
+    if (!state.patients.length) return emptyState("Cadastre um paciente", "As notas são vinculadas a um paciente.", "Novo paciente", "new-patient");
+    const pid = ui.notesPatientId || state.patients[0].id;
+    const p = getPatient(pid) || state.patients[0];
+    ui.notesPatientId = p.id;
+    const notes = state.notes.filter(function (x) { return x.patientId === p.id; }).sort(function (a, b) { return b.date.localeCompare(a.date); });
+    return '<div class="section"><div class="row-between" style="margin-bottom:12px"><div class="eyebrow">Filtrar por paciente</div>' +
+      '<button type="button" class="btn btn-sm" data-act="new-note-for" data-id="' + esc(p.id) + '">' + icon("plus") + ' Nova nota</button></div>' +
+      '<select id="notes-patient-sel" data-act="switch-notes-patient">' +
+        state.patients.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; }).join("") + '</select></div>' +
+      '<div class="section">' + (notes.length ? notes.map(function (nt) {
+        return '<div class="card" style="margin-bottom:10px"><div class="row-between"><div><strong>' + esc(dateBR(nt.date)) + '</strong>' +
+          '<span class="small muted"> · ' + esc(p.name) + '</span></div><div class="row">' +
+          '<button type="button" class="btn btn-sm btn-secondary" data-act="anonymize-note" data-id="' + esc(nt.id) + '">' + icon("shield") + ' Anonimizar para IA</button>' +
+          '<button type="button" class="icon-btn" data-act="edit-note" data-id="' + esc(nt.id) + '" aria-label="Editar nota">' + icon("edit") + '</button>' +
+          '<button type="button" class="icon-btn" data-act="delete-note" data-id="' + esc(nt.id) + '" aria-label="Excluir nota">' + icon("trash") + '</button></div></div>' +
+          '<p class="small" style="margin-top:10px;white-space:pre-wrap">' + esc(nt.text) + '</p></div>';
+      }).join("") : emptyState("Nenhuma nota para " + p.name, "Registre observações das consultas e anonimize antes de compartilhar com uma IA.", "Nova nota", "new-note-for", ' data-id="' + esc(p.id) + '"')) + '</div>';
+  }
+  function viewRetornos() {
+    const today = todayISO(), weekEnd = dateOffset(7);
+    const list = appointmentsSorted().filter(function (a) { return a.type === "retorno" && a.status !== "concluida"; });
+    const overdue = list.filter(function (a) { return a.date < today; });
+    const thisWeek = list.filter(function (a) { return a.date >= today && a.date <= weekEnd; });
+    const later = list.filter(function (a) { return a.date > weekEnd; });
+    function group(title, arr, cls) {
+      if (!arr.length) return "";
+      return '<div class="section"><div class="section-head"><h2>' + title + ' (' + arr.length + ')</h2></div><div class="card">' +
+        arr.map(function (a) {
+          return '<div class="list-item"><div class="avatar ' + cls + '">' + esc(dateShort(a.date)) + '</div>' +
+            '<div class="item-main"><div class="item-title">' + esc(patientName(a.patientId)) + '</div>' +
+            '<div class="item-sub">' + esc(dateBR(a.date)) + ' · ' + esc(a.time) + ' · ' + esc(STATUS[a.status] || a.status) + '</div></div>' +
+            '<div class="item-side row"><button type="button" class="btn btn-sm btn-secondary" data-act="complete-appt" data-id="' + esc(a.id) + '">Concluir</button>' +
+            statusBtn(a) + '</div></div>';
+        }).join("") + '</div></div>';
+    }
+    let html = '<div class="row-between" style="margin-bottom:14px"><div class="small muted">Atrasados em vermelho · esta semana em destaque</div>' +
+      '<button type="button" class="btn btn-sm" data-act="new-appt" data-type="retorno">' + icon("plus") + ' Agendar retorno</button></div>';
+    html += group("Atrasados", overdue, "avatar-danger") + group("Esta semana", thisWeek, "avatar-warn") + group("Mais adiante", later, "");
+    if (!list.length) html += emptyState("Nenhum retorno pendente", "Agende um retorno quando quiser acompanhar um paciente.", "Agendar retorno", "new-appt", ' data-type="retorno"');
+    return html;
+  }
+  function viewPackages() {
+    const list = state.packages.slice().sort(function (a, b) { return (a.expiresAt || "").localeCompare(b.expiresAt || ""); });
+    return '<div class="section"><div class="section-head"><div><h2>Pacotes de consultas</h2>' +
+      '<div class="section-sub">Controle manual de sessões · sem integração com pagamentos</div></div>' +
+      '<button type="button" class="btn btn-sm" data-act="new-package">' + icon("plus") + ' Novo pacote</button></div>' +
+      (list.length ? list.map(function (pk) {
+        const st = packageStatus(pk);
+        const left = Math.max(0, Number(pk.total) - Number(pk.used));
+        const pct = pk.total > 0 ? Math.min(100, Math.round(pk.used / pk.total * 100)) : 0;
+        return '<div class="card" style="margin-bottom:10px"><div class="row-between">' +
+          '<div><div class="item-title">' + esc(pk.name) + '</div><div class="small muted">' + esc(patientName(pk.patientId)) + ' · vence ' + esc(dateBR(pk.expiresAt)) + '</div></div>' +
+          '<span class="badge ' + (st.key === "ok" ? "badge-ok" : (st.key === "vencido" || st.key === "acabou" ? "badge-danger" : "badge-warn")) + '">' + esc(st.label) + '</span></div>' +
+          '<div class="row-between small" style="margin-top:12px"><span>' + pk.used + ' usadas de ' + pk.total + ' · <strong>' + left + ' restantes</strong></span>' +
+          '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="use-session" data-id="' + esc(pk.id) + '">Usar sessão</button>' +
+          '<button type="button" class="icon-btn" data-act="edit-package" data-id="' + esc(pk.id) + '" aria-label="Editar pacote">' + icon("edit") + '</button>' +
+          '<button type="button" class="icon-btn" data-act="delete-package" data-id="' + esc(pk.id) + '" aria-label="Excluir pacote">' + icon("trash") + '</button></div></div>' +
+          '<div class="progress" style="margin-top:10px"><span style="width:' + pct + '%"></span></div></div>';
+      }).join("") : emptyState("Nenhum pacote cadastrado", "Cadastre pacotes de consultas para acompanhar sessões e vencimentos.", "Novo pacote", "new-package")) + '</div>';
+  }
+  function viewPayments() {
+    const today = todayISO(), monthPrefix = today.slice(0, 7);
+    const received = state.payments.filter(function (p) { return p.paid && String(p.paidAt || p.dueDate).slice(0, 7) === monthPrefix; })
+      .reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
+    const toReceive = pendingPayments().reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
+    const list = state.payments.slice().sort(function (a, b) {
+      return ((a.paid ? "1" : "0") + a.dueDate).localeCompare((b.paid ? "1" : "0") + b.dueDate);
+    });
+    return '<div class="section"><div class="section-head"><h2>Pagamentos</h2>' +
+      '<button type="button" class="btn btn-sm" data-act="new-payment">' + icon("plus") + ' Novo pagamento</button></div>' +
+      '<div class="grid-2" style="margin-bottom:14px"><div class="stat"><div class="stat-head"><span>Recebido no mês</span>' + icon("check") + '</div>' +
+      '<div class="stat-value num" style="color:var(--ok)">' + money(received) + '</div></div>' +
+      '<div class="stat alert"><div class="stat-head"><span>Total a receber</span>' + icon("wallet") + '</div>' +
+      '<div class="stat-value num">' + money(toReceive) + '</div></div></div>' +
+      '<div class="info-box" style="margin-bottom:14px">' + icon("info") + '<div>Controle manual. Sem integração bancária nem Pix automático.</div></div>' +
+      (list.length ? '<div class="card">' + list.map(function (py) {
+        const st = paymentStatus(py);
+        return '<div class="list-item"><div class="item-main"><div class="item-title">' + money(py.amount) + ' · ' + esc(py.description || "Consulta") + '</div>' +
+          '<div class="item-sub">' + esc(patientName(py.patientId)) + ' · vencimento ' + esc(dateBR(py.dueDate)) + '</div></div>' +
+          '<div class="item-side row"><button type="button" class="status-btn ' + (py.paid ? "status-pago" : (st.key === "vencido" ? "status-vencido" : "status-pendente")) + '" data-act="toggle-paid" data-id="' + esc(py.id) + '">' + esc(st.label) + '</button>' +
+          '<button type="button" class="icon-btn" data-act="edit-payment" data-id="' + esc(py.id) + '" aria-label="Editar pagamento">' + icon("edit") + '</button>' +
+          '<button type="button" class="icon-btn" data-act="delete-payment" data-id="' + esc(py.id) + '" aria-label="Excluir pagamento">' + icon("trash") + '</button></div></div>';
+      }).join("") + '</div>' : emptyState("Nenhum pagamento registrado", "Adicione pagamentos para controlar o que foi recebido e o que está pendente.", "Novo pagamento", "new-payment")) + '</div>';
+  }
+  function shoppingData(plan) {
+    const sums = {};
+    (plan.meals || []).forEach(function (m) {
+      (m.items || []).forEach(function (it) {
+        if (!sums[it.foodId]) sums[it.foodId] = 0;
+        sums[it.foodId] += Number(it.grams || 0);
+      });
+    });
+    const groups = {};
+    Object.keys(sums).forEach(function (fid) {
+      const f = FOOD_MAP[fid];
+      if (!f) return;
+      if (!groups[f.category]) groups[f.category] = [];
+      groups[f.category].push({ food: f, grams: Math.round(sums[fid]) });
+    });
+    D.SHOPPING_CATEGORIES.forEach(function (cat) {
+      if (groups[cat]) groups[cat].sort(function (a, b) { return a.food.name.localeCompare(b.food.name, "pt-BR"); });
+    });
+    return groups;
+  }
+  function shoppingText(plan, groups) {
+    const lines = ["Lista de compras — " + plan.name, "Paciente: " + patientName(plan.patientId), ""];
+    D.SHOPPING_CATEGORIES.forEach(function (cat) {
+      if (!groups[cat] || !groups[cat].length) return;
+      lines.push(cat.toUpperCase());
+      groups[cat].forEach(function (e) {
+        lines.push("- " + e.food.name + ": " + n(e.grams, 0) + " g (" + bestMeasure(e.food, e.grams) + ")");
+      });
+      lines.push("");
+    });
+    return lines.join("\n").trim();
+  }
+  function viewShopping() {
+    if (!state.plans.length) return emptyState("Nenhum plano para gerar a lista", "Crie um plano alimentar primeiro.", "Ir para Plano", "go-tab", ' data-tab="plano"');
+    const plan = getPlan(ui.shoppingPlanId) || activePlan();
+    ui.shoppingPlanId = plan.id;
+    const groups = shoppingData(plan);
+    let html = '<div class="section"><div class="row-between" style="margin-bottom:12px"><div class="eyebrow">Plano de origem</div>' +
+      '<button type="button" class="btn btn-sm btn-soft" data-act="copy-shopping" data-id="' + esc(plan.id) + '">' + icon("copy") + ' Copiar lista</button></div>' +
+      '<select id="shopping-plan-sel" data-act="switch-shopping-plan">' +
+        state.plans.map(function (pl) { return '<option value="' + esc(pl.id) + '"' + (pl.id === plan.id ? " selected" : "") + '>' + esc(patientName(pl.patientId)) + ' · ' + esc(pl.name) + '</option>'; }).join("") +
+      '</select></div>';
+    let totalItems = 0;
+    D.SHOPPING_CATEGORIES.forEach(function (cat) { if (groups[cat]) totalItems += groups[cat].length; });
+    if (!totalItems) return html + emptyState("Plano sem alimentos", "Adicione alimentos ao plano para gerar a lista de compras.", "Abrir plano", "open-plan", ' data-id="' + esc(plan.id) + '"');
+    D.SHOPPING_CATEGORIES.forEach(function (cat) {
+      if (!groups[cat] || !groups[cat].length) return;
+      html += '<div class="card shopping-group"><h3>' + esc(cat) + '</h3>' + groups[cat].map(function (e) {
+        const key = plan.id + "::" + e.food.id;
+        const done = !!state.shoppingChecked[key];
+        return '<label class="shopping-item' + (done ? " done" : "") + '"><input type="checkbox" data-act="shopping-check" data-key="' + esc(key) + '"' + (done ? " checked" : "") + '>' +
+          '<span class="shopping-name">' + esc(e.food.name) + '</span>' +
+          '<span class="shopping-qty num">' + n(e.grams, 0) + ' g</span></label>';
+      }).join("") + '</div>';
+    });
+    return html;
+  }
+  function viewSettings() {
+    const c = cfg();
+    return '<div class="section stack">' +
+      '<form data-form="settings">' +
+        '<div class="card"><h3 style="margin-bottom:14px">Identidade do app</h3>' +
+          fieldHTML("professionalName", "Nome da profissional", c.professionalName, { error: "Informe seu nome." }) +
+          fieldHTML("professionalRole", "Título / especialidade", c.professionalRole) +
+          fieldHTML("giftSignature", "Assinatura do presente", c.giftSignature, { hint: "Aparece no rodapé do app." }) +
+          '<div class="field"><span class="field-label">Cor do tema</span><div class="theme-grid">' +
+            CFG.themes.map(function (t) {
+              return '<button type="button" class="theme-option" data-act="choose-theme" data-theme="' + esc(t.id) + '" aria-pressed="' + (c.defaultTheme === t.id) + '">' +
+                '<span class="swatch" style="background:' + esc(t.primary) + '"></span><span>' + esc(t.label) + '</span></button>';
+            }).join("") + '</div></div>' +
+          '<button type="submit" class="btn btn-block">' + icon("check") + ' Salvar configurações</button>' +
+        '</div></form>' +
+      '<div class="card"><h3 style="margin-bottom:6px">Backup e restauração</h3>' +
+        '<p class="small muted" style="margin-bottom:14px">Exporte todos os dados em JSON para guardar ou transferir de aparelho. Importar substitui os dados atuais.</p>' +
+        '<div class="row"><button type="button" class="btn btn-secondary" data-act="export-backup">' + icon("download") + ' Exportar backup</button>' +
+        '<button type="button" class="btn btn-secondary" data-act="import-backup">' + icon("upload") + ' Importar backup</button>' +
+        '<input type="file" id="backup-file" accept="application/json,.json" style="display:none"></div></div>' +
+      '<div class="card"><h3 style="margin-bottom:6px">Dados de exemplo e limpeza</h3>' +
+        '<p class="small muted" style="margin-bottom:14px">Você pode voltar aos dados fictícios de demonstração ou apagar tudo para começar do zero.</p>' +
+        '<div class="row"><button type="button" class="btn btn-soft" data-act="restore-sample">' + icon("spark") + ' Restaurar dados de exemplo</button>' +
+        '<button type="button" class="btn btn-danger" data-act="wipe-all">' + icon("trash") + ' Apagar todos os dados</button></div></div>' +
+      '<div class="card card-tint"><div class="row" style="align-items:flex-start">' + icon("shield") +
+        '<div><strong>Privacidade</strong><div class="small muted" style="margin-top:4px">Os dados ficam só neste aparelho/navegador. O app é uma ferramenta de apoio e não substitui o julgamento profissional.</div>' +
+        '<button type="button" class="btn btn-sm btn-ghost" style="margin-top:8px;padding-left:0" data-act="go-sub" data-tab="mais" data-sub="privacy">Ler aviso completo</button></div></div></div>' +
+      '</div>';
+  }
+
+  function openAppointmentForm(appt, presetType) {
+    const isNew = !appt;
+    appt = appt || { date: todayISO(), time: "09:00", type: presetType || "primeira", status: "confirmada", patientId: ui.patientId || (state.patients[0] && state.patients[0].id) || "" };
+    if (!state.patients.length) { toast("Cadastre um paciente antes de agendar consultas.", true); return; }
+    const body = '<form id="form-appt" data-form="appointment" data-id="' + esc(isNew ? "" : appt.id) + '">' +
+      fieldHTML("patientId", "Paciente *", appt.patientId, { type: "select", options: [{ value: "", label: "Selecione..." }].concat(state.patients.map(function (p) { return { value: p.id, label: p.name }; })) }) +
+      '<div class="grid-2">' +
+        fieldHTML("date", "Data *", appt.date, { type: "date" }) +
+        fieldHTML("time", "Horário *", appt.time, { type: "time" }) +
+      '</div><div class="grid-2">' +
+        fieldHTML("type", "Tipo", appt.type, { type: "select", options: Object.keys(APPT_TYPES).map(function (k) { return { value: k, label: APPT_TYPES[k] }; }) }) +
+        fieldHTML("status", "Status", appt.status, { type: "select", options: Object.keys(STATUS).map(function (k) { return { value: k, label: STATUS[k] }; }) }) +
+      '</div></form>';
+    const foot = '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-appt" class="btn">' + (isNew ? "Adicionar consulta" : "Salvar consulta") + '</button>';
+    openModal(isNew ? "Nova consulta" : "Editar consulta", body, foot);
+  }
+
+  function openPatientForm(patient) {
+    const isNew = !patient;
+    patient = patient || { name: "", age: "", sex: "Feminino", height: "", weight: "", goal: "", allergies: [], intolerances: [], restrictions: "", preferences: "", observations: "", phone: "", email: "", cpf: "", hideWeight: false, target: { kcal: 2000, p: 100, c: 200, f: 60 } };
+    const tag = patient.allergies || [];
+    const extraAllergies = tag.filter(function (t) { return !D.ALLERGEN_LABELS[norm(t)] && !Object.keys(D.ALLERGEN_LABELS).some(function (k) { return norm(t) === norm(k); }); });
+    const body = '<form id="form-patient" data-form="patient" data-id="' + esc(isNew ? "" : patient.id) + '">' +
+      fieldHTML("name", "Nome *", patient.name, { error: "Informe o nome do paciente." }) +
+      '<div class="grid-2">' +
+        fieldHTML("age", "Idade *", patient.age, { type: "number", min: 0, error: "Informe uma idade válida." }) +
+        fieldHTML("sex", "Sexo", patient.sex, { type: "select", options: ["Feminino", "Masculino", "Outro", "Prefiro não informar"] }) +
+      '</div><div class="grid-2">' +
+        fieldHTML("height", "Altura (cm)", patient.height, { type: "number", min: 0, step: "0.1" }) +
+        fieldHTML("weight", "Peso atual (kg)", patient.weight, { type: "number", min: 0, step: "0.1" }) +
+      '</div>' +
+      fieldHTML("goal", "Objetivo", patient.goal, { placeholder: "Ex.: emagrecimento, ganho de massa" }) +
+      '<div class="field"><span class="field-label">Alergias comuns (toque para selecionar)</span>' +
+        '<div class="check-grid">' + Object.keys(D.ALLERGEN_LABELS).map(function (k) {
+          const on = tag.some(function (t) { return norm(t) === norm(k) || norm(t) === norm(k).replace(/s$/, ""); });
+          return '<button type="button" class="check-chip" data-act="toggle-allergen" aria-pressed="' + on + '" data-allergen="' + esc(k) + '">' + esc(D.ALLERGEN_LABELS[k]) + '</button>';
+        }).join("") + '</div></div>' +
+      '<div class="grid-2">' +
+        fieldHTML("allergiesText", "Outras alergias", extraAllergies.join(", "), { hint: "Separadas por vírgula" }) +
+        fieldHTML("intolerances", "Intolerâncias", (patient.intolerances || []).join(", "), { hint: "Separadas por vírgula" }) +
+      '</div>' +
+      fieldHTML("restrictions", "Restrições", patient.restrictions, { type: "textarea" }) +
+      fieldHTML("preferences", "Preferências alimentares", patient.preferences, { type: "textarea" }) +
+      fieldHTML("observations", "Observações", patient.observations, { type: "textarea" }) +
+      '<div class="divider"></div><h4>Dados de contato (opcionais)</h4><div style="height:10px"></div>' +
+      '<div class="grid-2">' + fieldHTML("phone", "Telefone", patient.phone, { type: "tel" }) + fieldHTML("email", "E-mail", patient.email, { type: "email" }) + '</div>' +
+      fieldHTML("cpf", "CPF", patient.cpf) +
+      '<div class="divider"></div><h4>Meta diária</h4><div style="height:10px"></div>' +
+      '<div class="grid-2">' +
+        fieldHTML("targetKcal", "Calorias (kcal)", (patient.target && patient.target.kcal) || 2000, { type: "number", min: 0 }) +
+        fieldHTML("targetP", "Proteínas (g)", (patient.target && patient.target.p) || 100, { type: "number", min: 0 }) +
+        fieldHTML("targetC", "Carboidratos (g)", (patient.target && patient.target.c) || 200, { type: "number", min: 0 }) +
+        fieldHTML("targetF", "Gorduras (g)", (patient.target && patient.target.f) || 60, { type: "number", min: 0 }) +
+      '</div>' +
+      '<label class="check-chip" style="width:100%;justify-content:flex-start"><input type="checkbox" name="hideWeight"' + (patient.hideWeight ? " checked" : "") + ' style="width:20px;height:20px;accent-color:var(--brand)"> Esconder peso do paciente (mostrar só tendência)</label>' +
+      '</form>';
+    const foot = '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-patient" class="btn">' + (isNew ? "Cadastrar paciente" : "Salvar alterações") + '</button>';
+    openModal(isNew ? "Novo paciente" : "Editar paciente", body, foot);
+  }
+
+  function openPlanForm(patientId) {
+    if (!state.patients.length) { toast("Cadastre um paciente primeiro.", true); return; }
+    const pid = patientId || (getPatient(ui.patientId) ? ui.patientId : state.patients[0].id);
+    const p = getPatient(pid);
+    const t = (p && p.target) || { kcal: 2000, p: 100, c: 200, f: 60 };
+    const body = '<form id="form-plan" data-form="plan">' +
+      fieldHTML("patientId", "Paciente *", pid, { type: "select", options: state.patients.map(function (x) { return { value: x.id, label: x.name }; }) }) +
+      fieldHTML("name", "Nome do plano *", "", { placeholder: "Ex.: Plano de emagrecimento — Fase 1", error: "Dê um nome ao plano." }) +
+      '<div class="grid-2">' +
+        fieldHTML("kcal", "Meta de calorias (kcal)", t.kcal, { type: "number", min: 0 }) +
+        fieldHTML("p", "Meta de proteínas (g)", t.p, { type: "number", min: 0 }) +
+        fieldHTML("c", "Meta de carboidratos (g)", t.c, { type: "number", min: 0 }) +
+        fieldHTML("f", "Meta de gorduras (g)", t.f, { type: "number", min: 0 }) +
+      '</div></form>';
+    openModal("Novo plano alimentar", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-plan" class="btn">Criar plano</button>');
+  }
+
+  function openManagePlanModal(planId) {
+    const plan = getPlan(planId);
+    if (!plan) return;
+    const body = '<div class="stack">' +
+      '<div class="card card-flat"><div class="eyebrow">Renomear plano</div>' +
+      '<form data-form="rename-plan" data-id="' + esc(plan.id) + '" style="margin-top:8px"><div class="row">' +
+      '<input type="text" name="name" value="' + esc(plan.name) + '" aria-label="Nome do plano">' +
+      '<button type="submit" class="btn btn-sm">Salvar</button></div></form></div>' +
+      '<div class="card card-flat"><strong>Ações</strong><div class="row" style="margin-top:10px">' +
+      '<button type="button" class="btn btn-soft" data-act="duplicate-plan" data-id="' + esc(plan.id) + '">' + icon("copy") + ' Duplicar plano</button>' +
+      '<button type="button" class="btn btn-danger" data-act="delete-plan" data-id="' + esc(plan.id) + '">' + icon("trash") + ' Excluir plano</button>' +
+      '</div></div></div>';
+    openModal("Gerenciar plano", body, '<button type="button" class="btn btn-secondary" data-act="close-modal">Fechar</button>');
+  }
+
+  function openTargetModal(planId) {
+    const plan = getPlan(planId);
+    if (!plan) return;
+    const t = plan.target || { kcal: 2000, p: 100, c: 200, f: 60 };
+    const body = '<form id="form-target" data-form="target" data-id="' + esc(plan.id) + '">' +
+      '<div class="grid-2">' +
+        fieldHTML("kcal", "Calorias (kcal)", t.kcal, { type: "number", min: 0 }) +
+        fieldHTML("p", "Proteínas (g)", t.p, { type: "number", min: 0 }) +
+        fieldHTML("c", "Carboidratos (g)", t.c, { type: "number", min: 0 }) +
+        fieldHTML("f", "Gorduras (g)", t.f, { type: "number", min: 0 }) +
+      '</div></form>';
+    openModal("Meta do plano", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-target" class="btn">Salvar meta</button>');
+  }
+
+  function findMealItem(planId, mealId, itemId) {
+    const plan = getPlan(planId);
+    if (!plan) return null;
+    const meal = (plan.meals || []).find(function (m) { return m.id === mealId; });
+    if (!meal) return null;
+    const item = (meal.items || []).find(function (i) { return i.id === itemId; });
+    return item ? { plan: plan, meal: meal, item: item } : null;
+  }
+  function addItemWithAllergyCheck(plan, meal, food, grams) {
+    function doAdd(flagged) {
+      meal.items.push({ id: uid("ali"), foodId: food.id, grams: grams, flagged: !!flagged });
+      saveState(); render(); toast(food.name + " adicionado(a) à refeição.");
+    }
+    const conflict = allergenConflict(food, getPatient(plan.patientId));
+    if (conflict.length) {
+      confirmAction("Alerta de alergia",
+        food.name + " contém " + allergenLabelList(conflict) + ", que consta na ficha de " + patientName(plan.patientId) + ".",
+        function () { doAdd(true); },
+        { danger: true, okLabel: "Adicionar mesmo assim", extra: "O item será marcado com o aviso de alérgeno no plano." });
+    } else doAdd(false);
+  }
+  function openFoodItemModal(planId, mealId, foodId) {
+    const plan = getPlan(planId), food = FOOD_MAP[foodId];
+    if (!plan || !food) return;
+    const patient = getPatient(plan.patientId);
+    const units = foodUnits(food);
+    const conflict = allergenConflict(food, patient);
+    const body =
+      (conflict.length ? '<div class="alert-box" style="margin-bottom:14px">' + icon("alert") +
+        '<div><strong>Alerta de alergia</strong><div>' + esc(food.name) + ' contém ' + esc(allergenLabelList(conflict)) +
+        ' (ficha de ' + esc(patient ? patient.name : "") + '). Se confirmar, o item será marcado.</div></div></div>' : '') +
+      '<form id="form-food-item" data-form="food-item" data-plan="' + esc(planId) + '" data-meal="' + esc(mealId) + '" data-food="' + esc(foodId) + '">' +
+        '<div class="card card-flat"><strong>' + esc(food.name) + '</strong><div class="small muted">' +
+          esc(food.category) + ' · ' + n(food.kcal, 0) + ' kcal / 100 g · P ' + n(food.p, 1) + 'g · C ' + n(food.c, 1) + 'g · G ' + n(food.fat, 1) + 'g</div></div>' +
+        '<div class="grid-2" style="margin-top:14px">' +
+          '<div class="field"><label for="fi-qty">Quantidade</label><input id="fi-qty" name="qty" type="number" min="0.25" step="0.25" value="1"></div>' +
+          '<div class="field"><label for="fi-unit">Medida</label><select id="fi-unit" name="unit">' +
+            units.map(function (u, i) { return '<option value="' + esc(u.label) + '" data-grams="' + u.grams + '"' + (i === 1 ? " selected" : "") + '>' + esc(u.label) + ' (' + u.grams + ' g)</option>'; }).join("") +
+          '</select></div>' +
+        '</div>' +
+        '<div class="field"><label for="fi-grams">Total em gramas (editável)</label><input id="fi-grams" name="grams" type="number" min="1" step="1" value="' + (units[1] ? units[1].grams : 100) + '"></div>' +
+        '<div id="fi-preview" class="small muted"></div>' +
+      '</form>';
+    const wrap = openModal("Adicionar alimento", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-food-item" class="btn">' + (conflict.length ? "Adicionar com alerta" : "Adicionar à refeição") + '</button>');
+    function sync() {
+      const qty = Number(wrap.querySelector("#fi-qty").value) || 0;
+      const sel = wrap.querySelector("#fi-unit");
+      const g = Number(sel.options[sel.selectedIndex].getAttribute("data-grams")) || 100;
+      wrap.querySelector("#fi-grams").value = Math.round(qty * g);
+      updatePreview();
+    }
+    function updatePreview() {
+      const gm = Number(wrap.querySelector("#fi-grams").value) || 0;
+      wrap.querySelector("#fi-preview").textContent = n(gm, 0) + ' g ≈ ' + bestMeasure(food, gm) + ' · ' + n(food.kcal * gm / 100, 0) + ' kcal';
+    }
+    wrap.querySelector("#fi-qty").addEventListener("input", sync);
+    wrap.querySelector("#fi-unit").addEventListener("change", sync);
+    wrap.querySelector("#fi-grams").addEventListener("input", updatePreview);
+    updatePreview();
+  }
+
+  function openAddFoodModal(planId, mealId) {
+    ui.foodTab = "buscar";
+    ui.foodSearch = "";
+    ui.phraseText = "";
+    ui.parsedItems = [];
+    const plan = getPlan(planId);
+    const meal = plan && (plan.meals || []).find(function (m) { return m.id === mealId; });
+    if (!plan || !meal) return;
+    ui.addFoodContext = { planId: planId, mealId: mealId };
+    openModal("Adicionar alimento · " + meal.name,
+      '<div id="add-food-body">' + addFoodBodyHTML(plan, meal) + '</div>',
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Fechar</button>');
+    const inp = document.getElementById("food-search-input");
+    if (inp) inp.focus();
+  }
+  function addFoodBodyHTML(plan, meal) {
+    let s = '<div class="segmented" role="tablist" aria-label="Forma de adicionar">' +
+      '<button type="button" role="tab" aria-selected="' + (ui.foodTab === "buscar") + '" data-act="food-tab" data-tab="buscar">' + icon("search") + ' Buscar no banco</button>' +
+      '<button type="button" role="tab" aria-selected="' + (ui.foodTab === "frase") + '" data-act="food-tab" data-tab="frase">' + icon("mic") + ' Frase livre / voz</button>' +
+      '</div><div style="height:14px"></div>';
+    if (ui.foodTab === "buscar") {
+      s += '<div class="search-wrap">' + icon("search") + '<input type="search" id="food-search-input" data-live="food-search" value="' + esc(ui.foodSearch) + '" placeholder="Ex.: arroz, ovo, leite, banana" aria-label="Buscar alimento"></div>' +
+        '<div id="food-results">' + foodResultsHTML(ui.foodSearch) + '</div>';
+    } else {
+      s += '<div class="field"><label for="phrase-input">Escreva ou dite uma frase</label>' +
+        '<textarea id="phrase-input" placeholder="Ex.: 2 ovos, 1 fatia de pão integral e café com leite">' + esc(ui.phraseText || "") + '</textarea>' +
+        '<div class="field-hint">Entende números e palavras como "uma", "duas" e "meia". Você confirma tudo antes de adicionar.</div></div>' +
+        '<div class="row"><button type="button" class="btn btn-soft voice-btn' + (ui.recognition ? " recording" : "") + '" id="dictation-btn" data-act="dictate">' + icon("mic") + ' ' + (ui.recognition ? "Parar ditado" : "Ditar por voz") + '</button>' +
+        '<button type="button" class="btn" data-act="interpret-phrase">' + icon("spark") + ' Interpretar frase</button></div>' +
+        '<div id="phrase-preview" style="margin-top:14px">' + phrasePreviewHTML(plan) + '</div>';
+    }
+    return s;
+  }
+  function foodResultsHTML(query) {
+    const q = norm(query);
+    const matches = D.FOODS.filter(function (f) {
+      if (!q) return true;
+      return norm(f.name).includes(q) || (f.aliases || []).some(function (a) { return norm(a).includes(q); }) || norm(f.category).includes(q);
+    }).slice(0, 30);
+    if (!matches.length) return emptyState("Nenhum alimento encontrado", "Tente outro termo ou use a aba \"Frase livre / voz\".", "", "");
+    return '<div class="list" style="max-height:44vh;overflow-y:auto">' + matches.map(function (f) {
+      const conflict = allergenConflict(f, getPatient(ui.addFoodContext ? getPlan(ui.addFoodContext.planId).patientId : null));
+      return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(f.name) +
+        (conflict.length ? ' <span class="badge badge-danger">' + icon("alert") + ' ' + esc(allergenLabelList(conflict)) + '</span>' : '') + '</div>' +
+        '<div class="item-sub">' + esc(f.category) + ' · ' + n(f.kcal, 0) + ' kcal/100g · ' + esc((f.portions || []).map(function (u) { return u.label; }).slice(0, 2).join(", ")) + '</div></div>' +
+        '<button type="button" class="btn btn-sm btn-soft" data-act="pick-food" data-food="' + esc(f.id) + '">Escolher</button></div>';
+    }).join("") + '</div>';
+  }
+
+  const NUMBER_WORDS = {
+    "um": 1, "uma": 1, "uns": 1, "umas": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4,
+    "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9, "dez": 10,
+    "meio": 0.5, "meia": 0.5, "um quarto": 0.25, "tres quartos": 0.75
+  };
+  const FOOD_TERMS = (function () {
+    const terms = [];
+    D.FOODS.forEach(function (f) {
+      [f.name].concat(f.aliases || []).forEach(function (t) {
+        const nt = norm(t);
+        if (nt) terms.push({ term: nt, food: f });
+      });
+    });
+    return terms.sort(function (a, b) { return b.term.length - a.term.length; });
+  })();
+  function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function parseQuantity(str) {
+    const s = norm(str);
+    if (s.includes("meia") || s.includes("meio")) return 0.5;
+    if (s.includes("um quarto") || s.includes("1/4")) return 0.25;
+    if (s.includes("tres quartos") || s.includes("3/4")) return 0.75;
+    const frac = s.match(/(\d+)\s*\/\s*(\d+)/);
+    if (frac) return Number(frac[1]) / Number(frac[2]);
+    const dig = s.match(/\d+(?:[.,]\d+)?/);
+    if (dig) return Number(dig[0].replace(",", "."));
+    const words = Object.keys(NUMBER_WORDS).sort(function (a, b) { return b.length - a.length; });
+    for (let i = 0; i < words.length; i++) {
+      if (new RegExp("(^|\\s)" + escapeRegExp(words[i]) + "(\\s|$)").test(s)) return NUMBER_WORDS[words[i]];
+    }
+    return 1;
+  }
+  function parsePhrase(phrase) {
+    const clean = String(phrase || "").replace(/\s*[,;+]\s*|\s+e\s+|\s+com\s+/gi, "|").replace(/\s*\n\s*/g, "|");
+    const segments = clean.split("|").map(function (s) { return s.trim(); }).filter(Boolean);
+    const out = [];
+    segments.forEach(function (seg) {
+      const ns = norm(seg);
+      let found = null;
+      for (let i = 0; i < FOOD_TERMS.length; i++) {
+        const t = FOOD_TERMS[i].term;
+        const rx = new RegExp("(^|\\s)" + escapeRegExp(t) + "s?(\\s|$)");
+        const m = ns.match(rx);
+        if (m) { found = { food: FOOD_TERMS[i].food, start: m.index + m[1].length, end: m.index + m[1].length + t.length + (ns[m.index + m[1].length + t.length] === "s" ? 1 : 0) }; break; }
+      }
+      if (!found) return;
+      const prefix = ns.slice(0, found.start) + " " + ns.slice(found.end);
+      const qty = parseQuantity(prefix);
+      let grams = 0;
+      if (/\b(\d+\s*g|gramas?)\b/.test(prefix)) grams = qty;
+      else {
+        let portion = (found.food.portions && found.food.portions[0]) || { grams: 100, label: "porção" };
+        const units = (found.food.portions || []).slice().sort(function (a, b) { return b.label.length - a.label.length; });
+        for (let i = 0; i < units.length; i++) {
+          if (prefix.includes(norm(units[i].label))) { portion = units[i]; break; }
+        }
+        if (prefix.includes("colher de sopa")) portion = { label: "colher de sopa", grams: 15 };
+        else if (prefix.includes("colher de cha")) portion = { label: "colher de chá", grams: 5 };
+        else if (prefix.includes("xicara")) portion = { label: "xícara", grams: 150 };
+        grams = Math.round(qty * portion.grams);
+      }
+      if (grams > 0) out.push({ foodId: found.food.id, grams: grams, qty: qty });
+    });
+    return out;
+  }
+  function phrasePreviewHTML(plan) {
+    if (!ui.parsedItems || !ui.parsedItems.length) return '<div class="small muted">Escreva ou dite a frase e toque em "Interpretar frase". Nada é adicionado sem sua confirmação.</div>';
+    const patient = plan ? getPatient(plan.patientId) : null;
+    const conflicts = [];
+    let html = '<div class="card card-flat"><div class="eyebrow" style="margin-bottom:6px">Entendido (' + ui.parsedItems.length + ')</div>' +
+      '<div class="small muted" style="margin-bottom:8px">Confira e ajuste as gramas antes de adicionar:</div>';
+    ui.parsedItems.forEach(function (p, idx) {
+      const f = FOOD_MAP[p.foodId];
+      if (!f) return;
+      const c = allergenConflict(f, patient);
+      if (c.length) conflicts.push(f.name + " (" + allergenLabelList(c) + ")");
+      html += '<div class="list-item" style="padding:9px 0"><div class="item-main"><div class="item-title">' + esc(f.name) +
+        (c.length ? ' <span class="badge badge-danger">' + icon("alert") + ' Alérgeno</span>' : '') + '</div>' +
+        '<div class="item-sub">' + esc(bestMeasure(f, p.grams)) + ' · ' + n(f.kcal * p.grams / 100, 0) + ' kcal</div></div>' +
+        '<div style="width:92px;flex:none"><input type="number" min="1" step="1" value="' + p.grams + '" data-parse-grams="' + idx + '" aria-label="Gramas de ' + esc(f.name) + '" style="min-height:40px;padding:6px 8px"></div></div>';
+    });
+    html += '</div>';
+    if (conflicts.length) {
+      html += '<div class="alert-box" style="margin-top:10px">' + icon("alert") +
+        '<div><strong>Alerta de alergia antes de confirmar</strong><div>' + esc(conflicts.join("; ")) + ' consta na ficha do paciente. Se adicionar, os itens serão marcados.</div></div></div>';
+    }
+    const anyConflict = conflicts.length > 0;
+    html += '<div class="row" style="margin-top:12px"><button type="button" class="btn btn-soft" data-act="clear-parsed">Limpar</button>' +
+      '<button type="button" class="btn' + (anyConflict ? " btn-danger" : "") + '" data-act="confirm-parsed">' + icon("check") + ' ' +
+      (anyConflict ? "Adicionar com alerta" : "Adicionar à refeição") + '</button></div>';
+    return html;
+  }
+  function startDictation() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast("Ditado por voz não disponível neste navegador. Você pode digitar a frase normalmente.", true); return; }
+    if (ui.recognition) {
+      try { ui.recognition.stop(); } catch (e) {}
+      ui.recognition = null;
+      refreshAddFoodBody();
+      return;
+    }
+    const rec = new SR();
+    rec.lang = "pt-BR";
+    rec.interimResults = false;
+    rec.continuous = false;
+    rec.onstart = function () { ui.recognition = rec; refreshAddFoodBody(); toast("Ouvindo... fale a frase agora."); };
+    rec.onresult = function (e) {
+      const txt = e.results[0][0].transcript;
+      const ta = document.getElementById("phrase-input");
+      if (ta) {
+        ui.phraseText = (ta.value ? ta.value.trim() + ", " : "") + txt;
+        ta.value = ui.phraseText;
+      }
+    };
+    rec.onerror = function (e) { toast("Não foi possível reconhecer a voz: " + (e.error || "erro") + ". Você pode digitar.", true); };
+    rec.onend = function () { ui.recognition = null; refreshAddFoodBody(); };
+    try { rec.start(); } catch (e) { toast("Não foi possível iniciar o ditado neste navegador.", true); }
+  }
+  function refreshAddFoodBody() {
+    const box = document.getElementById("add-food-body");
+    if (!box || !ui.addFoodContext) return;
+    const plan = getPlan(ui.addFoodContext.planId);
+    const meal = plan && (plan.meals || []).find(function (m) { return m.id === ui.addFoodContext.mealId; });
+    if (!plan || !meal) return;
+    box.innerHTML = addFoodBodyHTML(plan, meal);
+  }
+
+  function openEditItemModal(planId, mealId, itemId) {
+    const found = findMealItem(planId, mealId, itemId);
+    if (!found) return;
+    const f = FOOD_MAP[found.item.foodId];
+    if (!f) return;
+    const units = foodUnits(f);
+    const body = '<form id="form-edit-item" data-form="edit-item" data-plan="' + esc(planId) + '" data-meal="' + esc(mealId) + '" data-item="' + esc(itemId) + '">' +
+      '<div class="card card-flat"><strong>' + esc(f.name) + '</strong><div class="small muted">' + n(f.kcal, 0) + ' kcal / 100 g</div></div>' +
+      '<div class="grid-2" style="margin-top:14px">' +
+        '<div class="field"><label for="ei-qty">Quantidade</label><input id="ei-qty" type="number" min="0.25" step="0.25" value="1"></div>' +
+        '<div class="field"><label for="ei-unit">Medida</label><select id="ei-unit">' +
+          units.map(function (u) {
+            const q = u.grams ? found.item.grams / u.grams : 1;
+            return '<option value="' + esc(u.label) + '" data-grams="' + u.grams + '"' + (Math.abs(q - Math.round(q * 4) / 4) < 0.05 ? " selected" : "") + '>' + esc(u.label) + ' (' + u.grams + ' g)</option>';
+          }).join("") + '</select></div>' +
+      '</div>' +
+      '<div class="field"><label for="ei-grams">Total em gramas</label><input id="ei-grams" type="number" min="1" step="1" value="' + found.item.grams + '"></div>' +
+      '<div id="ei-preview" class="small muted"></div></form>';
+    const wrap = openModal("Editar quantidade", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-edit-item" class="btn">Salvar</button>');
+    function sync() {
+      const sel = wrap.querySelector("#ei-unit");
+      const g = Number(sel.options[sel.selectedIndex].getAttribute("data-grams")) || 100;
+      wrap.querySelector("#ei-grams").value = Math.round((Number(wrap.querySelector("#ei-qty").value) || 0) * g);
+      preview();
+    }
+    function preview() {
+      const gm = Number(wrap.querySelector("#ei-grams").value) || 0;
+      wrap.querySelector("#ei-preview").textContent = n(gm, 0) + ' g ≈ ' + bestMeasure(f, gm) + ' · ' + n(f.kcal * gm / 100, 0) + ' kcal';
+    }
+    wrap.querySelector("#ei-qty").addEventListener("input", sync);
+    wrap.querySelector("#ei-unit").addEventListener("change", sync);
+    wrap.querySelector("#ei-grams").addEventListener("input", preview);
+    preview();
+  }
+
+  function openSwapModal(planId, mealId, itemId) {
+    const found = findMealItem(planId, mealId, itemId);
+    if (!found) return;
+    const orig = FOOD_MAP[found.item.foodId];
+    if (!orig) return;
+    const patient = getPatient(found.plan.patientId);
+    const cands = D.FOODS.filter(function (f) {
+      return f.id !== orig.id && f.category === orig.category && orig.kcal > 0 &&
+        Math.abs(f.kcal - orig.kcal) / orig.kcal <= 0.4;
+    }).sort(function (a, b) { return Math.abs(a.kcal - orig.kcal) - Math.abs(b.kcal - orig.kcal); }).slice(0, 8);
+    if (!cands.length) { toast("Não encontrei substitutos parecidos nesta categoria.", true); return; }
+    const body = '<div class="info-box" style="margin-bottom:12px">' + icon("info") +
+      '<div>Trocando <strong>' + esc(orig.name) + '</strong> (' + n(found.item.grams, 0) + ' g, ' + n(orig.kcal * found.item.grams / 100, 0) +
+      ' kcal) por alimentos da mesma categoria com calorias parecidas. A quantidade equivalente já está calculada.</div></div>' +
+      cands.map(function (c) {
+        const gm = Math.max(5, Math.round(found.item.grams * orig.kcal / c.kcal / 5) * 5);
+        const conf = allergenConflict(c, patient);
+        return '<div class="card card-flat" style="margin-bottom:8px"><div class="row-between">' +
+          '<div><strong>' + esc(c.name) + '</strong>' +
+          (conf.length ? ' <span class="badge badge-danger">' + icon("alert") + ' ' + esc(allergenLabelList(conf)) + '</span>' : '') +
+          '<div class="small muted">' + n(gm, 0) + ' g ≈ ' + esc(bestMeasure(c, gm)) + ' · ' + n(c.kcal * gm / 100, 0) + ' kcal</div></div>' +
+          '<button type="button" class="btn btn-sm btn-soft" data-act="apply-swap" data-plan="' + esc(planId) + '" data-meal="' + esc(mealId) + '" data-item="' + esc(itemId) + '" data-food="' + esc(c.id) + '" data-grams="' + gm + '">Trocar</button>' +
+          '</div></div>';
+      }).join("");
+    openModal("Troca equivalente", body, '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>');
+  }
+
+  function openAdjustModal(planId) {
+    const plan = getPlan(planId);
+    if (!plan) return;
+    const total = planTotals(plan);
+    const target = (plan.target && plan.target.kcal) || 0;
+    if (total.kcal <= 0 || target <= 0) { toast("Defina uma meta de calorias e adicione alimentos antes de ajustar.", true); return; }
+    const factor = target / total.kcal;
+    const rows = [];
+    let after = 0;
+    (plan.meals || []).forEach(function (m) {
+      (m.items || []).forEach(function (it) {
+        const f = FOOD_MAP[it.foodId];
+        if (!f) return;
+        const ng = Math.max(5, Math.round(it.grams * factor / 5) * 5);
+        const oldKcal = f.kcal * it.grams / 100, newKcal = f.kcal * ng / 100;
+        after += newKcal;
+        rows.push('<div class="list-item" style="padding:8px 0"><div class="item-main"><div class="item-title small">' + esc(f.name) + '</div>' +
+          '<div class="item-sub">' + esc(m.name) + '</div></div>' +
+          '<div class="small num">' + n(it.grams, 0) + ' g → <strong>' + n(ng, 0) + ' g</strong> <span class="muted">(' + n(oldKcal, 0) + ' → ' + n(newKcal, 0) + ' kcal)</span></div></div>');
+      });
+    });
+    if (!rows.length) { toast("Adicione alimentos ao plano antes de ajustar.", true); return; }
+    const body = '<div class="card card-tint" style="margin-bottom:12px"><div class="row-between"><div>' +
+      '<div class="eyebrow">Antes → Depois</div><div class="strong num">' + n(total.kcal, 0) + ' kcal → ' + n(after, 0) + ' kcal</div></div>' +
+      '<span class="badge badge-brand">Meta ' + n(target, 0) + ' kcal</span></div>' +
+      '<div class="small muted" style="margin-top:6px">Fator proporcional: ' + n(factor, 2) + 'x em todas as porções. Nada é alterado até você confirmar.</div></div>' +
+      '<div class="card">' + rows.join("") + '</div>';
+    openModal("Ajustar para a meta", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="button" class="btn" data-act="apply-adjust" data-id="' + esc(planId) + '" data-factor="' + factor + '">Aplicar ajuste</button>');
+  }
+  function planDocHTML(plan) {
+    const c = cfg(), patient = getPatient(plan.patientId), t = planTotals(plan), target = plan.target || {};
+    let meals = "";
+    (plan.meals || []).forEach(function (m) {
+      const mt = mealTotals(m);
+      meals += '<h3>' + esc(m.name) + '</h3>';
+      if (!(m.items || []).length) meals += '<p class="muted">Sem alimentos</p>';
+      else {
+        meals += '<table><tr><th>Alimento</th><th>Quantidade</th><th>Medida caseira</th><th>Kcal</th></tr>';
+        m.items.forEach(function (it) {
+          const f = FOOD_MAP[it.foodId];
+          if (!f) return;
+          meals += '<tr><td>' + esc(f.name) + (it.flagged ? ' <b>[ALÉRGENO]</b>' : '') + '</td>' +
+            '<td>' + n(it.grams, 0) + ' g</td><td>' + esc(bestMeasure(f, it.grams)) + '</td>' +
+            '<td>' + n(f.kcal * it.grams / 100, 0) + '</td></tr>';
+        });
+        meals += '</table><p class="sub">Total da refeição: ' + n(mt.kcal, 0) + ' kcal · P ' + n(mt.p, 1) + ' g · C ' + n(mt.c, 1) + ' g · G ' + n(mt.fat, 1) + ' g</p>';
+      }
+    });
+    return '<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
+      '<head><meta charset="utf-8"><title>' + esc(plan.name) + '</title><style>' +
+      'body{font-family:Arial,Helvetica,sans-serif;color:#222;font-size:11pt;line-height:1.4}' +
+      'h1{font-size:18pt;margin:0 0 4pt}h2{font-size:13pt;margin:14pt 0 4pt;color:#355441}h3{font-size:11.5pt;margin:12pt 0 4pt}' +
+      'table{border-collapse:collapse;width:100%;margin:4pt 0}th,td{border:1px solid #ccc;padding:4pt 6pt;text-align:left;font-size:10pt}' +
+      'th{background:#eef3ef}.sub,.muted{color:#555;font-size:9.5pt}.head{margin-bottom:10pt;border-bottom:2px solid #355441;padding-bottom:8pt}' +
+      '</style></head><body>' +
+      '<div class="head"><h1>' + esc(plan.name) + '</h1>' +
+      '<p><b>' + esc(c.professionalName) + '</b>' + (c.professionalRole ? ' · ' + esc(c.professionalRole) : '') + '</p>' +
+      '<p>Paciente: <b>' + esc(patient ? patient.name : "—") + '</b> · Emitido em ' + esc(dateBR(todayISO())) + '</p></div>' +
+      '<h2>Totais do dia</h2><p><b>' + n(t.kcal, 0) + ' kcal</b> · Proteínas ' + n(t.p, 1) + ' g · Carboidratos ' + n(t.c, 1) + ' g · Gorduras ' + n(t.fat, 1) + ' g</p>' +
+      (target.kcal ? '<p class="sub">Meta: ' + n(target.kcal, 0) + ' kcal · P ' + n(target.p, 0) + ' g · C ' + n(target.c, 0) + ' g · G ' + n(target.f, 0) + ' g</p>' : '') +
+      meals + '<p class="sub" style="margin-top:16pt">Documento gerado por ' + esc(c.professionalName) + ' como apoio ao acompanhamento nutricional.</p>' +
+      '</body></html>';
+  }
+  function planWhatsAppText(plan) {
+    const c = cfg(), patient = getPatient(plan.patientId), t = planTotals(plan);
+    const lines = ["Plano alimentar — " + plan.name, c.professionalName + (c.professionalRole ? " (" + c.professionalRole + ")" : ""),
+      "Paciente: " + (patient ? patient.name : "—"), "", "TOTAIS DO DIA",
+      n(t.kcal, 0) + " kcal · P " + n(t.p, 0) + "g · C " + n(t.c, 0) + "g · G " + n(t.fat, 0) + "g", ""];
+    (plan.meals || []).forEach(function (m) {
+      const mt = mealTotals(m);
+      lines.push(m.name.toUpperCase() + " (" + n(mt.kcal, 0) + " kcal)");
+      if (!(m.items || []).length) lines.push("- (sem alimentos)");
+      m.items.forEach(function (it) {
+        const f = FOOD_MAP[it.foodId];
+        if (f) lines.push("- " + f.name + ": " + n(it.grams, 0) + " g (" + bestMeasure(f, it.grams) + ")" + (it.flagged ? " [ALÉRGENO]" : ""));
+      });
+      lines.push("");
+    });
+    lines.push("Valor energies e quantidades conferidas com a profissional.");
+    return lines.join("\n");
+  }
+  function openExportModal(planId) {
+    const plan = getPlan(planId);
+    if (!plan) return;
+    const txt = planWhatsAppText(plan);
+    const body = '<div class="stack">' +
+      '<div class="card card-flat"><strong>Arquivo para Word</strong><div class="small muted">Gera um arquivo .doc formatado, com nome da profissional, paciente, refeições, gramas, medidas caseiras e totais do dia.</div>' +
+      '<button type="button" class="btn btn-block" style="margin-top:10px" data-act="download-doc" data-id="' + esc(plan.id) + '">' + icon("download") + ' Baixar documento .doc</button></div>' +
+      '<div class="card card-flat"><strong>Resumo para WhatsApp</strong><div class="small muted">Texto limpo do plano para copiar ou abrir direto no WhatsApp.</div>' +
+      '<div class="doc-preview" style="margin-top:10px">' + esc(txt) + '</div>' +
+      '<div class="row" style="margin-top:10px"><button type="button" class="btn btn-secondary" data-act="copy-whatsapp" data-id="' + esc(plan.id) + '">' + icon("copy") + ' Copiar texto</button>' +
+      '<button type="button" class="btn" data-act="open-whatsapp" data-id="' + esc(plan.id) + '">' + icon("check") + ' Abrir no WhatsApp</button></div></div>' +
+      '</div>';
+    openModal("Exportar e compartilhar", body, '<button type="button" class="btn btn-secondary" data-act="close-modal">Fechar</button>');
+  }
+
+  function anonymizeText(text, patient) {
+    let out = String(text || "");
+    const name = patient ? String(patient.name || "").trim() : "";
+    if (name) out = out.replace(new RegExp(escapeRegExp(name), "gi"), "[PACIENTE]");
+    out = out.replace(/(?:\+?55\s*)?\(?\d{2}\)?\s*\d{4,5}-?\s*\d{4}/g, "[TELEFONE]");
+    out = out.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[EMAIL]");
+    out = out.replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[CPF]");
+    return out;
+  }
+  function openNoteForm(note, presetPatientId) {
+    const isNew = !note;
+    note = note || { id: null, patientId: presetPatientId || (state.patients[0] && state.patients[0].id) || "", date: todayISO(), text: "" };
+    if (!state.patients.length) { toast("Cadastre um paciente antes de escrever notas.", true); return; }
+    const body = '<form id="form-note" data-form="note" data-id="' + esc(isNew ? "" : note.id) + '">' +
+      '<div class="grid-2">' +
+        fieldHTML("patientId", "Paciente *", note.patientId, { type: "select", options: state.patients.map(function (p) { return { value: p.id, label: p.name }; }) }) +
+        fieldHTML("date", "Data *", note.date, { type: "date" }) +
+      '</div>' +
+      fieldHTML("text", "Nota da consulta *", note.text, { type: "textarea", error: "Escreva o conteúdo da nota." }) +
+      '</form>';
+    openModal(isNew ? "Nova nota de consulta" : "Editar nota", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-note" class="btn">Salvar nota</button>');
+  }
+  function openAnonymizeModal(noteId) {
+    const note = state.notes.find(function (x) { return x.id === noteId; });
+    if (!note) return;
+    const out = anonymizeText(note.text, getPatient(note.patientId));
+    const body = '<div class="info-box" style="margin-bottom:12px">' + icon("shield") +
+      '<div><strong>Cópia anonimizada para revisar</strong><div>Nome, telefone, e-mail e CPF foram substituídos por marcadores. Nada é enviado automaticamente: revisa e copie se quiser.</div></div></div>' +
+      '<div class="doc-preview">' + esc(out) + '</div>';
+    openModal("Anonimizar para IA", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Fechar</button>' +
+      '<button type="button" class="btn" data-act="copy-anonymized" data-text="' + esc(out) + '">' + icon("copy") + ' Copiar texto anonimizado</button>');
+  }
+
+  function openEvoForm(patientId) {
+    if (!state.patients.length) { toast("Cadastre um paciente primeiro.", true); return; }
+    const pid = patientId || (ui.patientId || state.patients[0].id);
+    const body = '<form id="form-evo" data-form="evo">' +
+      fieldHTML("patientId", "Paciente *", pid, { type: "select", options: state.patients.map(function (p) { return { value: p.id, label: p.name }; }) }) +
+      fieldHTML("date", "Data *", todayISO(), { type: "date" }) +
+      '<div class="grid-2">' +
+        fieldHTML("weight", "Peso (kg) *", "", { type: "number", step: "0.1", min: 0, error: "Informe o peso." }) +
+        fieldHTML("waist", "Cintura (cm)", "", { type: "number", step: "0.1", min: 0 }) +
+        fieldHTML("leanMass", "Massa magra (kg)", "", { type: "number", step: "0.1", min: 0 }) +
+        fieldHTML("bodyFat", "Gordura corporal (%) opcional", "", { type: "number", step: "0.1", min: 0 }) +
+      '</div></form>';
+    openModal("Nova medição", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-evo" class="btn">Registrar medição</button>');
+  }
+
+  function openPackageForm(pkg) {
+    const isNew = !pkg;
+    pkg = pkg || { patientId: (state.patients[0] && state.patients[0].id) || "", name: "", total: 10, used: 0, expiresAt: dateOffset(60) };
+    if (!state.patients.length) { toast("Cadastre um paciente primeiro.", true); return; }
+    const body = '<form id="form-package" data-form="package" data-id="' + esc(isNew ? "" : pkg.id) + '">' +
+      fieldHTML("patientId", "Paciente *", pkg.patientId, { type: "select", options: state.patients.map(function (p) { return { value: p.id, label: p.name }; }) }) +
+      fieldHTML("name", "Nome do pacote *", pkg.name, { placeholder: "Ex.: Pacote 10 consultas", error: "Informe o nome do pacote." }) +
+      '<div class="grid-2">' +
+        fieldHTML("total", "Sessões compradas *", pkg.total, { type: "number", min: 1, error: "Informe um número maior que zero." }) +
+        fieldHTML("used", "Sessões usadas", pkg.used, { type: "number", min: 0 }) +
+      '</div>' +
+      fieldHTML("expiresAt", "Data de vencimento *", pkg.expiresAt, { type: "date" }) +
+      '</form>';
+    openModal(isNew ? "Novo pacote" : "Editar pacote", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-package" class="btn">' + (isNew ? "Criar pacote" : "Salvar pacote") + '</button>');
+  }
+  function openPaymentForm(pay) {
+    const isNew = !pay;
+    pay = pay || { patientId: (state.patients[0] && state.patients[0].id) || "", description: "", amount: "", dueDate: todayISO(), paid: false, paidAt: "" };
+    if (!state.patients.length) { toast("Cadastre um paciente primeiro.", true); return; }
+    const body = '<form id="form-payment" data-form="payment" data-id="' + esc(isNew ? "" : pay.id) + '">' +
+      fieldHTML("patientId", "Paciente *", pay.patientId, { type: "select", options: state.patients.map(function (p) { return { value: p.id, label: p.name }; }) }) +
+      fieldHTML("description", "Descrição *", pay.description, { placeholder: "Ex.: Consulta de retorno", error: "Informe a descrição." }) +
+      '<div class="grid-2">' +
+        fieldHTML("amount", "Valor (R$) *", pay.amount, { type: "number", step: "0.01", min: 0, error: "Informe um valor válido." }) +
+        fieldHTML("dueDate", "Vencimento *", pay.dueDate, { type: "date" }) +
+      '</div>' +
+      '<label class="check-chip" style="width:100%;justify-content:flex-start"><input type="checkbox" name="paid"' + (pay.paid ? " checked" : "") + ' style="width:20px;height:20px;accent-color:var(--brand)"> Já foi pago</label>' +
+      '</form>';
+    openModal(isNew ? "Novo pagamento" : "Editar pagamento", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-payment" class="btn">' + (isNew ? "Adicionar pagamento" : "Salvar pagamento") + '</button>');
+  }
+
+  function exportBackup() {
+    const data = JSON.stringify(state, null, 2);
+    downloadFile("backup-nutricao-" + todayISO() + ".json", data, "application/json;charset=utf-8");
+    toast("Backup exportado.");
+  }
+  function importBackupFile(file) {
+    const reader = new FileReader();
+    reader.onload = function () {
+      let parsed;
+      try { parsed = JSON.parse(reader.result); }
+      catch (e) { toast("Arquivo inválido: não foi possível ler o JSON.", true); return; }
+      if (!parsed || !Array.isArray(parsed.patients) || !Array.isArray(parsed.plans)) {
+        toast("Este arquivo não parece ser um backup do app.", true); return;
+      }
+      confirmAction("Importar backup", "Os dados atuais serão substituídos pelos dados do arquivo selecionado. Deseja continuar?", function () {
+        state = parsed;
+        ["appointments", "plans", "notes", "evolutions", "packages", "payments"].forEach(function (k) {
+          if (!Array.isArray(state[k])) state[k] = [];
+        });
+        if (!state.config || typeof state.config !== "object") state.config = {};
+        if (!state.shoppingChecked || typeof state.shoppingChecked !== "object") state.shoppingChecked = {};
+        ui.sub = null; ui.tab = "hoje"; ui.planId = null; ui.patientId = null; ui.shoppingPlanId = null;
+        saveState(); render(); toast("Backup importado com sucesso.");
+      }, { okLabel: "Importar e substituir" });
+    };
+    reader.readAsText(file);
+  }
+
+  function safeFileName(name) {
+    return String(name || "plano").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "plano";
+  }
+  function replaceItemWithAllergyCheck(plan, meal, item, food, grams) {
+    function doReplace(flagged) {
+      item.foodId = food.id;
+      item.grams = grams;
+      item.flagged = !!flagged;
+      saveState(); render(); toast(food.name + " substituído(a) na refeição.");
+    }
+    const conflict = allergenConflict(food, getPatient(plan.patientId));
+    if (conflict.length) {
+      confirmAction("Alerta de alergia",
+        food.name + " contém " + allergenLabelList(conflict) + ", que consta na ficha de " + patientName(plan.patientId) + ".",
+        function () { doReplace(true); },
+        { danger: true, okLabel: "Trocar mesmo assim", extra: "O item será marcado com o aviso de alérgeno no plano." });
+    } else doReplace(false);
+  }
+
+  const ACTIONS = {
+    "tab": function (el) { ui.tab = el.dataset.tab; ui.sub = null; render(); },
+    "go-tab": function (el) { ui.tab = el.dataset.tab; ui.sub = null; render(); },
+    "go-sub": function (el) { ui.tab = el.dataset.tab || "mais"; ui.sub = el.dataset.sub; render(); },
+    "back": function () { ui.sub = null; render(); },
+    "close-modal": function (el) { closeModal(el.closest(".modal-backdrop")); },
+    "scroll-consultas": function () {
+      const box = document.getElementById("consultas");
+      if (box) box.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+    "new-appt": function (el) { openAppointmentForm(null, el.dataset.type); },
+    "cycle-appt": function (el) {
+      const a = state.appointments.find(function (x) { return x.id === el.dataset.id; });
+      if (!a) return;
+      const i = STATUS_ORDER.indexOf(a.status);
+      a.status = STATUS_ORDER[(i + 1) % STATUS_ORDER.length];
+      saveState(); render();
+    },
+    "complete-appt": function (el) {
+      const a = state.appointments.find(function (x) { return x.id === el.dataset.id; });
+      if (!a) return;
+      a.status = "concluida"; saveState(); render(); toast("Consulta concluída.");
+    },
+    "new-patient": function () { openPatientForm(); },
+    "open-patient": function (el) { ui.tab = "pacientes"; ui.sub = "paciente-ficha"; ui.patientId = el.dataset.id; render(); },
+    "edit-patient": function (el) { openPatientForm(getPatient(el.dataset.id)); },
+    "delete-patient": function (el) {
+      const p = getPatient(el.dataset.id);
+      if (!p) return;
+      confirmAction("Excluir paciente", "Excluir " + p.name + " e todos os planos, notas, medições, pacotes e pagamentos vinculados?", function () {
+        const id = p.id;
+        state.patients = state.patients.filter(function (x) { return x.id !== id; });
+        ["appointments", "plans", "notes", "evolutions", "packages", "payments"].forEach(function (k) {
+          state[k] = state[k].filter(function (x) { return x.patientId !== id; });
+        });
+        if (ui.patientId === id) { ui.patientId = null; ui.sub = null; }
+        if (ui.selectedPlanPatient === id) ui.selectedPlanPatient = null;
+        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null;
+        saveState(); render(); toast("Paciente excluído.");
+      }, { danger: true, requireType: p.name, okLabel: "Excluir definitivamente" });
+    },
+    "start-plan": function () { openPlanForm(); },
+    "new-plan": function () { openPlanForm(); },
+    "new-plan-for": function (el) { openPlanForm(el.dataset.id); },
+    "open-plan": function (el) {
+      const pl = getPlan(el.dataset.id);
+      if (!pl) return;
+      ui.tab = "plano"; ui.sub = null; ui.planId = pl.id; ui.selectedPlanPatient = pl.patientId; render();
+    },
+    "manage-plan": function (el) { openManagePlanModal(el.dataset.id); },
+    "duplicate-plan": function (el) {
+      const pl = getPlan(el.dataset.id);
+      if (!pl) return;
+      const copy = JSON.parse(JSON.stringify(pl));
+      copy.id = uid("pln");
+      copy.name = pl.name + " (cópia)";
+      (copy.meals || []).forEach(function (m) {
+        m.id = uid("meal");
+        (m.items || []).forEach(function (it) { it.id = uid("ali"); });
+      });
+      state.plans.push(copy);
+      ui.planId = copy.id; ui.selectedPlanPatient = copy.patientId;
+      closeModal(); saveState(); render(); toast("Plano duplicado.");
+    },
+    "delete-plan": function (el) {
+      const pl = getPlan(el.dataset.id);
+      if (!pl) return;
+      confirmAction("Excluir plano", "Excluir o plano \"" + pl.name + "\"? As notas e medições do paciente serão mantidas.", function () {
+        state.plans = state.plans.filter(function (x) { return x.id !== pl.id; });
+        ui.planId = null; ui.shoppingPlanId = null;
+        closeModal(); saveState(); render(); toast("Plano excluído.");
+      }, { danger: true, okLabel: "Excluir plano" });
+    },
+    "edit-target": function (el) { openTargetModal(el.dataset.id); },
+    "adjust-target": function (el) { openAdjustModal(el.dataset.id); },
+    "apply-adjust": function (el) {
+      const plan = getPlan(el.dataset.id), factor = Number(el.dataset.factor);
+      if (!plan || !isFinite(factor) || factor <= 0) return;
+      (plan.meals || []).forEach(function (m) {
+        (m.items || []).forEach(function (it) { it.grams = Math.max(5, Math.round(it.grams * factor / 5) * 5); });
+      });
+      closeModal(); saveState(); render(); toast("Porções ajustadas proporcionalmente à meta.");
+    },
+    "export-plan": function (el) { openExportModal(el.dataset.id); },
+    "download-doc": function (el) {
+      const plan = getPlan(el.dataset.id);
+      if (!plan) return;
+      downloadFile(safeFileName(plan.name) + ".doc", planDocHTML(plan), "application/msword;charset=utf-8");
+      toast("Documento .doc baixado.");
+    },
+    "copy-whatsapp": function (el) {
+      const plan = getPlan(el.dataset.id);
+      if (plan) copyText(planWhatsAppText(plan));
+    },
+    "open-whatsapp": function (el) {
+      const plan = getPlan(el.dataset.id);
+      if (!plan) return;
+      window.open("https://wa.me/?text=" + encodeURIComponent(planWhatsAppText(plan)), "_blank", "noopener,noreferrer");
+    },
+    "open-shopping-for": function (el) {
+      ui.tab = "mais"; ui.sub = "shopping"; ui.shoppingPlanId = el.dataset.id; render();
+    },
+    "copy-shopping": function (el) {
+      const plan = getPlan(el.dataset.id);
+      if (plan) copyText(shoppingText(plan, shoppingData(plan)));
+    },
+    "add-meal": function (el) {
+      const plan = getPlan(el.dataset.id);
+      if (!plan) return;
+      openModal("Adicionar refeição",
+        '<form id="form-add-meal" data-form="add-meal" data-id="' + esc(plan.id) + '">' +
+        fieldHTML("name", "Nome da refeição *", "", { placeholder: "Ex.: Ceia", error: "Informe o nome da refeição." }) + '</form>',
+        '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+        '<button type="submit" form="form-add-meal" class="btn">Adicionar refeição</button>');
+    },
+    "rename-meal": function (el) {
+      const plan = getPlan(el.dataset.plan);
+      const meal = plan && (plan.meals || []).find(function (m) { return m.id === el.dataset.meal; });
+      if (!meal) return;
+      openModal("Renomear refeição",
+        '<form id="form-rename-meal" data-form="rename-meal" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '">' +
+        fieldHTML("name", "Nome da refeição *", meal.name, { error: "Informe o nome da refeição." }) + '</form>',
+        '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+        '<button type="submit" form="form-rename-meal" class="btn">Salvar</button>');
+    },
+    "delete-meal": function (el) {
+      const plan = getPlan(el.dataset.plan);
+      const meal = plan && (plan.meals || []).find(function (m) { return m.id === el.dataset.meal; });
+      if (!plan || !meal) return;
+      confirmAction("Excluir refeição", "Remover \"" + meal.name + "\" e todos os alimentos dela?", function () {
+        plan.meals = plan.meals.filter(function (m) { return m.id !== meal.id; });
+        saveState(); render(); toast("Refeição removida.");
+      }, { danger: true, okLabel: "Excluir refeição" });
+    },
+    "add-food": function (el) { openAddFoodModal(el.dataset.plan, el.dataset.meal); },
+    "food-tab": function (el) { ui.foodTab = el.dataset.tab; refreshAddFoodBody(); },
+    "toggle-allergen": function (el) {
+      const on = el.getAttribute("aria-pressed") === "true";
+      el.setAttribute("aria-pressed", String(!on));
+    },
+    "pick-food": function (el) {
+      const ctx = ui.addFoodContext;
+      if (ctx) openFoodItemModal(ctx.planId, ctx.mealId, el.dataset.food);
+    },
+    "dictate": function () { startDictation(); },
+    "interpret-phrase": function () {
+      const ta = document.getElementById("phrase-input");
+      ui.phraseText = ta ? ta.value : "";
+      ui.parsedItems = parsePhrase(ui.phraseText);
+      refreshAddFoodBody();
+      if (!ui.parsedItems.length && ui.phraseText.trim()) toast("Não reconheci nenhum alimento do banco nessa frase. Tente escrever o nome do alimento com a quantidade.", true);
+    },
+    "clear-parsed": function () { ui.parsedItems = []; refreshAddFoodBody(); },
+    "confirm-parsed": function () {
+      const ctx = ui.addFoodContext;
+      if (!ctx || !ui.parsedItems.length) return;
+      const plan = getPlan(ctx.planId), meal = plan && (plan.meals || []).find(function (m) { return m.id === ctx.mealId; });
+      if (!plan || !meal) return;
+      const patient = getPatient(plan.patientId);
+      const items = ui.parsedItems.filter(function (p) { return !!FOOD_MAP[p.foodId]; });
+      const conflicts = [];
+      items.forEach(function (p) {
+        const c = allergenConflict(FOOD_MAP[p.foodId], patient);
+        if (c.length) conflicts.push(FOOD_MAP[p.foodId].name + " (" + allergenLabelList(c) + ")");
+      });
+      function doAdd() {
+        items.forEach(function (p) {
+          const f = FOOD_MAP[p.foodId];
+          meal.items.push({ id: uid("ali"), foodId: f.id, grams: p.grams, flagged: allergenConflict(f, patient).length > 0 });
+        });
+        ui.parsedItems = []; ui.phraseText = "";
+        closeModal(); saveState(); render();
+        toast(items.length + " alimento(s) adicionado(s) à refeição.");
+      }
+      if (conflicts.length) {
+        closeModal();
+        confirmAction("Alerta de alergia", "Os itens abaixo contêm alérgenos da ficha de " + patientName(plan.patientId) + ": " + conflicts.join("; ") + ".", doAdd,
+          { danger: true, okLabel: "Adicionar com alerta", extra: "Os itens serão marcados com o aviso no plano." });
+      } else doAdd();
+    },
+    "edit-item": function (el) { openEditItemModal(el.dataset.plan, el.dataset.meal, el.dataset.item); },
+    "swap-item": function (el) { openSwapModal(el.dataset.plan, el.dataset.meal, el.dataset.item); },
+    "apply-swap": function (el) {
+      const found = findMealItem(el.dataset.plan, el.dataset.meal, el.dataset.item);
+      const food = FOOD_MAP[el.dataset.food];
+      if (!found || !food) return;
+      const grams = Math.max(1, Number(el.dataset.grams) || found.item.grams);
+      closeModal();
+      replaceItemWithAllergyCheck(found.plan, found.meal, found.item, food, grams);
+    },
+    "delete-item": function (el) {
+      const found = findMealItem(el.dataset.plan, el.dataset.meal, el.dataset.item);
+      if (!found) return;
+      const f = FOOD_MAP[found.item.foodId];
+      confirmAction("Remover alimento", "Remover " + (f ? f.name : "este item") + " de " + found.meal.name + "?", function () {
+        found.meal.items = found.meal.items.filter(function (x) { return x.id !== found.item.id; });
+        saveState(); render(); toast("Alimento removido.");
+      }, { danger: true, okLabel: "Remover" });
+    },
+    "toggle-hide-weight": function (el) {
+      const p = getPatient(el.dataset.id);
+      if (!p) return;
+      p.hideWeight = !p.hideWeight;
+      if (p.hideWeight) ui.evoMetric = "tendencia"; else if (ui.evoMetric === "tendencia") ui.evoMetric = "peso";
+      saveState(); render();
+    },
+    "new-evo": function (el) { openEvoForm(el.dataset.id); },
+    "evo-metric": function (el) { ui.evoMetric = el.dataset.metric; render(); },
+    "delete-evo": function (el) {
+      const r = state.evolutions.find(function (x) { return x.id === el.dataset.id; });
+      if (!r) return;
+      confirmAction("Excluir medição", "Excluir a medição de " + dateBR(r.date) + "?", function () {
+        state.evolutions = state.evolutions.filter(function (x) { return x.id !== r.id; });
+        saveState(); render(); toast("Medição excluída.");
+      }, { danger: true, okLabel: "Excluir" });
+    },
+    "new-note-for": function (el) { openNoteForm(null, el.dataset.id); },
+    "edit-note": function (el) {
+      const nt = state.notes.find(function (x) { return x.id === el.dataset.id; });
+      if (nt) openNoteForm(nt);
+    },
+    "delete-note": function (el) {
+      const nt = state.notes.find(function (x) { return x.id === el.dataset.id; });
+      if (!nt) return;
+      confirmAction("Excluir nota", "Excluir a nota de " + dateBR(nt.date) + "? Esta ação não pode ser desfeita.", function () {
+        state.notes = state.notes.filter(function (x) { return x.id !== nt.id; });
+        saveState(); render(); toast("Nota excluída.");
+      }, { danger: true, okLabel: "Excluir nota" });
+    },
+    "anonymize-note": function (el) { openAnonymizeModal(el.dataset.id); },
+    "copy-anonymized": function (el) { copyText(el.dataset.text || ""); },
+    "new-package": function () { openPackageForm(); },
+    "edit-package": function (el) {
+      const pk = state.packages.find(function (x) { return x.id === el.dataset.id; });
+      if (pk) openPackageForm(pk);
+    },
+    "delete-package": function (el) {
+      const pk = state.packages.find(function (x) { return x.id === el.dataset.id; });
+      if (!pk) return;
+      confirmAction("Excluir pacote", "Excluir o pacote \"" + pk.name + "\"?", function () {
+        state.packages = state.packages.filter(function (x) { return x.id !== pk.id; });
+        saveState(); render(); toast("Pacote excluído.");
+      }, { danger: true, okLabel: "Excluir pacote" });
+    },
+    "use-session": function (el) {
+      const pk = state.packages.find(function (x) { return x.id === el.dataset.id; });
+      if (!pk) return;
+      if (Number(pk.used) >= Number(pk.total)) { toast("Todas as sessões deste pacote já foram usadas.", true); return; }
+      pk.used = Number(pk.used) + 1;
+      saveState(); render(); toast("Sessão registrada. " + Math.max(0, pk.total - pk.used) + " restante(s).");
+    },
+    "new-payment": function () { openPaymentForm(); },
+    "edit-payment": function (el) {
+      const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
+      if (py) openPaymentForm(py);
+    },
+    "delete-payment": function (el) {
+      const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
+      if (!py) return;
+      confirmAction("Excluir pagamento", "Excluir o registro de " + money(py.amount) + "?", function () {
+        state.payments = state.payments.filter(function (x) { return x.id !== py.id; });
+        saveState(); render(); toast("Pagamento excluído.");
+      }, { danger: true, okLabel: "Excluir" });
+    },
+    "toggle-paid": function (el) {
+      const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
+      if (!py) return;
+      py.paid = !py.paid;
+      py.paidAt = py.paid ? todayISO() : "";
+      saveState(); render(); toast(py.paid ? "Pagamento marcado como recebido." : "Pagamento marcado como pendente.");
+    },
+    "choose-theme": function (el) {
+      state.config = Object.assign({}, state.config, { defaultTheme: el.dataset.theme });
+      saveState(); render(); toast("Tema atualizado.");
+    },
+    "export-backup": function () { exportBackup(); },
+    "import-backup": function () {
+      const inp = document.getElementById("backup-file");
+      if (inp) inp.click();
+    },
+    "restore-sample": function () {
+      confirmAction("Restaurar dados de exemplo", "Os dados atuais serão substituídos pelos 4 pacientes fictícios de demonstração.", function () {
+        state = D.sampleState();
+        ui.tab = "hoje"; ui.sub = null; ui.patientId = null; ui.selectedPlanPatient = null;
+        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null;
+        saveState(); render(); toast("Dados de exemplo restaurados.");
+      }, { danger: true, requireType: "EXEMPLO", okLabel: "Restaurar exemplo" });
+    },
+    "wipe-all": function () {
+      confirmAction("Apagar todos os dados", "Todos os pacientes, planos, notas e registros serão removidos deste navegador. Faça um backup antes, se precisar.", function () {
+        const keepConfig = cfg();
+        state = { patients: [], appointments: [], plans: [], notes: [], evolutions: [], packages: [], payments: [], config: keepConfig, shoppingChecked: {} };
+        ui.tab = "hoje"; ui.sub = null; ui.patientId = null; ui.selectedPlanPatient = null;
+        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null;
+        saveState(); render(); toast("Todos os dados foram apagados.");
+      }, { danger: true, requireType: "APAGAR", okLabel: "Apagar tudo" });
+    }
+  };
+
+  const CHANGES = {
+    "switch-plan-patient": function (el) {
+      ui.selectedPlanPatient = el.value;
+      const plans = plansForPatient(el.value);
+      ui.planId = plans.length ? plans[0].id : null;
+      render();
+    },
+    "switch-plan": function (el) { ui.planId = el.value; render(); },
+    "switch-evo-patient": function (el) { ui.patientId = el.value; ui.evoMetric = "peso"; render(); },
+    "switch-notes-patient": function (el) { ui.notesPatientId = el.value; render(); },
+    "switch-shopping-plan": function (el) { ui.shoppingPlanId = el.value; render(); },
+    "shopping-check": function (el) {
+      state.shoppingChecked[el.dataset.key] = el.checked;
+      saveState();
+      const label = el.closest(".shopping-item");
+      if (label) label.classList.toggle("done", el.checked);
+    }
+  };
+
+  function validateRequired(form, names) {
+    clearInvalid(form);
+    for (let i = 0; i < names.length; i++) {
+      const f = form.elements[names[i]];
+      if (!f || !String(f.value || "").trim()) { markInvalid(form, names[i]); return false; }
+    }
+    return true;
+  }
+
+  function handleForm(form) {
+    const kind = form.dataset.form;
+    if (kind === "appointment") {
+      if (!validateRequired(form, ["patientId", "date", "time"])) return;
+      const data = {
+        patientId: form.elements.patientId.value,
+        date: form.elements.date.value,
+        time: form.elements.time.value,
+        type: form.elements.type.value || "primeira",
+        status: form.elements.status.value || "confirmada"
+      };
+      if (form.dataset.id) {
+        const a = state.appointments.find(function (x) { return x.id === form.dataset.id; });
+        if (a) Object.assign(a, data);
+      } else state.appointments.push(Object.assign({ id: uid("apt") }, data));
+      closeModal(); saveState(); render(); toast("Consulta salva.");
+    } else if (kind === "patient") {
+      if (!validateRequired(form, ["name", "age"])) return;
+      const selected = Array.prototype.slice.call(form.querySelectorAll('[data-act="toggle-allergen"][aria-pressed="true"]'))
+        .map(function (b) { return b.dataset.allergen; });
+      const allergies = [];
+      selected.concat(splitCSV(form.elements.allergiesText.value)).forEach(function (v) {
+        if (v && !allergies.some(function (x) { return norm(x) === norm(v); })) allergies.push(v);
+      });
+      const data = {
+        name: form.elements.name.value.trim(),
+        age: Number(form.elements.age.value),
+        sex: form.elements.sex.value,
+        height: formNum(form, "height"),
+        weight: formNum(form, "weight"),
+        goal: form.elements.goal.value.trim(),
+        allergies: allergies,
+        intolerances: splitCSV(form.elements.intolerances.value),
+        restrictions: form.elements.restrictions.value.trim(),
+        preferences: form.elements.preferences.value.trim(),
+        observations: form.elements.observations.value.trim(),
+        phone: form.elements.phone.value.trim(),
+        email: form.elements.email.value.trim(),
+        cpf: form.elements.cpf.value.trim(),
+        hideWeight: !!form.elements.hideWeight.checked,
+        target: {
+          kcal: formNum(form, "targetKcal", 2000),
+          p: formNum(form, "targetP", 100),
+          c: formNum(form, "targetC", 200),
+          f: formNum(form, "targetF", 60)
+        }
+      };
+      if (form.dataset.id) {
+        const p = getPatient(form.dataset.id);
+        if (p) Object.assign(p, data);
+      } else {
+        const np = Object.assign({ id: uid("pat") }, data);
+        state.patients.push(np);
+        ui.patientId = np.id;
+      }
+      closeModal(); saveState(); render(); toast("Ficha salva.");
+    } else if (kind === "plan") {
+      if (!validateRequired(form, ["patientId", "name"])) return;
+      const pl = {
+        id: uid("pln"),
+        patientId: form.elements.patientId.value,
+        name: form.elements.name.value.trim(),
+        target: { kcal: formNum(form, "kcal", 2000), p: formNum(form, "p", 100), c: formNum(form, "c", 200), f: formNum(form, "f", 60) },
+        meals: ["Café da manhã", "Almoço", "Lanche da tarde", "Jantar"].map(function (nm) {
+          return { id: uid("meal"), name: nm, items: [] };
+        })
+      };
+      state.plans.push(pl);
+      ui.planId = pl.id; ui.selectedPlanPatient = pl.patientId; ui.tab = "plano"; ui.sub = null;
+      closeModal(); saveState(); render(); toast("Plano criado. Adicione os alimentos de cada refeição.");
+    } else if (kind === "target" || kind === "rename-plan") {
+      const pl = getPlan(form.dataset.id);
+      if (!pl) return;
+      if (kind === "target") pl.target = { kcal: formNum(form, "kcal"), p: formNum(form, "p"), c: formNum(form, "c"), f: formNum(form, "f") };
+      else {
+        if (!validateRequired(form, ["name"])) return;
+        pl.name = form.elements.name.value.trim();
+      }
+      closeModal(); saveState(); render(); toast("Plano atualizado.");
+    } else if (kind === "add-meal") {
+      const pl = getPlan(form.dataset.id);
+      if (!pl) return;
+      if (!validateRequired(form, ["name"])) return;
+      pl.meals.push({ id: uid("meal"), name: form.elements.name.value.trim(), items: [] });
+      closeModal(); saveState(); render(); toast("Refeição adicionada.");
+    } else if (kind === "rename-meal") {
+      const pl = getPlan(form.dataset.plan);
+      const meal = pl && (pl.meals || []).find(function (m) { return m.id === form.dataset.meal; });
+      if (!meal || !validateRequired(form, ["name"])) return;
+      meal.name = form.elements.name.value.trim();
+      closeModal(); saveState(); render(); toast("Refeição renomeada.");
+    } else if (kind === "food-item") {
+      const pl = getPlan(form.dataset.plan);
+      const meal = pl && (pl.meals || []).find(function (m) { return m.id === form.dataset.meal; });
+      const food = FOOD_MAP[form.dataset.food];
+      const grams = Math.max(1, Number(form.elements.grams.value) || 0);
+      if (!pl || !meal || !food || grams <= 0) { toast("Informe uma quantidade válida.", true); return; }
+      closeModal();
+      addItemWithAllergyCheck(pl, meal, food, grams);
+    } else if (kind === "edit-item") {
+      const found = findMealItem(form.dataset.plan, form.dataset.meal, form.dataset.item);
+      const grams = Math.max(1, Number(form.elements.grams.value) || 0);
+      if (!found || grams <= 0) { toast("Informe uma quantidade válida.", true); return; }
+      found.item.grams = grams;
+      closeModal(); saveState(); render(); toast("Quantidade atualizada.");
+    } else if (kind === "note") {
+      if (!validateRequired(form, ["patientId", "date", "text"])) return;
+      const data = { patientId: form.elements.patientId.value, date: form.elements.date.value, text: form.elements.text.value.trim() };
+      if (form.dataset.id) {
+        const nt = state.notes.find(function (x) { return x.id === form.dataset.id; });
+        if (nt) Object.assign(nt, data);
+      } else state.notes.push(Object.assign({ id: uid("nte") }, data));
+      closeModal(); saveState(); render(); toast("Nota salva.");
+    } else if (kind === "evo") {
+      if (!validateRequired(form, ["patientId", "date", "weight"])) return;
+      const w = Number(String(form.elements.weight.value).replace(",", "."));
+      if (!(w > 0)) { markInvalid(form, "weight"); return; }
+      const data = {
+        patientId: form.elements.patientId.value,
+        date: form.elements.date.value,
+        weight: w,
+        waist: formNum(form, "waist"),
+        leanMass: formNum(form, "leanMass"),
+        bodyFat: formNum(form, "bodyFat")
+      };
+      state.evolutions.push(Object.assign({ id: uid("evo") }, data));
+      const p = getPatient(data.patientId);
+      if (p) p.weight = w;
+      closeModal(); saveState(); render(); toast("Medição registrada.");
+    } else if (kind === "package") {
+      if (!validateRequired(form, ["patientId", "name", "total", "expiresAt"])) return;
+      const total = Math.max(1, Math.round(formNum(form, "total", 1)));
+      const used = Math.min(total, Math.max(0, Math.round(formNum(form, "used", 0))));
+      const data = { patientId: form.elements.patientId.value, name: form.elements.name.value.trim(), total: total, used: used, expiresAt: form.elements.expiresAt.value };
+      if (form.dataset.id) {
+        const pk = state.packages.find(function (x) { return x.id === form.dataset.id; });
+        if (pk) Object.assign(pk, data);
+      } else state.packages.push(Object.assign({ id: uid("pkg") }, data));
+      closeModal(); saveState(); render(); toast("Pacote salvo.");
+    } else if (kind === "payment") {
+      if (!validateRequired(form, ["patientId", "description", "amount", "dueDate"])) return;
+      const amt = Number(String(form.elements.amount.value).replace(",", "."));
+      if (!(amt >= 0)) { markInvalid(form, "amount"); return; }
+      const paid = !!form.elements.paid.checked;
+      const data = {
+        patientId: form.elements.patientId.value,
+        description: form.elements.description.value.trim(),
+        amount: amt,
+        dueDate: form.elements.dueDate.value,
+        paid: paid,
+        paidAt: paid ? todayISO() : ""
+      };
+      if (form.dataset.id) {
+        const py = state.payments.find(function (x) { return x.id === form.dataset.id; });
+        if (py) Object.assign(py, data);
+      } else state.payments.push(Object.assign({ id: uid("pay") }, data));
+      closeModal(); saveState(); render(); toast("Pagamento salvo.");
+    } else if (kind === "settings") {
+      if (!validateRequired(form, ["professionalName"])) return;
+      state.config = Object.assign({}, state.config, {
+        professionalName: form.elements.professionalName.value.trim(),
+        professionalRole: form.elements.professionalRole.value.trim(),
+        giftSignature: form.elements.giftSignature.value.trim()
+      });
+      closeModal(); saveState(); render(); toast("Configurações salvas.");
+    }
+  }
+
+  function init() {
+    state = loadState();
+    document.addEventListener("click", function (e) {
+      if (e.target.matches("[data-backdrop]") && e.target === e.currentTarget) { closeModal(e.target); return; }
+      const el = e.target.closest("[data-act]");
+      if (!el || el.tagName === "SELECT" || el.tagName === "INPUT") return;
+      const fn = ACTIONS[el.dataset.act];
+      if (fn) { e.preventDefault(); fn(el); }
+    });
+    document.addEventListener("change", function (e) {
+      const el = e.target;
+      if (el.id === "backup-file" && el.files && el.files[0]) {
+        importBackupFile(el.files[0]);
+        el.value = "";
+        return;
+      }
+      if (el.form) clearInvalid(el.form);
+      const fn = el.dataset.act && CHANGES[el.dataset.act];
+      if (fn) fn(el);
+    });
+    document.addEventListener("input", function (e) {
+      const el = e.target;
+      if (el.form) clearInvalid(el.form);
+      const live = el.dataset.live;
+      if (live === "patient-search") {
+        ui.patientSearch = el.value;
+        const q = norm(ui.patientSearch);
+        const list = state.patients.filter(function (p) { return !q || norm(p.name).includes(q) || norm(p.goal).includes(q); })
+          .sort(function (a, b) { return a.name.localeCompare(b.name, "pt-BR"); });
+        const box = document.getElementById("patients-list");
+        if (box) box.innerHTML = patientListHTML(list);
+      } else if (live === "food-search") {
+        ui.foodSearch = el.value;
+        const box = document.getElementById("food-results");
+        if (box) box.innerHTML = foodResultsHTML(ui.foodSearch);
+      } else if (el.id === "phrase-input") {
+        ui.phraseText = el.value;
+      } else if (el.dataset.parseGrams != null) {
+        const idx = Number(el.dataset.parseGrams);
+        if (ui.parsedItems[idx]) ui.parsedItems[idx].grams = Number(el.value) || 0;
+      }
+    });
+    document.addEventListener("submit", function (e) {
+      const form = e.target;
+      if (!form.dataset || !form.dataset.form) return;
+      e.preventDefault();
+      handleForm(form);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && ui.modalStack.length) closeModal();
+    });
+    render();
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+      navigator.serviceWorker.register("./sw.js").catch(function () {});
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
