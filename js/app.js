@@ -1121,6 +1121,7 @@
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
       '<button type="submit" form="form-edit-ex" class="btn">Salvar</button>');
   }
+
   function viewEvolucao() {
     if (!state.patients.length) return emptyState("Cadastre um paciente", "As medições de evolução ficam vinculadas a um paciente.", "Novo paciente", "new-patient");
     const pid = ui.patientId || state.patients[0].id;
