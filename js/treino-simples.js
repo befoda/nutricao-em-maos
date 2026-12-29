@@ -81,11 +81,11 @@ function openWorkoutExercisesModal(workoutId) {
   const grupoIds = Object.keys(grupos);
 
   let body = '<div class="ex-modal-body stack">';
-  body += '<div class="row-between" style="margin-bottom:8px"><div class="eyebrow">Exercícios (Guia Delavier)</div>' +
-    '<div class="treino-grupos" style="gap:6px">' + grupoIds.map(function (g) {
+  body += '<div class="ex-modal-groups"><div class="eyebrow">Exercícios (Guia Delavier)</div>' +
+    '<div class="treino-grupos">' + grupoIds.map(function (g) {
       return '<button type="button" class="treino-chip" data-act="treino-grupo-sel" data-grupo="' + app.esc(g) + '">' + app.esc(g) + '</button>';
     }).join('') + '</div></div>';
-  body += '<div id="treino-grupo-lista" style="max-height:44vh;overflow-y:auto;margin-bottom:10px"></div>';
+  body += '<div id="treino-grupo-lista"></div>';
   body += '<div class="row" style="gap:8px"><button type="button" class="btn btn-sm btn-soft" data-act="add-session" data-id="' + app.esc(w.id) + '">+ Sessão</button>' +
     '<button type="button" class="btn btn-sm btn-secondary" data-act="close-modal">Concluir</button></div></div>';
 
