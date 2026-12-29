@@ -1,4 +1,4 @@
-# Nutrição em mãos
+# nutriOS
 
 **Link publicado:** https://befoda.github.io/nutricao-em-maos/ (GitHub Pages, branch `main`, raiz `/` — mesmo fluxo do Life OS)
 

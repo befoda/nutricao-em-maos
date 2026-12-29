@@ -1,10 +1,11 @@
-const CACHE = "nutri-em-maos-v9";
+const CACHE = "nutrios-v10";
 const ASSETS = [
   "./",
   "./index.html",
   "./css/styles.css",
   "./js/config.js",
   "./js/data.js",
+  "./js/suplementos.js",
   "./js/cloud.js",
   "./js/exercicios-delavier.js",
   "./js/treino-simples.js",
