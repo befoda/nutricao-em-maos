@@ -687,7 +687,7 @@
           })() +
         '</div>' +
         '<div class="dash-col">' +
-          (plan && t && target ? '<div class="card dash-panel">' +
+          (plan && t && target ? '<div class="card dash-panel dash-panel-feature">' +
             '<div class="head"><h2>Plano ativo</h2><span class="meta">' + esc(planPatient ? planPatient.name : "") + '</span></div>' +
             '<div class="dash-kcal num">' + n(t.kcal, 0) + ' <span>/ ' + n(target.kcal, 0) + ' kcal</span></div>' +
             '<div class="progress ' + (t.kcal > target.kcal ? "over" : "") + '"><span style="width:' + Math.min(100, Math.round(t.kcal / Math.max(1, target.kcal) * 100)) + '%"></span></div>' +
