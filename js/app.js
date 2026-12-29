@@ -567,12 +567,24 @@
     renderShell();
     const view = document.getElementById("view");
     let html = "";
-    if (ui.tab === "hoje") html = viewHoje();
-    else if (ui.tab === "pacientes") html = ui.sub === "paciente-ficha" && getPatient(ui.patientId) ? viewPatientFicha() : viewPacientes();
-    else if (ui.tab === "plano") html = viewPlano();
-    else if (ui.tab === "treino") html = workoutModule.viewTreino();
-    else if (ui.tab === "evolucao") html = viewEvolucao();
-    else if (ui.tab === "mais") html = viewMais();
+    try {
+      if (ui.tab === "hoje") html = viewHoje();
+      else if (ui.tab === "pacientes") html = ui.sub === "paciente-ficha" && getPatient(ui.patientId) ? viewPatientFicha() : viewPacientes();
+      else if (ui.tab === "plano") html = viewPlano();
+      else if (ui.tab === "treino") {
+        if (!workoutModule || typeof workoutModule.viewTreino !== "function") throw new Error("Módulo de treino não carregado");
+        html = workoutModule.viewTreino();
+      }
+      else if (ui.tab === "evolucao") html = viewEvolucao();
+      else if (ui.tab === "mais") html = viewMais();
+    } catch (err) {
+      // Nunca deixar o conteúdo da aba anterior sob o título/nav novos.
+      console.error("Erro ao abrir a aba " + ui.tab + ":", err);
+      html = '<div class="section stack"><div class="alert-box">' + icon("alert") +
+        '<div><strong>Não foi possível abrir esta aba</strong>' +
+        '<div class="small" style="margin-top:4px">Recarregue o nutriOS para buscar a versão mais nova. Seus dados locais não são apagados.</div></div></div>' +
+        '<button type="button" class="btn" data-act="reload-app">Recarregar agora</button></div>';
+    }
     view.innerHTML = html + footerNote();
   }
 
@@ -976,7 +988,7 @@
     s += '</svg>';
     return s;
   }
-  function getWorkouts(pid){ return (state.workouts||[]).filter(function(w){return w.patientId===pid;}); }
+  function getWorkouts(pid){ return (Array.isArray(state.workouts)?state.workouts:[]).filter(function(w){return w && typeof w === "object" && w.patientId===pid;}); }
   function openWorkoutForm(workout, presetPatientId){
     const isNew=!workout;
     workout = workout || {id:null,patientId:presetPatientId||(state.patients[0]&&state.patients[0].id)||"",name:"Treino A",goal:"Hipertrofia",notes:"",sessions:[{id:uid("ws"),name:"Sessão 1",exercises:[{id:uid("we"),name:"Agachamento",sets:"3",reps:"10-12",load:"",rest:"60-90s",notes:""}]}]};
@@ -991,7 +1003,7 @@
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>'+
       '<button type="submit" form="form-workout" class="btn">'+(isNew?"Criar treino":"Salvar")+'</button>');
   }
-  function workoutTotals(w){ let ex=0; (w.sessions||[]).forEach(function(s){ ex += (s.exercises||[]).length; }); return {sessions:(w.sessions||[]).length, exercises:ex}; }
+  function workoutTotals(w){ let ex=0; const sessions=w && Array.isArray(w.sessions)?w.sessions.filter(function(s){return s && typeof s === "object";}):[]; sessions.forEach(function(s){ ex += Array.isArray(s.exercises)?s.exercises.filter(Boolean).length:0; }); return {sessions:sessions.length, exercises:ex}; }
   function viewEvolucao() {
     if (!state.patients.length) return emptyState("Cadastre um paciente", "As medições de evolução ficam vinculadas a um paciente.", "Novo paciente", "new-patient");
     const pid = ui.patientId || state.patients[0].id;
@@ -2879,6 +2891,7 @@
 
   const ACTIONS = {
     "tab": function (el) { ui.tab = el.dataset.tab; ui.sub = null; render(); },
+    "reload-app": function () { window.location.reload(); },
     "go-tab": function (el) { ui.tab = el.dataset.tab; ui.sub = null; render(); },
     "go-sub": function (el) { ui.tab = el.dataset.tab || "mais"; ui.sub = el.dataset.sub; render(); },
     "back": function () { ui.sub = null; render(); },
@@ -3934,7 +3947,16 @@
     render();
     if (getPinRecord()) showLockScreen();
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-      navigator.serviceWorker.register("./sw.js").catch(function () {});
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloadingForUpdate = false;
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (!hadController || reloadingForUpdate) return;
+        reloadingForUpdate = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+        .then(function (registration) { return registration.update(); })
+        .catch(function () {});
     }
   }
 

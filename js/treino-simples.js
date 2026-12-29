@@ -6,6 +6,13 @@
 
 function createWorkoutModule(app) {
 let refreshExerciseGroup = null;
+function asArray(value) { return Array.isArray(value) ? value : []; }
+function asObjects(value) { return asArray(value).filter(function (item) { return item && typeof item === 'object'; }); }
+function validCustomExercises(state) {
+  return asObjects(state && state.customExercises).filter(function (exercise) {
+    return typeof exercise.grupo === 'string' && exercise.grupo.trim();
+  });
+}
 function exerciseIllustration(group) {
   // Redesign 29/12/2026: corpo frente/costas, músculo em preto sobre vidro claro.
   const highlight = {
@@ -40,16 +47,17 @@ function viewTreino() {
       '<div><strong>Banco de exercícios não carregado</strong><div class="small" style="margin-top:4px">O arquivo <code>js/exercicios-delavier.js</code> não foi encontrado ou não carregou antes de <code>js/treino-simples.js</code>.</div></div></div>' +
       '<div class="ghost-empty"><div class="empty-icon">⚠️</div><h3>Treino indisponível</h3><p>Corrija a ordem dos scripts no index.html para ativar a aba Treino.</p></div></div>';
   }
+  state.patients = asObjects(state.patients);
   if (!state.patients.length) {
     return app.emptyState('Cadastre um paciente primeiro', 'Os treinos são criados por paciente (educação física).', 'Novo paciente', 'new-patient');
   }
-  state.workouts = state.workouts || [];
+  state.workouts = asObjects(state.workouts);
   const pid = ui.workoutPatientId || (app.getPatient(ui.patientId) ? ui.patientId : state.patients[0].id);
   ui.workoutPatientId = pid;
   const p = app.getPatient(pid) || state.patients[0];
   const list = app.getWorkouts(p.id);
-  const grupos = exerciciosPorGrupo();
-  state.customExercises = state.customExercises || [];
+  const grupos = exerciciosPorGrupo() || {};
+  state.customExercises = validCustomExercises(state);
   state.customExercises.forEach(function (exercise) {
     if (!grupos[exercise.grupo]) grupos[exercise.grupo] = [];
     grupos[exercise.grupo].push(exercise);
@@ -70,8 +78,8 @@ function viewTreino() {
 
   html += '<div class="section">' + list.map(function (w) {
     const tt = app.workoutTotals(w);
-    var sessionsFiltro = (w.sessions || []).map(function (s) {
-      var exs = (s.exercises || []).filter(function (ex) {
+    var sessionsFiltro = asObjects(w.sessions).map(function (s) {
+      var exs = asObjects(s.exercises).filter(function (ex) {
         if (!ui.treinoGrupoFiltro) return true;
         var f = findExercise(ex);
         return f && f.grupo === ui.treinoGrupoFiltro;
@@ -106,10 +114,10 @@ function viewTreino() {
 function openWorkoutExercisesModal(workoutId, initialGroup) {
   if (!window.EXERCICIOS_DELAVIER || !window.exerciciosPorGrupo) { app.toast('Banco de exercícios não carregado.', true); return; }
   const state = app.getState();
-  const w = (state.workouts || []).find(function (x) { return x.id === workoutId; }); if (!w) return;
-  w.sessions = w.sessions || [];
-  const grupos = exerciciosPorGrupo();
-  state.customExercises = state.customExercises || [];
+  const w = asObjects(state.workouts).find(function (x) { return x.id === workoutId; }); if (!w) return;
+  w.sessions = asObjects(w.sessions);
+  const grupos = exerciciosPorGrupo() || {};
+  state.customExercises = validCustomExercises(state);
   state.customExercises.forEach(function (exercise) {
     if (!grupos[exercise.grupo]) grupos[exercise.grupo] = [];
     grupos[exercise.grupo].push(exercise);
@@ -136,7 +144,7 @@ function openWorkoutExercisesModal(workoutId, initialGroup) {
     var box = document.getElementById('treino-grupo-lista');
     var its = (grupos[g] || []).map(function (e) {
       var ja = false, jaEx = null;
-      (w.sessions || []).forEach(function (s) { (s.exercises || []).forEach(function (ex) { var exercise = findExercise(ex); if (exercise && exercise.id === e.id) { ja = true; jaEx = ex; } }); });
+      asObjects(w.sessions).forEach(function (s) { asObjects(s.exercises).forEach(function (ex) { var exercise = findExercise(ex); if (exercise && exercise.id === e.id) { ja = true; jaEx = ex; } }); });
       return '<div class="ex-modal-item" data-act="treino-add-ex" data-id="' + app.esc(e.id) + '" data-w="' + app.esc(w.id) + '">' +
         exerciseIllustration(e.grupo) +
         '<div style="flex:1"><div class="exi-name">' + app.esc(e.name) + (ja ? ' <span class="badge badge-ok">adicionado</span>' : '') + '</div>' +
@@ -151,8 +159,8 @@ function openWorkoutExercisesModal(workoutId, initialGroup) {
     });
   }
   refreshExerciseGroup = function (group) {
-    grupos[group] = (window.EXERCICIOS_DELAVIER || []).filter(function (exercise) { return exercise.grupo === group; })
-      .concat((state.customExercises || []).filter(function (exercise) { return exercise.grupo === group; }));
+    grupos[group] = asObjects(window.EXERCICIOS_DELAVIER).filter(function (exercise) { return exercise.grupo === group; })
+      .concat(validCustomExercises(state).filter(function (exercise) { return exercise.grupo === group; }));
     renderGrupo(group);
   };
   renderGrupo(curGrupo);
@@ -165,11 +173,12 @@ function openWorkoutExercisesModal(workoutId, initialGroup) {
     if (el.dataset.act === 'treino-add-ex') {
       var e = findExerciseById(el.dataset.id);
       if (!e) return;
-      var sess = (w.sessions || [])[0];
+      w.sessions = asObjects(w.sessions);
+      var sess = w.sessions[0];
       if (!sess) { sess = { id: app.uid('ws'), name: 'Sessão 1', exercises: [] }; w.sessions.push(sess); }
-      var exists = (sess.exercises || []).find(function (ex) { var exercise = findExercise(ex); return exercise && exercise.id === e.id; });
+      sess.exercises = asObjects(sess.exercises);
+      var exists = sess.exercises.find(function (ex) { var exercise = findExercise(ex); return exercise && exercise.id === e.id; });
       if (exists) { app.toast('Já adicionado nesta sessão.'); return; }
-      sess.exercises = sess.exercises || [];
       var newex = { id: app.uid('we'), name: e.name, delavierId: e.custom ? '' : e.id, customExerciseId: e.custom ? e.id : '', sets: e.series || 3, reps: e.reps || '10-12', load: e.load || e.carga || '', descanso: e.descanso || '60-90s', notes: e.notes || e.notas || '' };
       sess.exercises.push(newex);
       app.saveState(); app.render(); renderGrupo(curGrupo); app.toast('Exercício adicionado.');
@@ -178,7 +187,7 @@ function openWorkoutExercisesModal(workoutId, initialGroup) {
     }
     if (el.dataset.act === 'treino-edit-ex') {
       var sessId = null;
-      (w.sessions || []).forEach(function (s) { (s.exercises || []).forEach(function (ex) { if (ex.id === el.dataset.exid) sessId = s.id; }); });
+      asObjects(w.sessions).forEach(function (s) { asObjects(s.exercises).forEach(function (ex) { if (ex.id === el.dataset.exid) sessId = s.id; }); });
       openEditExerciseModal(el.dataset.w, sessId, el.dataset.exid);
       return;
     }
@@ -229,19 +238,20 @@ function openCustomExerciseModal(workoutId, group) {
 
 function allExercises() {
   const state = app.getState();
-  return (window.EXERCICIOS_DELAVIER || []).concat(state.customExercises || []);
+  return asObjects(window.EXERCICIOS_DELAVIER).concat(validCustomExercises(state));
 }
 function findExerciseById(id) { return allExercises().find(function (exercise) { return exercise.id === id; }); }
 function findExercise(workoutExercise) {
-  return findExerciseById(workoutExercise.customExerciseId || workoutExercise.delavierId);
+  if (!workoutExercise || typeof workoutExercise !== 'object') return null;
+  return findExerciseById(workoutExercise.customExerciseId || workoutExercise.delavierId) || null;
 }
 
 function openEditExerciseModal(wId, sId, eId) {
   if (!window.EXERCICIOS_DELAVIER) { app.toast('Banco de exercícios não carregado.', true); return; }
   const state = app.getState();
-  const w = (state.workouts || []).find(function (x) { return x.id === wId; }); if (!w) return;
-  const s = sId ? (w.sessions || []).find(function (x) { return x.id === sId; }) : null; if (!s) return;
-  const ex = (s.exercises || []).find(function (x) { return x.id === eId; }); if (!ex) return;
+  const w = asObjects(state.workouts).find(function (x) { return x.id === wId; }); if (!w) return;
+  const s = sId ? asObjects(w.sessions).find(function (x) { return x.id === sId; }) : null; if (!s) return;
+  const ex = asObjects(s.exercises).find(function (x) { return x.id === eId; }); if (!ex) return;
   const f = findExercise(ex);
   const body = '<div class="exercise-editor-intro">' + exerciseIllustration(f ? f.grupo : '') + '<div><strong>' + app.esc(ex.name || (f ? f.name : 'Exercício')) + '</strong><div class="small muted">' + app.esc(f ? f.grupo : '') + '</div></div></div>' +
     '<form id="form-edit-ex" data-form="edit-ex" data-w="' + app.esc(wId) + '" data-s="' + app.esc(sId) + '" data-e="' + app.esc(eId) + '">' +
