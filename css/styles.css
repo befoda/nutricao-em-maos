@@ -286,7 +286,7 @@ a { color: var(--ice); text-decoration: underline; text-underline-offset: .2em; 
 }
 .dash-ask:focus-within { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(255, 255, 255, .3), 0 1.2rem 2.6rem rgba(0, 0, 0, .36); }
 .dash-ask > svg { width: 20px; height: 20px; color: var(--dim); flex: none; }
-.dash-ask input { flex: 1; min-width: 0; font-size: 1.06rem; padding: 8px 0; outline: 0; }
+.dash-ask input[type="search"] { flex: 1; min-width: 0; font-size: 1.06rem; padding: 8px 0; outline: 0; background: none; border: 0; box-shadow: none; min-height: 0; }
 .dash-ask input::placeholder { color: var(--mist); }
 .dash-ask .btn {
   background: var(--ice); color: var(--ink); font-weight: 600; border-radius: 3rem;
