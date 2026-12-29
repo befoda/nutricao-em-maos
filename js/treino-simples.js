@@ -13,6 +13,233 @@ function validCustomExercises(state) {
     return typeof exercise.grupo === 'string' && exercise.grupo.trim();
   });
 }
+// ============================================================
+// Reordenar exercícios com o toque (v15)
+// Alça dedicada + Pointer Events: funciona com dedo, caneta e mouse,
+// sem bloquear a rolagem do resto da tela. A ordem nova é gravada no
+// estado (saveState) e sobrevive a fechar/reabrir o app.
+// Com filtro de grupo ativo, só os exercícios visíveis trocam de lugar
+// entre si; os ocultos ficam exatamente nas posições que estavam.
+// ============================================================
+let exDrag = null;
+let exReorderBound = false;
+
+function commitVisibleOrder(workoutId, sessionId, orderedVisibleIds) {
+  const state = app.getState();
+  const w = asObjects(state.workouts).find(function (x) { return x.id === workoutId; });
+  if (!w) return false;
+  const s = asObjects(w.sessions).find(function (x) { return x.id === sessionId; });
+  if (!s || !Array.isArray(s.exercises)) return false;
+  const byId = {};
+  let duplicated = false;
+  s.exercises.forEach(function (ex) {
+    if (!ex || typeof ex !== 'object' || ex.id == null) return;
+    if (byId[ex.id]) duplicated = true;
+    byId[ex.id] = ex;
+  });
+  if (duplicated) return false;
+  const queue = orderedVisibleIds.map(function (id) { return byId[id]; }).filter(Boolean);
+  if (queue.length !== orderedVisibleIds.length) return false;
+  const visible = {};
+  orderedVisibleIds.forEach(function (id) { visible[id] = true; });
+  let qi = 0;
+  const next = s.exercises.map(function (ex) {
+    if (ex && typeof ex === 'object' && visible[ex.id]) return queue[qi++];
+    return ex;
+  });
+  const changed = next.some(function (ex, i) { return ex !== s.exercises[i]; });
+  if (!changed) return false;
+  s.exercises = next;
+  app.saveState();
+  return true;
+}
+
+function refocusDragHandle(exerciseId) {
+  const handles = document.querySelectorAll('[data-drag-handle]');
+  for (let i = 0; i < handles.length; i++) {
+    if (handles[i].dataset.e === String(exerciseId)) { handles[i].focus(); return; }
+  }
+}
+
+function moveExerciseBy(workoutId, sessionId, listEl, exerciseId, delta) {
+  const ids = Array.prototype.map.call(
+    listEl.querySelectorAll('.treino-ex-card[data-ex-id]'),
+    function (card) { return card.dataset.exId; }
+  );
+  const from = ids.indexOf(String(exerciseId));
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= ids.length) return false;
+  ids.splice(to, 0, ids.splice(from, 1)[0]);
+  if (!commitVisibleOrder(workoutId, sessionId, ids)) return false;
+  app.render();
+  refocusDragHandle(exerciseId);
+  app.toast('Ordem atualizada.');
+  return true;
+}
+
+function endExDrag(commit) {
+  if (!exDrag) return;
+  const drag = exDrag;
+  exDrag = null;
+  if (drag.raf) cancelAnimationFrame(drag.raf);
+  drag.items.forEach(function (item) {
+    item.el.style.transform = '';
+    item.el.classList.remove('is-dragging', 'is-shifted');
+  });
+  drag.list.classList.remove('is-reordering');
+  document.body.classList.remove('ex-reordering');
+  drag.handle.removeAttribute('aria-grabbed');
+  if (!commit || !drag.active || drag.targetIndex === drag.startIndex) return;
+  const ids = drag.items.map(function (item) { return item.id; });
+  ids.splice(drag.targetIndex, 0, ids.splice(drag.startIndex, 1)[0]);
+  if (commitVisibleOrder(drag.workoutId, drag.sessionId, ids)) {
+    app.render();
+    refocusDragHandle(drag.exerciseId);
+    app.toast('Ordem atualizada.');
+  }
+}
+
+function updateExDrag(clientY) {
+  const drag = exDrag;
+  if (!drag) return;
+  const dy = (clientY + window.scrollY) - drag.startDocY;
+  if (!drag.active && Math.abs(dy) < 5) return;
+  drag.active = true;
+  const pointerDocY = clientY + window.scrollY;
+  let target = drag.startIndex;
+  drag.items.forEach(function (item, i) {
+    if (i === drag.startIndex) return;
+    const mid = item.docTop + item.height / 2;
+    if (i < drag.startIndex && pointerDocY < mid) target = Math.min(target, i);
+    if (i > drag.startIndex && pointerDocY > mid) target = Math.max(target, i);
+  });
+  drag.targetIndex = target;
+  drag.items.forEach(function (item, i) {
+    if (i === drag.startIndex) {
+      item.el.style.transform = 'translateY(' + dy + 'px) scale(1.015)';
+    } else if (drag.startIndex < target && i > drag.startIndex && i <= target) {
+      item.el.style.transform = 'translateY(' + (-drag.slot) + 'px)';
+      item.el.classList.add('is-shifted');
+    } else if (target < drag.startIndex && i >= target && i < drag.startIndex) {
+      item.el.style.transform = 'translateY(' + drag.slot + 'px)';
+      item.el.classList.add('is-shifted');
+    } else {
+      item.el.style.transform = '';
+      item.el.classList.remove('is-shifted');
+    }
+  });
+}
+
+function autoScrollExDrag() {
+  if (!exDrag) return;
+  const y = exDrag.lastClientY;
+  const edge = 72;
+  let step = 0;
+  if (y < edge) step = -Math.ceil((edge - y) / 6);
+  else if (y > window.innerHeight - edge) step = Math.ceil((y - (window.innerHeight - edge)) / 6);
+  if (step) {
+    window.scrollBy(0, step);
+    updateExDrag(y);
+  }
+  exDrag.raf = requestAnimationFrame(autoScrollExDrag);
+}
+
+function bindExerciseReorder() {
+  if (exReorderBound || typeof document === 'undefined' || !document.addEventListener) return;
+  exReorderBound = true;
+
+  document.addEventListener('pointerdown', function (ev) {
+    const handle = ev.target && ev.target.closest ? ev.target.closest('[data-drag-handle]') : null;
+    if (!handle || exDrag) return;
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    const card = handle.closest('.treino-ex-card[data-ex-id]');
+    const list = handle.closest('[data-reorder-list]');
+    if (!card || !list) return;
+    const cards = Array.prototype.slice.call(list.querySelectorAll('.treino-ex-card[data-ex-id]'));
+    if (cards.length < 2) return;
+    const startIndex = cards.indexOf(card);
+    if (startIndex < 0) return;
+    ev.preventDefault();
+    const items = cards.map(function (el) {
+      const rect = el.getBoundingClientRect();
+      return { el: el, id: el.dataset.exId, docTop: rect.top + window.scrollY, height: rect.height };
+    });
+    const neighbour = items[startIndex + 1] || items[startIndex - 1];
+    const slot = neighbour
+      ? Math.abs(neighbour.docTop - items[startIndex].docTop)
+      : items[startIndex].height + 10;
+    exDrag = {
+      pointerId: ev.pointerId,
+      handle: handle,
+      list: list,
+      items: items,
+      startIndex: startIndex,
+      targetIndex: startIndex,
+      slot: slot || items[startIndex].height + 10,
+      startDocY: ev.clientY + window.scrollY,
+      lastClientY: ev.clientY,
+      active: false,
+      raf: null,
+      workoutId: list.dataset.w,
+      sessionId: list.dataset.s,
+      exerciseId: card.dataset.exId
+    };
+    card.classList.add('is-dragging');
+    list.classList.add('is-reordering');
+    document.body.classList.add('ex-reordering');
+    handle.setAttribute('aria-grabbed', 'true');
+    if (handle.setPointerCapture) {
+      try { handle.setPointerCapture(ev.pointerId); } catch (e) { /* segue sem captura */ }
+    }
+    if (handle.focus) handle.focus({ preventScroll: true });
+    exDrag.raf = requestAnimationFrame(autoScrollExDrag);
+  });
+
+  document.addEventListener('pointermove', function (ev) {
+    if (!exDrag || ev.pointerId !== exDrag.pointerId) return;
+    ev.preventDefault();
+    exDrag.lastClientY = ev.clientY;
+    updateExDrag(ev.clientY);
+  }, { passive: false });
+
+  document.addEventListener('pointerup', function (ev) {
+    if (!exDrag || ev.pointerId !== exDrag.pointerId) return;
+    endExDrag(true);
+  });
+  document.addEventListener('pointercancel', function (ev) {
+    if (!exDrag || ev.pointerId !== exDrag.pointerId) return;
+    endExDrag(false);
+  });
+  document.addEventListener('contextmenu', function (ev) {
+    if (ev.target && ev.target.closest && ev.target.closest('[data-drag-handle]')) ev.preventDefault();
+  });
+
+  // Teclado: setas na alça movem o exercício (acessibilidade no notebook).
+  document.addEventListener('keydown', function (ev) {
+    if (exDrag && ev.key === 'Escape') { endExDrag(false); return; }
+    const handle = ev.target && ev.target.closest ? ev.target.closest('[data-drag-handle]') : null;
+    if (!handle) return;
+    const list = handle.closest('[data-reorder-list]');
+    if (!list) return;
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      moveExerciseBy(list.dataset.w, list.dataset.s, list, handle.dataset.e, ev.key === 'ArrowUp' ? -1 : 1);
+    }
+  });
+}
+
+function dragHandleHTML(workoutId, sessionId, exercise, position, total, name) {
+  if (total < 2) return '';
+  return '<button type="button" class="ex-drag-handle" data-drag-handle data-w="' + app.esc(workoutId) +
+    '" data-s="' + app.esc(sessionId) + '" data-e="' + app.esc(exercise.id) +
+    '" aria-label="Arrastar para reordenar ' + app.esc(name) + ' (posição ' + position + ' de ' + total +
+    '). Segure e arraste, ou use as setas do teclado."' +
+    ' title="Segure e arraste para mudar a ordem">' +
+    '<svg viewBox="0 0 16 24" aria-hidden="true"><circle cx="5" cy="5" r="1.8"/><circle cx="11" cy="5" r="1.8"/>' +
+    '<circle cx="5" cy="12" r="1.8"/><circle cx="11" cy="12" r="1.8"/>' +
+    '<circle cx="5" cy="19" r="1.8"/><circle cx="11" cy="19" r="1.8"/></svg></button>';
+}
+
 function exerciseIllustration(group) {
   // Redesign 29/12/2026: corpo frente/costas, músculo em preto sobre vidro claro.
   const highlight = {
@@ -95,11 +322,13 @@ function viewTreino() {
     '<button type="button" class="icon-btn" data-act="delete-workout" data-id="' + app.esc(w.id) + '" aria-label="Excluir treino">' + app.icon('trash') + '</button></div></div>' +
       (sessionsFiltro.map(function (s) {
         return '<div class="divider"></div><div class="strong" style="margin-bottom:6px">' + app.esc(s.name) + '</div>' +
-          (s.exercises.length ? '<div class="list">' + s.exercises.map(function (ex) {
+          (s.exercises.length > 1 ? '<div class="small muted ex-reorder-hint">Segure a alça <span aria-hidden="true">⠿</span> e arraste para mudar a ordem.</div>' : '') +
+          (s.exercises.length ? '<div class="list treino-ex-list" data-reorder-list data-w="' + app.esc(w.id) + '" data-s="' + app.esc(s.id) + '">' + s.exercises.map(function (ex, exIndex) {
             var f = findExercise(ex);
             var meta = '';
             if (f) meta = '<span class="chip" style="font-size:.7rem">' + app.esc(f.grupo) + '</span>';
-            return '<div class="treino-ex-card" style="padding:10px 12px"><div class="exercise-main">' + exerciseIllustration(f ? f.grupo : '') + '<div class="exercise-details"><div class="ex-head"><div class="item-title">' + app.esc(ex.name || (f ? f.name : 'Exercício')) + '</div>' + meta + '</div>' +
+            var exName = ex.name || (f ? f.name : 'Exercício');
+            return '<div class="treino-ex-card" data-ex-id="' + app.esc(ex.id) + '" style="padding:10px 12px"><div class="exercise-main">' + dragHandleHTML(w.id, s.id, ex, exIndex + 1, s.exercises.length, exName) + exerciseIllustration(f ? f.grupo : '') + '<div class="exercise-details"><div class="ex-head"><div class="item-title">' + app.esc(exName) + '</div>' + meta + '</div>' +
               '<div class="ex-sub">' + app.esc(ex.sets || '3') + ' x ' + app.esc(ex.reps || '10-12') + ' · carga ' + app.esc(ex.load || '—') + ' · descanso ' + app.esc(ex.descanso || ex.rest || '60-90s') + (ex.notes ? ' · ' + app.esc(ex.notes) : '') + '</div></div>' +
               '<div class="ex-actions"><button type="button" class="btn btn-sm btn-soft" data-act="edit-exercise" data-w="' + app.esc(w.id) + '" data-s="' + app.esc(s.id) + '" data-e="' + app.esc(ex.id) + '">Editar</button>' +
               '<button type="button" class="btn btn-sm btn-ghost" data-act="del-exercise" data-w="' + app.esc(w.id) + '" data-s="' + app.esc(s.id) + '" data-e="' + app.esc(ex.id) + '">Remover</button></div></div>';
@@ -265,5 +494,6 @@ function openEditExerciseModal(wId, sId, eId) {
     '<button type="submit" form="form-edit-ex" class="btn">Salvar</button>');
 }
 
+bindExerciseReorder();
 return { viewTreino: viewTreino, openWorkoutExercisesModal: openWorkoutExercisesModal, openGroupExercisesForPatient: openGroupExercisesForPatient, openEditExerciseModal: openEditExerciseModal, refreshExerciseGroup: function (group) { if (refreshExerciseGroup) refreshExerciseGroup(group); } };
 }
