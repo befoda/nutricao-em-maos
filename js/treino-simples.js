@@ -7,23 +7,25 @@
 function createWorkoutModule(app) {
 let refreshExerciseGroup = null;
 function exerciseIllustration(group) {
+  // Redesign 29/12/2026: corpo frente/costas, músculo em preto sobre vidro claro.
   const highlight = {
-    Peitoral: '<path d="M40 29 Q48 25 56 29 L55 38 Q48 35 41 38Z" class="muscle-highlight"/>',
-    Costas: '<path d="M39 29 Q43 27 47 30 L45 45 L39 42Z M49 30 Q53 27 57 29 L57 42 L51 45Z" class="muscle-highlight"/>',
-    Ombros: '<circle cx="37" cy="27" r="5" class="muscle-highlight"/><circle cx="59" cy="27" r="5" class="muscle-highlight"/>',
-    Bíceps: '<path d="M38 31 L30 44 M58 31 L66 44" class="muscle-stroke"/>',
-    Tríceps: '<path d="M36 31 L28 44 M60 31 L68 44" class="muscle-stroke"/>',
-    Pernas: '<path d="M44 55 L41 69 M52 55 L55 69" class="muscle-stroke"/>',
-    Panturrilha: '<path d="M41 72 L40 84 M55 72 L56 84" class="muscle-stroke"/>',
-    Glúteos: '<path d="M38 45 Q48 42 58 45 L57 54 Q48 58 39 54Z" class="muscle-highlight"/>',
-    Abdominais: '<rect x="44" y="38" width="4" height="4" rx="1" class="muscle-highlight"/><rect x="50" y="38" width="4" height="4" rx="1" class="muscle-highlight"/><rect x="44" y="44" width="4" height="4" rx="1" class="muscle-highlight"/><rect x="50" y="44" width="4" height="4" rx="1" class="muscle-highlight"/>',
-    Antebraços: '<path d="M30 46 L33 55 M66 46 L63 55" class="muscle-stroke"/>'
+    'Peitoral': '<path class="muscle-highlight" d="M39.5 25.5 Q43 23.5 47.3 24.5 L47.3 33 Q43 34.5 40 32.5 Q38.8 28.5 39.5 25.5Z"/><path class="muscle-highlight" d="M56.5 25.5 Q53 23.5 48.7 24.5 L48.7 33 Q53 34.5 56 32.5 Q57.2 28.5 56.5 25.5Z"/><path class="muscle-line" d="M40.5 29 Q44 27.8 47 28.5 M55.5 29 Q52 27.8 49 28.5"/>',
+    'Costas': '<path class="muscle-secondary" d="M41 21.5 Q48 19.5 55 21.5 L52.5 28 Q48 26 43.5 28Z"/><path class="muscle-highlight" d="M38.5 27 Q43 26 46.8 29 L45.5 45 Q41 43 38.8 38 Q38 31 38.5 27Z"/><path class="muscle-highlight" d="M57.5 27 Q53 26 49.2 29 L50.5 45 Q55 43 57.2 38 Q58 31 57.5 27Z"/><path class="muscle-line" d="M41 32 Q43.5 36 44.5 41 M55 32 Q52.5 36 51.5 41"/>',
+    'Ombros': '<path class="muscle-highlight" d="M38 21 Q32.5 22.5 32 28 Q32.2 33 36.5 33.5 Q39.5 32 39.8 27 Q39.8 23 38 21Z"/><path class="muscle-highlight" d="M58 21 Q63.5 22.5 64 28 Q63.8 33 59.5 33.5 Q56.5 32 56.2 27 Q56.2 23 58 21Z"/><path class="muscle-line" d="M35.5 24 Q34 28 35 32 M60.5 24 Q62 28 61 32"/>',
+    'Bíceps': '<path class="muscle-highlight" d="M36.5 30 Q33 29 31.8 33 Q31 39 33.5 42.5 Q36.5 43.5 37.5 39 Q38.5 33 36.5 30Z"/><path class="muscle-highlight" d="M59.5 30 Q63 29 64.2 33 Q65 39 62.5 42.5 Q59.5 43.5 58.5 39 Q57.5 33 59.5 30Z"/><path class="muscle-line" d="M34.5 32.5 Q33.5 37 34.5 41 M61.5 32.5 Q62.5 37 61.5 41"/>',
+    'Tríceps': '<path class="muscle-highlight" d="M36.8 29.5 Q33.2 29 32 33.5 Q31.8 40 34.5 44 Q37.2 43.5 37.8 38 Q38.2 32.5 36.8 29.5Z"/><path class="muscle-highlight" d="M59.2 29.5 Q62.8 29 64 33.5 Q64.2 40 61.5 44 Q58.8 43.5 58.2 38 Q57.8 32.5 59.2 29.5Z"/><path class="muscle-line" d="M34.8 32 Q36 37 35.2 42 M61.2 32 Q60 37 60.8 42"/>',
+    'Pernas': '<path class="muscle-highlight" d="M41.5 54.5 Q45 53 47 55.5 L46 68 Q43.5 70 41.8 67.5 Q40.5 60 41.5 54.5Z"/><path class="muscle-highlight" d="M54.5 54.5 Q51 53 49 55.5 L50 68 Q52.5 70 54.2 67.5 Q55.5 60 54.5 54.5Z"/><path class="muscle-secondary" d="M41.2 55 Q40 62 41 68.5 L39.8 68 Q39.5 60 41.2 55Z M54.8 55 Q56 62 55 68.5 L56.2 68 Q56.5 60 54.8 55Z"/><path class="muscle-line" d="M44 57 L43.8 66 M52 57 L52.2 66"/>',
+    'Panturrilha': '<path class="muscle-highlight" d="M41 69 Q44.5 67.5 46 70.5 Q45.8 76 44 79.5 Q41.8 79 41 75 Q40.6 71.5 41 69Z"/><path class="muscle-highlight" d="M55 69 Q51.5 67.5 50 70.5 Q50.2 76 52 79.5 Q54.2 79 55 75 Q55.4 71.5 55 69Z"/><path class="muscle-line" d="M43.5 71 L43.2 78 M52.5 71 L52.8 78"/>',
+    'Glúteos': '<path class="muscle-highlight" d="M39.5 46.5 Q43.5 44.5 47.3 46 L47.3 55 Q43.5 57 40.5 54.5 Q38.8 50.5 39.5 46.5Z"/><path class="muscle-highlight" d="M56.5 46.5 Q52.5 44.5 48.7 46 L48.7 55 Q52.5 57 55.5 54.5 Q57.2 50.5 56.5 46.5Z"/><path class="muscle-line" d="M40.5 52.5 Q44 54.5 47 53.8 M55.5 52.5 Q52 54.5 49 53.8"/>',
+    'Abdominais': '<path class="muscle-secondary" d="M39 34 Q40.5 42 41.5 50 L39.5 50 Q38.5 41 39 34Z M57 34 Q55.5 42 54.5 50 L56.5 50 Q57.5 41 57 34Z"/><rect class="muscle-highlight" x="41.6" y="35.5" width="5.4" height="4.6" rx="1.6"/><rect class="muscle-highlight" x="49.0" y="35.5" width="5.4" height="4.6" rx="1.6"/><rect class="muscle-highlight" x="41.6" y="41.3" width="5.4" height="4.6" rx="1.6"/><rect class="muscle-highlight" x="49.0" y="41.3" width="5.4" height="4.6" rx="1.6"/><rect class="muscle-highlight" x="41.6" y="47.1" width="5.4" height="4.6" rx="1.6"/><rect class="muscle-highlight" x="49.0" y="47.1" width="5.4" height="4.6" rx="1.6"/>',
+    'Antebraços': '<path class="muscle-highlight" d="M31.5 41 Q34.5 40 35.8 43 L34.8 50 Q32.5 51 31.2 48 Q30.5 44 31.5 41Z"/><path class="muscle-highlight" d="M64.5 41 Q61.5 40 60.2 43 L61.2 50 Q63.5 51 64.8 48 Q65.5 44 64.5 41Z"/><path class="muscle-line" d="M33.5 43 L33 49 M62.5 43 L63 49"/>'
   }[group] || "";
+  const back = ({'Peitoral': 'front', 'Costas': 'back', 'Ombros': 'front', 'Bíceps': 'front', 'Tríceps': 'back', 'Pernas': 'front', 'Panturrilha': 'back', 'Glúteos': 'back', 'Abdominais': 'front', 'Antebraços': 'front'}[group] === "back");
   return '<svg class="exercise-illustration" viewBox="0 0 96 96" role="img" aria-label="Ilustração de ' + app.esc(group) + '">' +
-    '<rect class="illustration-backdrop" x="1" y="1" width="94" height="94" rx="20"/>' +
-    '<circle class="figure-fill" cx="48" cy="14" r="7"/>' +
-    '<path class="figure-fill" d="M39 24 Q48 20 57 24 L60 48 Q57 55 48 57 Q39 55 36 48Z"/>' +
-    '<path class="figure-line" d="M39 28 27 42 31 55 M57 28 69 42 65 55 M43 54 41 84 M53 54 55 84"/>' +
+    '<rect class="illustration-backdrop" x="1" y="1" width="94" height="94" rx="22"/>' +
+    '<circle class="illustration-ring" cx="48" cy="48" r="41"/>' +
+    repr(BODY) +
+    (back ? '<path class="figure-detail" d="M48 20 L48 52 M40 24 Q44 28 48 29 Q52 28 56 24"/>' : '<path class="figure-detail" d="M48 30 L48 52 M41 53 Q48 56 55 53"/>') +
     highlight +
     '</svg>';
 }
@@ -58,7 +60,7 @@ function viewTreino() {
     '<select id="workout-patient-sel" data-act="switch-workout-patient">' + state.patients.map(function (x) { return '<option value="' + app.esc(x.id) + '"' + (x.id === p.id ? ' selected' : '') + '>' + app.esc(x.name) + '</option>'; }).join('') + '</select></div>';
 
   html += '<div class="treino-grupos">' + grupoIds.map(function (g) {
-    return '<button type="button" class="treino-chip" data-act="treino-grupo" data-grupo="' + app.esc(g) + '">' + app.esc(g) + ' (' + grupos[g].length + ')</button>';
+    return '<button type="button" class="treino-chip treino-chip-card" data-act="treino-grupo" data-grupo="' + app.esc(g) + '">' + exerciseIllustration(g) + '<span class="treino-chip-name">' + app.esc(g) + '</span><span class="treino-chip-count">' + grupos[g].length + ' exercícios</span></button>';
   }).join('') + '</div>';
 
   if (!list.length) {
@@ -116,7 +118,7 @@ function openWorkoutExercisesModal(workoutId, initialGroup) {
   let body = '<div class="ex-modal-body stack">';
   body += '<div class="ex-modal-groups"><div class="eyebrow">Exercícios (Guia Delavier)</div>' +
     '<div class="treino-grupos">' + grupoIds.map(function (g) {
-      return '<button type="button" class="treino-chip" data-act="treino-grupo-sel" data-grupo="' + app.esc(g) + '">' + app.esc(g) + '</button>';
+      return '<button type="button" class="treino-chip treino-chip-mini" data-act="treino-grupo-sel" data-grupo="' + app.esc(g) + '">' + exerciseIllustration(g) + '<span>' + app.esc(g) + '</span></button>';
     }).join('') + '</div></div>';
   body += '<div class="row-between"><strong id="treino-grupo-titulo"></strong><button type="button" class="btn btn-sm btn-soft" data-act="workout-new-exercise" data-w="' + app.esc(w.id) + '">+ Novo exercício</button></div>' +
     '<div id="treino-grupo-lista"></div>';
