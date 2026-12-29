@@ -1286,3 +1286,10 @@ body.ex-reordering .treino-ex-card:hover { transform: none; }
   .treino-ex-list.is-reordering .treino-ex-card:not(.is-dragging),
   .ex-drag-handle { transition: none !important; }
 }
+
+/* v16 — fix sobreposição dos exercícios (print 29/12): lista em coluna
+   explícita, card irmão do outro, nunca aninhado/deslocado. */
+.treino-ex-list { display: flex; flex-direction: column; gap: 10px; }
+.treino-ex-list > .treino-ex-card { margin-bottom: 0; width: 100%; box-sizing: border-box; flex: none; }
+.treino-ex-card .exercise-main { width: 100%; box-sizing: border-box; }
+.treino-ex-card .ex-actions { width: 100%; }
