@@ -656,6 +656,15 @@ h3 { letter-spacing: -.015em; }
   display: flex; flex-direction: column; gap: 8px;
   transition: transform 120ms var(--ease-out), box-shadow 160ms ease;
 }
+.exercise-illustration { display: block; width: 52px; height: 52px; flex: none; }
+.illustration-backdrop { fill: rgba(var(--rgb), .12); stroke: rgba(var(--rgb), .3); }
+.figure-fill { fill: rgba(255, 255, 255, .13); stroke: var(--mist); stroke-width: 1.5; }
+.figure-line { fill: none; stroke: var(--mist); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; opacity: .72; }
+.muscle-highlight { fill: var(--ac); opacity: .85; }
+.muscle-stroke { fill: none; stroke: var(--ac); stroke-width: 6; stroke-linecap: round; opacity: .9; }
+.exercise-main { display: flex; align-items: center; gap: 12px; }
+.exercise-details { flex: 1; min-width: 0; }
+.exercise-editor-intro { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .treino-ex-card:active { transform: scale(.985); box-shadow: var(--lit), var(--glass-shadow); }
 .treino-ex-card .ex-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .treino-ex-card .ex-title { font-size: 1rem; font-weight: 500; letter-spacing: -.01em; }
