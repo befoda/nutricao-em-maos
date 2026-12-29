@@ -1,16 +1,17 @@
-const CACHE = "nutrios-v12";
+const CACHE = "nutrios-v13";
+const VERSION = "nutrios-v13";
 const ASSETS = [
   "./",
   "./index.html",
-  "./css/styles.css",
-  "./js/config.js",
-  "./js/data.js",
-  "./js/suplementos.js",
-  "./js/cloud.js",
-  "./js/exercicios-delavier.js",
-  "./js/treino-simples.js",
-  "./js/app.js",
-  "./manifest.webmanifest",
+  "./css/styles.css?v=" + VERSION,
+  "./js/config.js?v=" + VERSION,
+  "./js/data.js?v=" + VERSION,
+  "./js/suplementos.js?v=" + VERSION,
+  "./js/cloud.js?v=" + VERSION,
+  "./js/exercicios-delavier.js?v=" + VERSION,
+  "./js/treino-simples.js?v=" + VERSION,
+  "./js/app.js?v=" + VERSION,
+  "./manifest.webmanifest?v=" + VERSION,
   "./icons/icon.svg",
   "./icons/icon-192.png",
   "./assets/albert-sans-latin.woff2",
@@ -19,25 +20,63 @@ const ASSETS = [
   "./assets/scene-mobile.jpg",
   "./assets/sky-light.webp"
 ];
+
 self.addEventListener("install", function (event) {
-  event.waitUntil(caches.open(CACHE).then(function (cache) { return cache.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
+  event.waitUntil(
+    caches.open(CACHE)
+      .then(function (cache) { return cache.addAll(ASSETS); })
+      .then(function () { return self.skipWaiting(); })
+  );
 });
+
 self.addEventListener("activate", function (event) {
-  event.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+  event.waitUntil(
+    caches.keys()
+      .then(function (keys) {
+        return Promise.all(keys.filter(function (key) { return key !== CACHE; })
+          .map(function (key) { return caches.delete(key); }));
+      })
+      .then(function () { return self.clients.claim(); })
+  );
 });
+
+function isCodeRequest(request, url) {
+  return request.mode === "navigate" ||
+    ["document", "script", "style", "worker", "manifest"].indexOf(request.destination) >= 0 ||
+    /\.(?:html|js|css|webmanifest)$/.test(url.pathname);
+}
+
 self.addEventListener("fetch", function (event) {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  event.respondWith(caches.match(event.request).then(function (hit) {
-    return hit || fetch(event.request).then(function (res) {
-      if (res && res.ok) {
-        const copy = res.clone();
-        caches.open(CACHE).then(function (cache) { cache.put(event.request, copy); });
-      }
-      return res;
-    }).catch(function () { return caches.match("./index.html"); });
-  }));
+
+  if (isCodeRequest(event.request, url)) {
+    // Código nunca fica preso numa versão antiga quando há rede.
+    event.respondWith(
+      fetch(event.request, { cache: "no-cache" }).then(function (response) {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then(function (cache) { cache.put(event.request, copy); });
+        }
+        return response;
+      }).catch(function () {
+        return caches.match(event.request, { ignoreSearch: true })
+          .then(function (hit) { return hit || caches.match("./index.html"); });
+      })
+    );
+    return;
+  }
+
+  event.respondWith(
+    caches.match(event.request).then(function (hit) {
+      return hit || fetch(event.request).then(function (response) {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then(function (cache) { cache.put(event.request, copy); });
+        }
+        return response;
+      });
+    })
+  );
 });
