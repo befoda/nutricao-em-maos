@@ -1,4 +1,4 @@
-const CACHE = "nutrios-v10";
+const CACHE = "nutrios-v11";
 const ASSETS = [
   "./",
   "./index.html",
