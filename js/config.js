@@ -2,7 +2,7 @@ window.APP_CONFIG = {
   professionalName: "Nutricionista",
   professionalRole: "Nutricionista",
   giftSignature: "Feito com carinho por Bernardo",
-  appName: "Nutrição em mãos",
+  appName: "nutriOS",
   defaultTheme: "salvia",
   supabaseUrl: "https://qcdooflbskqfhtrdxrcl.supabase.co",
   supabaseAnonKey: "sb_publishable_BOx9kCG0TvRXzwYfqAhwkg_j93J_Qtk",

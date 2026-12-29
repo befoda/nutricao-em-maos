@@ -89,7 +89,7 @@
       professionalRole: CFG.professionalRole || "Nutricionista",
       giftSignature: CFG.giftSignature || "",
       defaultTheme: CFG.defaultTheme || "salvia",
-      appName: CFG.appName || "Nutrição em mãos"
+      appName: CFG.appName || "nutriOS"
     }, state.config || {});
   }
 
@@ -2510,7 +2510,7 @@
     let html = '<div class="pdf-wrap">' +
       '<div class="pdf-head">' +
       '<h1>Plano de Treino</h1>' +
-      '<p class="sub">Nutrição em mãos · Educação Física</p>' +
+      '<p class="sub">nutriOS · Educação Física</p>' +
       '</div>' +
       '<div class="pdf-info"><strong>Paciente:</strong> ' + esc(p ? p.name : '—') + ' &nbsp;|&nbsp; <strong>Treino:</strong> ' + esc(w.name) + ' &nbsp;|&nbsp; <strong>Objetivo:</strong> ' + esc(w.goal || '—') + '</div>' +
       '<h2>Sessões e Exercícios</h2>';
@@ -2532,7 +2532,7 @@
       });
       html += '</table>';
     });
-    html += '<div class="footer">Gerado pelo app Nutrição em mãos — ferramenta de apoio ao profissional de Educação Física e Nutrição. Não substitui avaliação individualizada.</div>' +
+    html += '<div class="footer">Gerado pelo app nutriOS — ferramenta de apoio ao profissional de Educação Física e Nutrição. Não substitui avaliação individualizada.</div>' +
       '</div>';
     const win = window.open("", "_blank");
     if (win) {
