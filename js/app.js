@@ -18,6 +18,7 @@
   const APPT_TYPES = { primeira: "Primeira consulta", retorno: "Retorno", online: "Online" };
 
   let state = null;
+  let workoutModule = null;
   let ui = {
     tab: "hoje", sub: null, patientId: null, selectedPlanPatient: null, planId: null,
     patientSearch: "", foodSearch: "", dashQuick: "", foodTab: "buscar", phraseText: "", parsedItems: [],
@@ -567,7 +568,7 @@
     if (ui.tab === "hoje") html = viewHoje();
     else if (ui.tab === "pacientes") html = ui.sub === "paciente-ficha" && getPatient(ui.patientId) ? viewPatientFicha() : viewPacientes();
     else if (ui.tab === "plano") html = viewPlano();
-    else if (ui.tab === "treino") html = viewTreino();
+    else if (ui.tab === "treino") html = workoutModule.viewTreino();
     else if (ui.tab === "evolucao") html = viewEvolucao();
     else if (ui.tab === "mais") html = viewMais();
     view.innerHTML = html + footerNote();
@@ -2752,26 +2753,11 @@
     "new-workout": function (el) { openWorkoutForm(null, el.dataset.id || ui.workoutPatientId); },
     "edit-workout": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(w) openWorkoutForm(w); },
     "delete-workout": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; confirmAction("Excluir treino","Excluir \""+w.name+"\"?", function(){ state.workouts=(state.workouts||[]).filter(function(x){return x.id!==w.id;}); saveState(); render(); toast("Treino excluído."); }, {danger:true, okLabel:"Excluir"}); },
-    "edit-workout-exercises": function (el) { openWorkoutExercisesModal(el.dataset.id); },
-    "add-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; (w.sessions=w.sessions||[]).push({id:uid("ws"),name:"Sessão "+((w.sessions.length||0)+1),exercises:[]}); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
-    "del-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; w.sessions.splice(Number(el.dataset.si),1); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
-    "del-exercise": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.w;}); if(!w) return; const s=(w.sessions||[]).find(function(x){return x.id===el.dataset.s;}); if(!s) return; s.exercises.splice(Number(el.dataset.e),1); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
-    "edit-exercise": function (el) { openEditExerciseModal(el.dataset.w, el.dataset.s, el.dataset.e); },
-    "edit-ex": function (el) {
-      const form = el.closest("form");
-      if (!form) return;
-      const w=(state.workouts||[]).find(function(x){return x.id===form.dataset.w;}); if(!w) return;
-      const s=(w.sessions||[]).find(function(x){return x.id===form.dataset.s;}); if(!s) return;
-      const ex=(s.exercises||[]).find(function(x){return x.id===form.dataset.e;}); if(!ex) return;
-      ex.name = form.elements.name.value.trim()||ex.name;
-      ex.sets = form.elements.sets.value.trim()||ex.sets;
-      ex.reps = form.elements.reps.value.trim()||ex.reps;
-      ex.load = form.elements.load.value.trim();
-      ex.descanso = form.elements.rest.value.trim();
-      ex.notes = form.elements.notes.value.trim();
-      closeModal(); saveState(); render(); toast("Exercício atualizado.");
-      openWorkoutExercisesModal(w.id);
-    },
+    "edit-workout-exercises": function (el) { workoutModule.openWorkoutExercisesModal(el.dataset.id); },
+    "add-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; (w.sessions=w.sessions||[]).push({id:uid("ws"),name:"Sessão "+((w.sessions.length||0)+1),exercises:[]}); saveState(); closeModal(); render(); workoutModule.openWorkoutExercisesModal(w.id); },
+    "del-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; w.sessions.splice(Number(el.dataset.si),1); saveState(); closeModal(); render(); workoutModule.openWorkoutExercisesModal(w.id); },
+    "del-exercise": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.w;}); if(!w) return; const s=(w.sessions||[]).find(function(x){return x.id===el.dataset.s;}); if(!s) return; s.exercises.splice(Number(el.dataset.e),1); saveState(); closeModal(); render(); workoutModule.openWorkoutExercisesModal(w.id); },
+    "edit-exercise": function (el) { workoutModule.openEditExerciseModal(el.dataset.w, el.dataset.s, el.dataset.e); },
     "edit-payment": function (el) {
       const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
       if (py) openPaymentForm(py);
@@ -3227,6 +3213,21 @@
       render();
       if (conflicts) toast("Receita adicionada com " + conflicts + " item(ns) marcado(s) por alérgeno. Confira o plano.", true);
       else toast("Receita adicionada à refeição (" + portions + " porção/ões).");
+    } else if (kind === "edit-ex") {
+      const w = (state.workouts || []).find(function (x) { return x.id === form.dataset.w; });
+      const s = w && (w.sessions || []).find(function (x) { return x.id === form.dataset.s; });
+      const ex = s && (s.exercises || []).find(function (x) { return x.id === form.dataset.e; });
+      if (!w || !s || !ex) { toast("Treino ou exercício não encontrado.", true); return; }
+      ex.name = form.elements.name.value.trim() || ex.name;
+      ex.sets = form.elements.sets.value.trim() || ex.sets;
+      ex.reps = form.elements.reps.value.trim() || ex.reps;
+      ex.load = form.elements.load.value.trim();
+      ex.descanso = form.elements.rest.value.trim();
+      ex.notes = form.elements.notes.value.trim();
+      closeModal();
+      if (ui.modalStack.length) closeModal();
+      saveState(); render(); toast("Exercício atualizado.");
+      workoutModule.openWorkoutExercisesModal(w.id);
     } else if (kind === "workout") {
       if (!validateRequired(form, ["patientId","name"])) return;
       const data = { patientId: form.elements.patientId.value, name: form.elements.name.value.trim(), goal: form.elements.goal.value.trim(), notes: form.elements.notes.value.trim() };
@@ -3276,6 +3277,21 @@
 
   function init() {
     state = loadState();
+    workoutModule = createWorkoutModule({
+      getState: function () { return state; },
+      getUI: function () { return ui; },
+      getPatient: getPatient,
+      getWorkouts: getWorkouts,
+      workoutTotals: workoutTotals,
+      emptyState: emptyState,
+      icon: icon,
+      esc: esc,
+      fieldHTML: fieldHTML,
+      openModal: openModal,
+      uid: uid,
+      toast: toast,
+      saveState: saveState
+    });
     rebuildFoodMap();
     if (window.NutriCloud && window.NutriCloud.hasConfig() && window.NutriCloud.isLoggedIn()) {
       setCloudStatus({ mode: "syncing" });
