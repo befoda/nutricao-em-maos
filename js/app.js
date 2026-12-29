@@ -180,6 +180,7 @@
     if (!parsed.shoppingChecked || typeof parsed.shoppingChecked !== "object") parsed.shoppingChecked = {};
     if (!parsed.customFoods || !Array.isArray(parsed.customFoods)) parsed.customFoods = [];
     if (!Array.isArray(parsed.workouts)) parsed.workouts = [];
+    if (!Array.isArray(parsed.customExercises)) parsed.customExercises = [];
     return parsed;
   }
   function loadState() {
@@ -3014,6 +3015,7 @@
     "edit-workout": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(w) openWorkoutForm(w); },
     "delete-workout": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; confirmAction("Excluir treino","Excluir \""+w.name+"\"?", function(){ state.workouts=(state.workouts||[]).filter(function(x){return x.id!==w.id;}); saveState(); render(); toast("Treino excluído."); }, {danger:true, okLabel:"Excluir"}); },
     "edit-workout-exercises": function (el) { workoutModule.openWorkoutExercisesModal(el.dataset.id); },
+    "treino-grupo": function (el) { workoutModule.openGroupExercisesForPatient(ui.workoutPatientId, el.dataset.grupo); },
     "add-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; (w.sessions=w.sessions||[]).push({id:uid("ws"),name:"Sessão "+((w.sessions.length||0)+1),exercises:[]}); saveState(); closeModal(); render(); workoutModule.openWorkoutExercisesModal(w.id); },
     "del-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; w.sessions.splice(Number(el.dataset.si),1); saveState(); closeModal(); render(); workoutModule.openWorkoutExercisesModal(w.id); },
     "del-exercise": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.w;}); if(!w) return; const s=(w.sessions||[]).find(function(x){return x.id===el.dataset.s;}); if(!s) return; s.exercises.splice(Number(el.dataset.e),1); saveState(); closeModal(); render(); workoutModule.openWorkoutExercisesModal(w.id); },
@@ -3159,7 +3161,6 @@
       render(); toast("Receita salva!");
     },
     "switch-workout-patient": function (el) { ui.workoutPatientId = el.value; ui.treinoGrupoFiltro = null; render(); },
-    "treino-grupo": function (el) { ui.treinoGrupoFiltro = el.dataset.grupo; render(); },
     "shopping-check": function (el) {
       state.shoppingChecked[el.dataset.key] = el.checked;
       saveState();
@@ -3473,6 +3474,36 @@
       render();
       if (conflicts) toast("Receita adicionada com " + conflicts + " item(ns) marcado(s) por alérgeno. Confira o plano.", true);
       else toast("Receita adicionada à refeição (" + portions + " porção/ões).");
+    } else if (kind === "workout-exercise-new") {
+      if (!validateRequired(form, ["name", "group"])) return;
+      const w = (state.workouts || []).find(function (x) { return x.id === form.dataset.w; });
+      if (!w) { toast("Treino não encontrado. Abra a lista novamente.", true); return; }
+      const exercise = {
+        id: uid("custom-ex"), custom: true, name: form.elements.name.value.trim(),
+        grupo: form.elements.group.value, musculos: form.elements.muscles.value.trim(),
+        equipamento: form.elements.equipment.value.trim(), series: form.elements.sets.value.trim() || "3",
+        reps: form.elements.reps.value.trim() || "10-12", load: form.elements.load.value.trim(),
+        descanso: form.elements.rest.value.trim() || "60-90s", notes: form.elements.notes.value.trim()
+      };
+      state.customExercises = state.customExercises || [];
+      state.customExercises.push(exercise);
+      w.sessions = w.sessions || [];
+      let session = w.sessions[0];
+      if (!session) {
+        session = { id: uid("ws"), name: "Sessão 1", exercises: [] };
+        w.sessions.push(session);
+      }
+      session.exercises = session.exercises || [];
+      session.exercises.push({
+        id: uid("we"), name: exercise.name, customExerciseId: exercise.id,
+        sets: exercise.series, reps: exercise.reps, load: exercise.load,
+        descanso: exercise.descanso, notes: exercise.notes
+      });
+      closeModal();
+      saveState();
+      render();
+      workoutModule.refreshExerciseGroup(exercise.grupo);
+      toast("Exercício salvo e adicionado ao treino.");
     } else if (kind === "edit-ex") {
       const w = (state.workouts || []).find(function (x) { return x.id === form.dataset.w; });
       const s = w && (w.sessions || []).find(function (x) { return x.id === form.dataset.s; });
@@ -3548,6 +3579,9 @@
       esc: esc,
       fieldHTML: fieldHTML,
       openModal: openModal,
+      closeModal: closeModal,
+      render: render,
+      openWorkoutForm: function (patientId) { openWorkoutForm(null, patientId); },
       uid: uid,
       toast: toast,
       saveState: saveState
