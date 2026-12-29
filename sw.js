@@ -1,4 +1,4 @@
-const CACHE = "nutri-em-maos-v4";
+const CACHE = "nutri-em-maos-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -6,6 +6,8 @@ const ASSETS = [
   "./js/config.js",
   "./js/data.js",
   "./js/cloud.js",
+  "./js/exercicios-delavier.js",
+  "./js/treino-simples.js",
   "./js/app.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",

@@ -1,4 +1,5 @@
- const EXERCICIOS_DELAVIER = [
+(function () {
+  const EXERCICIOS_DELAVIER = [
     // ---------------- PEITORAL ----------------
     { id: "del_peito_01", grupo: "Peitoral", name: "Desenvolvimento deitado (supino) com barra", musculos: "Peitoral maior, tríceps, deltóide anterior", equipamento: "Barra e banco", series: 4, reps: "8-12", descanso: "90s", notes: "Movimento básico para peitoral." },
     { id: "del_peito_02", grupo: "Peitoral", name: "Desenvolvimento inclinado com halteres", musculos: "Peitoral maior (porção clavicular), tríceps", equipamento: "Halteres e banco inclinado", series: 3, reps: "10-12", descanso: "60-90s", notes: "Ênfase na porção superior do peitoral." },
