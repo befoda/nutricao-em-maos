@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F7F4ED">
+  <meta name="theme-color" content="#05070b">
+  <meta name="color-scheme" content="dark">
   <meta name="description" content="Organização de consultas, pacientes, planos alimentares e evolução para nutricionistas. Tudo local no seu aparelho.">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Nutrição em mãos</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
@@ -14,6 +15,12 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+  <div class="scene" aria-hidden="true">
+    <div class="photo"></div>
+    <div class="sky-light"></div>
+    <div class="shade"></div>
+    <div class="grain"></div>
+  </div>
   <div class="app-shell">
     <header id="topbar" class="topbar"></header>
     <main id="view" class="view" tabindex="-1"></main>

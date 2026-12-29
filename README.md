@@ -7,7 +7,7 @@ Aplicativo web para organizar a rotina de uma nutricionista: consultas, paciente
 - **100% local**: tudo fica no `localStorage` do navegador deste aparelho.
 - **Sem servidor, login, banco de dados online, API paga ou bibliotecas externas.**
 - Funciona offline depois do primeiro carregamento quando servido por HTTP/HTTPS (PWA).
-- Mobile-first, com 5 temas configuráveis.
+- Visual dark glass com foto de fundo, luz de destaque e tipografia Albert Sans; rail lateral no desktop e dock flutuante no celular. 5 temas configuráveis.
 
 ## Como abrir (o jeito mais simples)
 

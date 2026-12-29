@@ -15,7 +15,7 @@
   let state = null;
   let ui = {
     tab: "hoje", sub: null, patientId: null, selectedPlanPatient: null, planId: null,
-    patientSearch: "", foodSearch: "", foodTab: "buscar", phraseText: "", parsedItems: [],
+    patientSearch: "", foodSearch: "", dashQuick: "", foodTab: "buscar", phraseText: "", parsedItems: [],
     evoMetric: "peso", notesPatientId: null, shoppingPlanId: null,
     modalStack: [], recognition: null
   };
@@ -401,7 +401,9 @@
   }
   function renderShell() {
     const h = headerInfo();
-    document.getElementById("topbar").innerHTML =
+    const topbar = document.getElementById("topbar");
+    topbar.classList.toggle("is-home", ui.tab === "hoje" && !ui.sub);
+    topbar.innerHTML =
       '<div class="topbar-row">' +
         (h.back ? '<button type="button" class="icon-btn" data-act="back" aria-label="Voltar">' + icon("back") + '</button>' : '') +
         '<div class="topbar-title">' + (h.eyebrow ? '<span class="eyebrow">' + esc(h.eyebrow) + '</span>' : '') +
@@ -443,6 +445,35 @@
     return '<button type="button" class="status-btn ' + cls + '" data-act="cycle-appt" data-id="' + esc(appt.id) + '" title="Toque para mudar o status">' +
       esc(STATUS[appt.status] || appt.status) + '</button>';
   }
+  function dashQuickHTML(q) {
+    const t = norm(q);
+    if (!t) return "";
+    const foods = D.FOODS.filter(function (f) {
+      return norm(f.name).includes(t) || norm(f.category).includes(t) ||
+        (f.aliases || []).some(function (a) { return norm(a).includes(t); });
+    }).slice(0, 6);
+    const patients = state.patients.filter(function (p) {
+      return norm(p.name).includes(t) || norm(p.goal).includes(t);
+    }).slice(0, 3);
+    if (!foods.length && !patients.length) {
+      return '<div class="quick-row"><span class="quick-name muted">Nenhum alimento ou paciente encontrado</span></div>';
+    }
+    let s = "";
+    if (foods.length) {
+      s += '<h3>Alimentos · por 100 g</h3>' + foods.map(function (f) {
+        return '<div class="quick-row"><span class="quick-name">' + esc(f.name) + '</span>' +
+          '<span class="quick-meta">P ' + n(f.p, 1) + 'g · C ' + n(f.c, 1) + 'g · G ' + n(f.fat, 1) + 'g</span>' +
+          '<span class="quick-kcal">' + n(f.kcal, 0) + ' kcal</span></div>';
+      }).join("");
+    }
+    if (patients.length) {
+      s += '<h3>Pacientes</h3>' + patients.map(function (p) {
+        return '<div class="quick-row"><span class="quick-name">' + esc(p.name) + '</span>' +
+          '<button type="button" class="btn btn-sm btn-soft" data-act="open-patient" data-id="' + esc(p.id) + '">Abrir ficha</button></div>';
+      }).join("");
+    }
+    return s;
+  }
   function viewHoje() {
     const c = cfg(), today = todayISO();
     const todays = appointmentsSorted().filter(function (a) { return a.date === today; });
@@ -450,63 +481,110 @@
       return a.type === "retorno" && a.date >= today && daysBetween(a.date, today) <= 7 && a.status !== "concluida";
     });
     const pend = pendingPayments();
+    const pendTotal = pend.reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
     const warnPkg = alertPackages();
+    const plan = activePlan();
+    const t = plan ? planTotals(plan) : null;
+    const target = plan ? (plan.target || { kcal: 2000, p: 100, c: 200, f: 60 }) : null;
+    const planPatient = plan ? getPatient(plan.patientId) : null;
     const hour = new Date().getHours();
     const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
 
     let html =
-      '<div class="hero-greeting">' +
-        '<h1>' + esc(greeting) + ', ' + esc(c.professionalName) + '</h1>' +
+      '<div class="dash">' +
+      '<section class="hero-greeting">' +
         '<div class="hero-date">' + esc(dateLong(today)) + '</div>' +
-        '<div class="hero-note">' + icon("spark") + ' Seu dia organizado, um passo de cada vez.</div>' +
-        '<div class="hero-actions">' +
-          '<button type="button" class="btn" data-act="new-appt">' + icon("plus") + ' Nova consulta</button>' +
-          '<button type="button" class="btn btn-outline-hero" data-act="start-plan">' + icon("plan") + ' Começar plano alimentar</button>' +
+        '<h1>' + esc(greeting) + ', ' + esc(c.professionalName) + '</h1>' +
+        '<div class="dash-ask">' + icon("search") +
+          '<input type="search" id="dash-quick" data-live="dash-quick" value="' + esc(ui.dashQuick || "") + '" placeholder="Buscar alimento e ver macros ou abrir paciente…" aria-label="Busca rápida">' +
+          '<button type="button" class="btn" data-act="start-plan">' + icon("plus") + ' Montar dieta</button>' +
         '</div>' +
+        '<div id="dash-quick-results" class="dash-results">' + dashQuickHTML(ui.dashQuick || "") + '</div>' +
+        '<div class="dash-shortcuts">' +
+          '<button type="button" class="shortcut" data-act="new-appt">' + icon("calendar") + ' Nova consulta</button>' +
+          '<button type="button" class="shortcut" data-act="new-patient">' + icon("users") + ' Novo paciente</button>' +
+          '<button type="button" class="shortcut" data-act="go-tab" data-tab="plano">' + icon("plan") + ' Plano alimentar</button>' +
+          '<button type="button" class="shortcut" data-act="go-sub" data-tab="mais" data-sub="shopping">' + icon("box") + ' Compras</button>' +
+        '</div>' +
+      '</section>' +
+      '<section class="stat-grid dash-shelf">' +
+        '<button type="button" class="stat" data-act="scroll-consultas">' +
+          '<div class="stat-head"><span>Consultas hoje</span>' + icon("calendar") + '</div>' +
+          '<div class="stat-value num">' + todays.length + '</div><div class="stat-foot">Toque para ver a lista</div></button>' +
+        '<button type="button" class="stat" data-act="go-sub" data-tab="mais" data-sub="retornos">' +
+          '<div class="stat-head"><span>Retornos próximos</span>' + icon("users") + '</div>' +
+          '<div class="stat-value num">' + next7.length + '</div><div class="stat-foot">Próximos 7 dias</div></button>' +
+        '<button type="button" class="stat ' + (warnPkg.length ? "warn" : "") + '" data-act="go-sub" data-tab="mais" data-sub="packages">' +
+          '<div class="stat-head"><span>Pacotes vencendo</span>' + icon("box") + '</div>' +
+          '<div class="stat-value num">' + warnPkg.length + '</div><div class="stat-foot">Atenção aos prazos</div></button>' +
+        '<button type="button" class="stat ' + (pend.length ? "alert" : "") + '" data-act="go-sub" data-tab="mais" data-sub="payments">' +
+          '<div class="stat-head"><span>A receber</span>' + icon("wallet") + '</div>' +
+          '<div class="stat-value num">' + n(pendTotal, 0) + '</div><div class="stat-foot">' + pend.length + ' pendente' + (pend.length === 1 ? "" : "s") + ' · ' + money(pendTotal) + '</div></button>' +
+      '</section>' +
+      '<section class="dash-grid">' +
+        '<div class="dash-col">' +
+          '<div class="card dash-panel" id="consultas">' +
+            '<div class="head"><h2>Consultas de hoje</h2><span class="meta">' + esc(dateBR(today)) + '</span></div>' +
+            (todays.length ? todays.map(function (a) {
+              const p = getPatient(a.patientId);
+              return '<div class="list-item">' +
+                '<div class="avatar">' + esc(initials(p ? p.name : "?")) + '</div>' +
+                '<div class="item-main"><div class="item-title">' + esc(p ? p.name : "Paciente removido") + '</div>' +
+                '<div class="item-sub">' + esc(APPT_TYPES[a.type] || a.type) + ' · ' + esc(a.time) + '</div></div>' +
+                '<div class="item-side">' + statusBtn(a) + '</div></div>';
+            }).join("") : '<div class="small muted" style="padding:8px 0">Nenhuma consulta hoje. Aproveite para organizar os planos.</div>') +
+            '<button type="button" class="btn btn-sm btn-soft" data-act="new-appt">' + icon("plus") + ' Adicionar consulta</button>' +
+          '</div>' +
+          (function () {
+            const upComing = appointmentsSorted().filter(function (a) { return a.date > today && a.status !== "concluida"; }).slice(0, 5);
+            if (!upComing.length) return "";
+            return '<div class="card dash-panel">' +
+              '<div class="head"><h2>Próximas consultas</h2><span class="meta">' + upComing.length + ' agendadas</span></div>' +
+              upComing.map(function (a) {
+                return '<div class="list-item"><div class="avatar avatar-warn">' + esc(dateShort(a.date)) + '</div>' +
+                  '<div class="item-main"><div class="item-title">' + esc(patientName(a.patientId)) + '</div>' +
+                  '<div class="item-sub">' + esc(dateBR(a.date)) + ' · ' + esc(a.time) + ' · ' + esc(APPT_TYPES[a.type] || a.type) + '</div></div>' +
+                  '<div class="item-side">' + statusBtn(a) + '</div></div>';
+              }).join("") + '</div>';
+          })() +
+        '</div>' +
+        '<div class="dash-col">' +
+          (plan && t && target ? '<div class="card dash-panel">' +
+            '<div class="head"><h2>Plano ativo</h2><span class="meta">' + esc(planPatient ? planPatient.name : "") + '</span></div>' +
+            '<div class="dash-kcal num">' + n(t.kcal, 0) + ' <span>/ ' + n(target.kcal, 0) + ' kcal</span></div>' +
+            '<div class="progress ' + (t.kcal > target.kcal ? "over" : "") + '"><span style="width:' + Math.min(100, Math.round(t.kcal / Math.max(1, target.kcal) * 100)) + '%"></span></div>' +
+            '<div class="macro-strip">' +
+              '<div class="macro-box"><div class="macro-label">Proteínas</div><div class="macro-val num">' + n(t.p, 0) + ' / ' + n(target.p, 0) + ' g</div></div>' +
+              '<div class="macro-box"><div class="macro-label">Carboidratos</div><div class="macro-val num">' + n(t.c, 0) + ' / ' + n(target.c, 0) + ' g</div></div>' +
+              '<div class="macro-box"><div class="macro-label">Gorduras</div><div class="macro-val num">' + n(t.fat, 0) + ' / ' + n(target.f, 0) + ' g</div></div>' +
+            '</div>' +
+            '<div class="row" style="margin-top:4px">' +
+              '<button type="button" class="btn btn-sm btn-soft" data-act="open-plan" data-id="' + esc(plan.id) + '">' + icon("plan") + ' Abrir plano</button>' +
+              '<button type="button" class="btn btn-sm" data-act="export-plan" data-id="' + esc(plan.id) + '">' + icon("doc") + ' Exportar</button>' +
+            '</div></div>' : emptyState("Nenhum plano alimentar", "Monte um plano com refeições, alimentos e metas calculadas automaticamente.", "Criar plano alimentar", "start-plan")) +
+          '<div class="card dash-panel">' +
+            '<div class="head"><h2>Atenção</h2><span class="meta">' + (warnPkg.length + pend.length) + ' itens</span></div>' +
+            (warnPkg.length ? warnPkg.slice(0, 3).map(function (p) {
+              const st = packageStatus(p);
+              return '<div class="list-item"><div class="avatar avatar-danger">' + icon("box") + '</div>' +
+                '<div class="item-main"><div class="item-title">' + esc(patientName(p.patientId)) + '</div>' +
+                '<div class="item-sub">' + esc(st.label) + ' · ' + esc(dateBR(p.expiresAt)) + '</div></div></div>';
+            }).join("") : "") +
+            (pend.length ? pend.slice(0, 3).map(function (p) {
+              return '<div class="list-item"><div class="avatar avatar-warn">' + icon("wallet") + '</div>' +
+                '<div class="item-main"><div class="item-title">' + esc(patientName(p.patientId)) + '</div>' +
+                '<div class="item-sub">' + esc(p.description || "Pagamento") + ' · ' + esc(dateBR(p.dueDate)) + '</div></div>' +
+                '<div class="item-side num">' + money(p.amount) + '</div></div>';
+            }).join("") : "") +
+            (!warnPkg.length && !pend.length ? '<div class="small muted" style="padding:8px 0">Tudo em dia por aqui.</div>' : '') +
+            '<div class="row" style="margin-top:4px">' +
+              '<button type="button" class="btn btn-sm" data-act="go-sub" data-tab="mais" data-sub="packages">Pacotes</button>' +
+              '<button type="button" class="btn btn-sm" data-act="go-sub" data-tab="mais" data-sub="payments">Pagamentos</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</section>' +
       '</div>';
-
-    html += '<div class="section"><div class="section-head"><h2>Resumo rápido</h2></div><div class="stat-grid">' +
-      '<button type="button" class="stat" data-act="scroll-consultas">' +
-        '<div class="stat-head"><span>Consultas hoje</span>' + icon("calendar") + '</div>' +
-        '<div class="stat-value num">' + todays.length + '</div><div class="stat-foot">Toque para ver a lista</div></button>' +
-      '<button type="button" class="stat" data-act="go-sub" data-tab="mais" data-sub="retornos">' +
-        '<div class="stat-head"><span>Retornos próximos</span>' + icon("users") + '</div>' +
-        '<div class="stat-value num">' + next7.length + '</div><div class="stat-foot">Próximos 7 dias</div></button>' +
-      '<button type="button" class="stat ' + (warnPkg.length ? "warn" : "") + '" data-act="go-sub" data-tab="mais" data-sub="packages">' +
-        '<div class="stat-head"><span>Pacotes vencendo</span>' + icon("box") + '</div>' +
-        '<div class="stat-value num">' + warnPkg.length + '</div><div class="stat-foot">Atenção aos prazos</div></button>' +
-      '<button type="button" class="stat ' + (pend.length ? "alert" : "") + '" data-act="go-sub" data-tab="mais" data-sub="payments">' +
-        '<div class="stat-head"><span>Pagamentos pendentes</span>' + icon("wallet") + '</div>' +
-        '<div class="stat-value num">' + pend.length + '</div><div class="stat-foot">' + money(pend.reduce(function (s, p) { return s + Number(p.amount || 0); }, 0)) + ' a receber</div></button>' +
-      '</div></div>';
-
-    html += '<div class="section" id="consultas"><div class="section-head"><div><h2>Consultas de hoje</h2>' +
-      '<div class="section-sub">' + esc(dateBR(today)) + ' · toque no status para alterar</div></div>' +
-      '<button type="button" class="btn btn-sm btn-soft" data-act="new-appt">' + icon("plus") + ' Adicionar</button></div>';
-    if (!todays.length) {
-      html += emptyState("Nenhuma consulta hoje", "Aproveite para organizar os planos ou cadastrar um paciente.", "Adicionar consulta", "new-appt");
-    } else {
-      html += '<div class="card">' + todays.map(function (a) {
-        const p = getPatient(a.patientId);
-        return '<div class="list-item">' +
-          '<div class="avatar">' + esc(initials(p ? p.name : "?")) + '</div>' +
-          '<div class="item-main"><div class="item-title">' + esc(p ? p.name : "Paciente removido") + '</div>' +
-          '<div class="item-sub">' + esc(APPT_TYPES[a.type] || a.type) + ' · ' + esc(a.time) + '</div></div>' +
-          '<div class="item-side">' + statusBtn(a) + '</div></div>';
-      }).join("") + '</div>';
-    }
-    html += '</div>';
-
-    const upComing = appointmentsSorted().filter(function (a) { return a.date > today && a.status !== "concluida"; }).slice(0, 5);
-    if (upComing.length) {
-      html += '<div class="section"><div class="section-head"><h2>Próximas consultas</h2></div><div class="card">' +
-        upComing.map(function (a) {
-          return '<div class="list-item"><div class="avatar avatar-warn">' + esc(dateShort(a.date)) + '</div>' +
-            '<div class="item-main"><div class="item-title">' + esc(patientName(a.patientId)) + '</div>' +
-            '<div class="item-sub">' + esc(dateBR(a.date)) + ' · ' + esc(a.time) + ' · ' + esc(APPT_TYPES[a.type] || a.type) + '</div></div>' +
-            '<div class="item-side">' + statusBtn(a) + '</div></div>';
-        }).join("") + '</div></div>';
-    }
     return html;
   }
 
@@ -714,7 +792,7 @@
   function buildChart(records, metric, hideWeight) {
     const W = 620, H = 250, padL = hideWeight ? 16 : 48, padR = 18, padT = 18, padB = 32;
     const innerW = W - padL - padR, innerH = H - padT - padB;
-    const colors = { peso: "#4A6F5B", cintura: "#C98A5B", massa: "#3F6C88", gordura: "#A3693F", tendencia: "#4A6F5B" };
+    const colors = { peso: "#63efb0", cintura: "#ffd5a8", massa: "#58a9e0", gordura: "#ffb3ad", tendencia: "#63efb0" };
     const color = colors[metric] || colors.peso;
     const unit = metric === "cintura" ? "cm" : (metric === "gordura" ? "%" : "kg");
     const isTrend = metric === "tendencia";
@@ -733,10 +811,10 @@
     let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gráfico de evolução">';
     for (let i = 0; i <= 4; i++) {
       const gy = padT + (innerH / 4) * i;
-      s += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" stroke="#E5E2D9" stroke-width="1"/>';
+      s += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" stroke="rgba(255,255,255,.14)" stroke-width="1"/>';
       if (!(hideWeight && isTrend)) {
         const gv = hi - ((hi - lo) / 4) * i;
-        s += '<text x="' + (padL - 6) + '" y="' + (gy + 4) + '" text-anchor="end" font-size="11" fill="#647168">' + n(gv, 1) + '</text>';
+        s += '<text x="' + (padL - 6) + '" y="' + (gy + 4) + '" text-anchor="end" font-size="11" fill="rgba(255,255,255,.64)">' + n(gv, 1) + '</text>';
       }
     }
     const pts = [];
@@ -755,7 +833,7 @@
     });
     [0, Math.floor((records.length - 1) / 2), records.length - 1].forEach(function (idx) {
       if (!records[idx]) return;
-      s += '<text x="' + x(idx).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="#647168">' + esc(dateShort(records[idx].date)) + '</text>';
+      s += '<text x="' + x(idx).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="rgba(255,255,255,.64)">' + esc(dateShort(records[idx].date)) + '</text>';
     });
     s += '</svg>';
     return s;
@@ -2193,7 +2271,11 @@
       const el = e.target;
       if (el.form) clearInvalid(el.form);
       const live = el.dataset.live;
-      if (live === "patient-search") {
+      if (live === "dash-quick") {
+        ui.dashQuick = el.value;
+        const box = document.getElementById("dash-quick-results");
+        if (box) box.innerHTML = dashQuickHTML(ui.dashQuick);
+      } else if (live === "patient-search") {
         ui.patientSearch = el.value;
         const q = norm(ui.patientSearch);
         const list = state.patients.filter(function (p) { return !q || norm(p.name).includes(q) || norm(p.goal).includes(q); })

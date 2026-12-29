@@ -1,4 +1,4 @@
-const CACHE = "nutri-em-maos-v1";
+const CACHE = "nutri-em-maos-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,7 +8,12 @@ const ASSETS = [
   "./js/app.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
-  "./icons/icon-192.png"
+  "./icons/icon-192.png",
+  "./assets/albert-sans-latin.woff2",
+  "./assets/albert-sans-latin-ext.woff2",
+  "./assets/scene-desktop.jpg",
+  "./assets/scene-mobile.jpg",
+  "./assets/sky-light.webp"
 ];
 self.addEventListener("install", function (event) {
   event.waitUntil(caches.open(CACHE).then(function (cache) { return cache.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
