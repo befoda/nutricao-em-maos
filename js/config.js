@@ -1,5 +1,5 @@
 window.APP_CONFIG = {
-  professionalName: "Maju",
+  professionalName: "Nutricionista",
   professionalRole: "Nutricionista",
   giftSignature: "Feito com carinho por Bernardo",
   appName: "Nutrição em mãos",

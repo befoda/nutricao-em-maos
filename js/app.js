@@ -494,7 +494,7 @@
       '<div class="dash">' +
       '<section class="hero-greeting">' +
         '<div class="hero-date">' + esc(dateLong(today)) + '</div>' +
-        '<h1>' + esc(greeting) + ', ' + esc(c.professionalName) + '</h1>' +
+        '<h1>' + esc(greeting) + ', nutricionista</h1>' +
         '<div class="dash-ask">' + icon("search") +
           '<input type="search" id="dash-quick" data-live="dash-quick" value="' + esc(ui.dashQuick || "") + '" placeholder="Buscar alimento e ver macros ou abrir paciente…" aria-label="Busca rápida">' +
           '<button type="button" class="btn" data-act="start-plan">' + icon("plus") + ' Montar dieta</button>' +
