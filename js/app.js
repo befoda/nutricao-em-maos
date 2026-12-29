@@ -24,7 +24,7 @@
     patientSearch: "", foodSearch: "", dashQuick: "", foodTab: "buscar", phraseText: "", parsedItems: [],
     evoMetric: "peso", notesPatientId: null, shoppingPlanId: null, foodSource: "local", usdaApiKey: "",
     foodRemoteResults: [], foodRemoteLoading: false, foodRemoteError: "", foodRemoteQuery: "", foodRequestToken: 0,
-    modalStack: [], recognition: null
+    modalStack: [], recognition: null, checkinPatientId: null
   };
 
   function esc(v) {
@@ -173,7 +173,7 @@
 
   function normalizeState(parsed) {
     if (!parsed || !Array.isArray(parsed.patients)) return null;
-    ["appointments", "plans", "notes", "evolutions", "packages", "payments", "recipes"].forEach(function (k) {
+    ["appointments", "plans", "notes", "evolutions", "checkins", "packages", "payments", "recipes", "planTemplates"].forEach(function (k) {
       if (!Array.isArray(parsed[k])) parsed[k] = [];
     });
     if (!parsed.config || typeof parsed.config !== "object") parsed.config = {};
@@ -1214,6 +1214,8 @@
     if (ui.sub === "shopping") return viewShopping();
     if (ui.sub === "settings") return viewSettings();
     if (ui.sub === "privacy") return viewPrivacy();
+    if (ui.sub === "templates") return viewTemplates();
+    if (ui.sub === "checkins") return viewCheckins();
 
     const c = cfg();
     const items = [
@@ -1224,6 +1226,8 @@
       { sub: "payments", title: "Pagamentos", desc: "Controle manual de valores, vencimentos e recebimentos", ico: "wallet" },
       { sub: "shopping", title: "Lista de compras", desc: "Gerada automaticamente a partir do plano alimentar", ico: "cart" },
       { sub: "foodbank", title: "Alimentos e receitas", desc: "Cadastre alimentos (g, ml, scoop), micronutrientes e receitas próprias", ico: "box" },
+      { sub: "templates", title: "Modelos de plano", desc: "Salve um plano como modelo e aplique a outro paciente em segundos", ico: "copy" },
+      { sub: "checkins", title: "Adesão e hábitos", desc: "Check-in diário: adesão, água, sono, fome e treino", ico: "heart" },
       { sub: "settings", title: "Configurações e dados", desc: "Nome, assinatura, tema, backup e privacidade", ico: "sliders" }
     ];
     return '<div class="section"><div class="section-head"><div><h2>Olá, ' + esc(c.professionalName) + '</h2>' +
@@ -1235,6 +1239,96 @@
       '<div class="card card-tint"><div class="row-between"><div><strong>Privacidade primeiro</strong>' +
       '<div class="small muted">Os dados ficam só neste aparelho/navegador. Nada é enviado automaticamente.</div></div>' +
       '<button type="button" class="btn btn-sm btn-secondary" data-act="go-sub" data-tab="mais" data-sub="privacy">Ler mais</button></div></div>';
+  }
+
+  function planTemplateTotals(tpl) {
+    const t = { kcal: 0, p: 0, c: 0, fat: 0 };
+    (tpl.meals || []).forEach(function (m) { const mt = mealTotals(m); t.kcal += mt.kcal; t.p += mt.p; t.c += mt.c; t.fat += mt.fat; });
+    return t;
+  }
+  function viewTemplates() {
+    const list = (state.planTemplates || []).slice().sort(function (a, b) { return String(b.createdAt || "").localeCompare(String(a.createdAt || "")); });
+    let html = '<div class="section"><div class="section-head"><div><h2>Modelos de plano</h2>' +
+      '<div class="section-sub">Salve um plano pronto como modelo (em Plano → Gerenciar) e aplique a qualquer paciente sem refazer do zero.</div></div></div>';
+    if (!list.length) return html + emptyState("Nenhum modelo salvo", "Abra um plano alimentar, toque em Gerenciar e depois em Salvar como modelo.", "Ir para Plano", "go-tab", ' data-tab="plano"') + '</div>';
+    html += list.map(function (tpl) {
+      const t = planTemplateTotals(tpl);
+      const meals = (tpl.meals || []).length;
+      const items = (tpl.meals || []).reduce(function (acc, m) { return acc + (m.items || []).length; }, 0);
+      return '<div class="card" style="margin-bottom:10px"><div class="row-between"><div><div class="item-title">' + esc(tpl.name) + '</div>' +
+        '<div class="small muted">' + meals + ' refeições · ' + items + ' alimentos · ' + n(t.kcal, 0) + ' kcal · P ' + n(t.p, 0) + 'g C ' + n(t.c, 0) + 'g G ' + n(t.fat, 0) + 'g</div></div>' +
+        '<div class="row"><button type="button" class="btn btn-sm" data-act="apply-template" data-id="' + esc(tpl.id) + '">Aplicar a paciente</button>' +
+        '<button type="button" class="icon-btn" data-act="delete-template" data-id="' + esc(tpl.id) + '" aria-label="Excluir modelo">' + icon("trash") + '</button></div></div></div>';
+    }).join("") + '</div>';
+    return html;
+  }
+  function checkinsForPatient(pid) {
+    return (state.checkins || []).filter(function (c) { return c.patientId === pid; })
+      .sort(function (a, b) { return b.date.localeCompare(a.date); });
+  }
+  function viewCheckins() {
+    if (!state.patients.length) return emptyState("Cadastre um paciente", "O check-in de adesão é vinculado a um paciente.", "Novo paciente", "new-patient");
+    const pid = ui.checkinPatientId || state.patients[0].id;
+    const p = getPatient(pid) || state.patients[0];
+    ui.checkinPatientId = p.id;
+    const list = checkinsForPatient(p.id);
+    const last7 = list.filter(function (c) { return daysBetween(todayISO(), c.date) < 7 && daysBetween(todayISO(), c.date) >= 0; });
+    function avg(key) {
+      const vals = last7.map(function (c) { return Number(c[key]); }).filter(function (v) { return isFinite(v) && v > 0; });
+      return vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : 0;
+    }
+    const adh = avg("adherence"), water = avg("water"), sleep = avg("sleep");
+    const trained = last7.filter(function (c) { return c.trained; }).length;
+    let html = '<div class="section"><div class="row-between" style="margin-bottom:12px"><div><div class="eyebrow">Adesão e hábitos</div>' +
+      '<div class="small muted">Resumo dos últimos 7 dias de ' + esc(p.name) + '</div></div>' +
+      '<button type="button" class="btn btn-sm" data-act="new-checkin" data-id="' + esc(p.id) + '">' + icon("plus") + ' Check-in de hoje</button></div>' +
+      '<select id="checkin-patient-sel" data-act="switch-checkin-patient">' +
+        state.patients.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; }).join("") + '</select>' +
+      '<div class="grid-2" style="margin:14px 0">' +
+      '<div class="stat"><div class="stat-head"><span>Adesão média</span>' + icon("heart") + '</div><div class="stat-value num">' + (adh ? n(adh, 1) + ' / 5' : '—') + '</div></div>' +
+      '<div class="stat"><div class="stat-head"><span>Treinos (7 dias)</span>' + icon("dumbbell") + '</div><div class="stat-value num">' + trained + '</div></div>' +
+      '<div class="stat"><div class="stat-head"><span>Água média</span>' + icon("info") + '</div><div class="stat-value num">' + (water ? n(water, 1) + ' L' : '—') + '</div></div>' +
+      '<div class="stat"><div class="stat-head"><span>Sono médio</span>' + icon("eye") + '</div><div class="stat-value num">' + (sleep ? n(sleep, 1) + ' h' : '—') + '</div></div></div>';
+    if (!list.length) html += emptyState("Nenhum check-in ainda", "Registre adesão, água, sono, fome e treino em menos de um minuto por dia.", "Fazer check-in", "new-checkin", ' data-id="' + esc(p.id) + '"');
+    else html += '<div class="card">' + list.slice(0, 30).map(function (c) {
+      return '<div class="list-item"><div class="avatar">' + esc(dateShort(c.date)) + '</div>' +
+        '<div class="item-main"><div class="item-title">Adesão ' + esc(c.adherence || "—") + '/5' + (c.trained ? ' · treinou' : '') + '</div>' +
+        '<div class="item-sub">' + [c.water ? n(c.water, 1) + ' L de água' : '', c.sleep ? n(c.sleep, 1) + ' h de sono' : '', c.hunger ? 'fome ' + c.hunger + '/5' : '', c.note || ''].filter(Boolean).map(esc).join(' · ') + '</div></div>' +
+        '<button type="button" class="icon-btn" data-act="delete-checkin" data-id="' + esc(c.id) + '" aria-label="Excluir check-in">' + icon("trash") + '</button></div>';
+    }).join("") + '</div>';
+    return html + '</div>';
+  }
+  function openCheckinForm(patientId) {
+    const p = getPatient(patientId) || state.patients[0];
+    if (!p) { toast("Cadastre um paciente primeiro.", true); return; }
+    const existing = (state.checkins || []).find(function (c) { return c.patientId === p.id && c.date === todayISO(); });
+    const c = existing || { adherence: 4, water: "", sleep: "", hunger: 3, trained: false, note: "" };
+    const body = '<form id="form-checkin" data-form="checkin" data-id="' + esc(p.id) + '">' +
+      '<div class="grid-2">' +
+      fieldHTML("adherence", "Adesão ao plano (1–5)", c.adherence, { type: "number", min: 1, max: 5, step: 1 }) +
+      fieldHTML("hunger", "Fome (1–5)", c.hunger, { type: "number", min: 1, max: 5, step: 1 }) +
+      fieldHTML("water", "Água (litros)", c.water, { type: "number", min: 0, max: 10, step: "0.1" }) +
+      fieldHTML("sleep", "Sono (horas)", c.sleep, { type: "number", min: 0, max: 24, step: "0.5" }) +
+      '</div>' +
+      '<label class="shopping-item"><input type="checkbox" name="trained"' + (c.trained ? " checked" : "") + '><span class="shopping-name">Treinou hoje</span></label>' +
+      fieldHTML("note", "Observação curta", c.note, { type: "textarea", placeholder: "Ex.: trocou o jantar, viajou, sentiu fome à noite..." }) +
+      '</form>';
+    openModal("Check-in de hoje · " + p.name, body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-checkin" class="btn">Salvar check-in</button>');
+  }
+  function waPhone(patient) {
+    let d = String((patient && patient.phone) || "").replace(/\D/g, "");
+    if (!d) return "";
+    if (d.length <= 11) d = "55" + d;
+    return d;
+  }
+  function openWhatsAppTo(patient, text) {
+    const phone = waPhone(patient);
+    const url = phone ? "https://wa.me/" + phone + "?text=" + encodeURIComponent(text)
+                      : "https://wa.me/?text=" + encodeURIComponent(text);
+    window.open(url, "_blank", "noopener,noreferrer");
+    if (!phone) toast("Paciente sem telefone na ficha: escolha o contato no WhatsApp.", true);
   }
   function viewPrivacy() {
     return '<div class="section"><div class="card stack">' +
@@ -1277,7 +1371,8 @@
           return '<div class="list-item"><div class="avatar ' + cls + '">' + esc(dateShort(a.date)) + '</div>' +
             '<div class="item-main"><div class="item-title">' + esc(patientName(a.patientId)) + '</div>' +
             '<div class="item-sub">' + esc(dateBR(a.date)) + ' · ' + esc(a.time) + ' · ' + esc(STATUS[a.status] || a.status) + '</div></div>' +
-            '<div class="item-side row"><button type="button" class="btn btn-sm btn-secondary" data-act="complete-appt" data-id="' + esc(a.id) + '">Concluir</button>' +
+            '<div class="item-side row"><button type="button" class="btn btn-sm btn-soft" data-act="remind-appt" data-id="' + esc(a.id) + '">WhatsApp</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-act="complete-appt" data-id="' + esc(a.id) + '">Concluir</button>' +
             statusBtn(a) + '</div></div>';
         }).join("") + '</div></div>';
     }
@@ -1326,6 +1421,7 @@
         return '<div class="list-item"><div class="item-main"><div class="item-title">' + money(py.amount) + ' · ' + esc(py.description || "Consulta") + '</div>' +
           '<div class="item-sub">' + esc(patientName(py.patientId)) + ' · vencimento ' + esc(dateBR(py.dueDate)) + '</div></div>' +
           '<div class="item-side row"><button type="button" class="status-btn ' + (py.paid ? "status-pago" : (st.key === "vencido" ? "status-vencido" : "status-pendente")) + '" data-act="toggle-paid" data-id="' + esc(py.id) + '">' + esc(st.label) + '</button>' +
+          (py.paid ? '' : '<button type="button" class="btn btn-sm btn-soft" data-act="remind-payment" data-id="' + esc(py.id) + '">Cobrar</button>') +
           '<button type="button" class="icon-btn" data-act="edit-payment" data-id="' + esc(py.id) + '" aria-label="Editar pagamento">' + icon("edit") + '</button>' +
           '<button type="button" class="icon-btn" data-act="delete-payment" data-id="' + esc(py.id) + '" aria-label="Excluir pagamento">' + icon("trash") + '</button></div></div>';
       }).join("") + '</div>' : emptyState("Nenhum pagamento registrado", "Adicione pagamentos para controlar o que foi recebido e o que está pendente.", "Novo pagamento", "new-payment")) + '</div>';
@@ -1556,6 +1652,7 @@
       '<input type="text" name="name" value="' + esc(plan.name) + '" aria-label="Nome do plano">' +
       '<button type="submit" class="btn btn-sm">Salvar</button></div></form></div>' +
       '<div class="card card-flat"><strong>Ações</strong><div class="row" style="margin-top:10px">' +
+      '<button type="button" class="btn btn-soft" data-act="save-template" data-id="' + esc(plan.id) + '">' + icon("copy") + ' Salvar como modelo</button>' +
       '<button type="button" class="btn btn-soft" data-act="duplicate-plan" data-id="' + esc(plan.id) + '">' + icon("copy") + ' Duplicar plano</button>' +
       '<button type="button" class="btn btn-danger" data-act="delete-plan" data-id="' + esc(plan.id) + '">' + icon("trash") + ' Excluir plano</button>' +
       '</div></div></div>';
@@ -1685,7 +1782,8 @@
         '</div>' +
         (ui.foodSource === "usda" ? '<div class="field food-api-key"><label for="usda-api-key">Chave USDA (opcional)</label><input id="usda-api-key" type="password" autocomplete="off" data-live="usda-api-key" value="' + esc(ui.usdaApiKey || "") + '" placeholder="DEMO_KEY se deixar vazio"><div class="field-hint">A chave fica só nesta tela e não é salva no app.</div></div>' : '') +
         '<div class="row" style="margin:10px 0 4px;gap:8px"><button type="button" class="btn btn-sm btn-ghost" data-act="new-custom-food-from-plan">+ Alimento próprio</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" data-act="open-my-recipes">Minhas receitas</button></div>' +
+        '<button type="button" class="btn btn-sm btn-ghost" data-act="open-my-recipes">Minhas receitas</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" data-act="barcode-food">Código de barras</button></div>' +
         '<div id="food-results">' + (ui.foodSource === "local" ? foodResultsHTML(ui.foodSearch) : foodSourceResultsHTML(ui.foodSearch)) + '</div>';
     } else {
       s += '<div class="field"><label for="phrase-input">Escreva ou dite uma frase</label>' +
@@ -1702,7 +1800,7 @@
     let url = "";
     if (food.dataSource === "Open Food Facts" && food.sourceId) url = "https://world.openfoodfacts.org/product/" + encodeURIComponent(food.sourceId);
     else if (food.dataSource === "USDA FoodData Central" && /^\d+$/.test(String(food.sourceId || ""))) url = "https://fdc.nal.usda.gov/food-details/" + encodeURIComponent(food.sourceId) + "/nutrients";
-    else if (food.dataSource === "TACO · NEPA/Unicamp") url = "https://www.nepa.unicamp.br/taco/tabela.php?ativo=tabela";
+    else if (food.dataSource === "TACO · NEPA/Unicamp") url = "https://nepa.unicamp.br/wp-content/uploads/sites/27/2023/10/taco_4_edicao_ampliada_e_revisada.pdf";
     return url ? ' · <a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Fonte</a>' : "";
   }
   function foodSourceResultsHTML(query) {
@@ -1710,7 +1808,7 @@
     if (ui.foodSource === "tbca" || ui.foodSource === "taco") {
       const source = ui.foodSource === "tbca"
         ? { name: "TBCA · USP/FoRC", url: "https://www.tbca.net.br/index.html", note: "A TBCA será aberta no site oficial. A composição não é copiada para o app sem permissão de redistribuição." }
-        : { name: "TACO · NEPA/Unicamp", url: "https://www.nepa.unicamp.br/taco/tabela.php?ativo=tabela", note: "Consulte a tabela oficial; confira o estado de preparo e a porção comestível." };
+        : { name: "TACO · NEPA/Unicamp", url: "https://nepa.unicamp.br/wp-content/uploads/sites/27/2023/10/taco_4_edicao_ampliada_e_revisada.pdf", note: "Consulte a tabela oficial; confira o estado de preparo e a porção comestível." };
       return '<div class="info-box"><div><strong>' + esc(source.name) + '</strong><div class="small" style="margin-top:5px">' + esc(source.note) + '</div>' +
         '<a class="btn btn-sm btn-soft" style="margin-top:10px" href="' + source.url + '" target="_blank" rel="noopener noreferrer">Abrir fonte oficial</a>' +
         (q ? '<div class="field-hint">Termo para buscar na fonte: “' + esc(q) + '”</div>' : '') +
@@ -1740,50 +1838,105 @@
   function nutrientNumber(value) {
     return value == null || String(value).trim() === "" ? NaN : Number(value);
   }
+  function mapOffProduct(product) {
+    if (!product) return null;
+    const nutrients = product.nutriments || {};
+    const kcal = nutrientNumber(nutrients["energy-kcal_100g"]);
+    const energyKj = nutrientNumber(nutrients.energy_100g);
+    const fallbackKcal = energyKj / 4.184;
+    const p = nutrientNumber(nutrients.proteins_100g), c = nutrientNumber(nutrients.carbohydrates_100g), fat = nutrientNumber(nutrients.fat_100g);
+    if (!product.code || !product.product_name || !isFinite(p) || !isFinite(c) || !isFinite(fat) || (!isFinite(kcal) && !isFinite(fallbackKcal))) return null;
+    const allergenText = norm((product.allergens_tags || []).join(" "));
+    const allergenMap = [
+      ["leite", ["milk", "leite", "lactose"]], ["ovo", ["egg", "ovo"]],
+      ["glúten", ["gluten", "gluten cereals", "trigo", "wheat"]],
+      ["amendoim", ["peanut", "amendoim"]], ["castanhas", ["nuts", "tree nuts", "castanha"]],
+      ["soja", ["soy", "soja"]], ["peixe", ["fish", "peixe"]],
+      ["frutos do mar", ["crustaceans", "molluscs", "shellfish", "crustaceo", "molusco"]]
+    ];
+    const allergens = allergenMap.filter(function (entry) {
+      return entry[1].some(function (term) { return allergenText.includes(norm(term)); });
+    }).map(function (entry) { return entry[0]; });
+    return normalizeRemoteFood({
+      id: "food_off_" + String(product.code || "").replace(/[^a-zA-Z0-9_-]/g, ""),
+      name: product.product_name,
+      brand: product.brands || "",
+      category: "Open Food Facts",
+      dataSource: "Open Food Facts",
+      sourceId: String(product.code || ""),
+      sourceUrl: "https://world.openfoodfacts.org/product/" + encodeURIComponent(product.code),
+      kcal: isFinite(kcal) ? kcal : fallbackKcal,
+      p: p, c: c, fat: fat, allergens: allergens
+    });
+  }
   function searchOpenFoodFacts(query) {
     const params = new URLSearchParams({
-      search_terms: query,
+      search_terms: query, search_simple: "1", action: "process",
       fields: "code,product_name,brands,categories,quantity,nutriments,allergens_tags",
-      page_size: "20",
-      json: "1"
+      page_size: "20", json: "1"
     });
     return fetch("https://world.openfoodfacts.org/cgi/search.pl?" + params.toString(), { headers: { Accept: "application/json" } })
       .then(function (response) {
         if (!response.ok) throw new Error("Open Food Facts respondeu com erro (" + response.status + ").");
         return response.json();
       }).then(function (data) {
-        return (data.products || []).map(function (product) {
-          const nutrients = product.nutriments || {};
-          const kcal = nutrientNumber(nutrients["energy-kcal_100g"]);
-          const energyKj = nutrientNumber(nutrients.energy_100g);
-          const fallbackKcal = energyKj / 4.184;
-          const p = nutrientNumber(nutrients.proteins_100g), c = nutrientNumber(nutrients.carbohydrates_100g), fat = nutrientNumber(nutrients.fat_100g);
-          if (!product.code || !product.product_name || !isFinite(p) || !isFinite(c) || !isFinite(fat) || (!isFinite(kcal) && !isFinite(fallbackKcal))) return null;
-          const tags = (product.allergens_tags || []).join(" ");
-          const allergenText = norm(tags);
-          const allergenMap = [
-            ["leite", ["milk", "leite", "lactose"]], ["ovo", ["egg", "ovo"]],
-            ["glúten", ["gluten", "gluten cereals", "trigo", "wheat"]],
-            ["amendoim", ["peanut", "amendoim"]], ["castanhas", ["nuts", "tree nuts", "castanha"]],
-            ["soja", ["soy", "soja"]], ["peixe", ["fish", "peixe"]],
-            ["frutos do mar", ["crustaceans", "molluscs", "shellfish", "crustaceo", "molusco"]]
-          ];
-          const allergens = allergenMap.filter(function (entry) {
-            return entry[1].some(function (term) { return allergenText.includes(norm(term)); });
-          }).map(function (entry) { return entry[0]; });
-          return normalizeRemoteFood({
-            id: "food_off_" + String(product.code || "").replace(/[^a-zA-Z0-9_-]/g, ""),
-            name: product.product_name,
-            brand: product.brands || "",
-            category: "Open Food Facts",
-            dataSource: "Open Food Facts",
-            sourceId: String(product.code || ""),
-            sourceUrl: product.code ? "https://world.openfoodfacts.org/product/" + encodeURIComponent(product.code) : "https://world.openfoodfacts.org/",
-            kcal: isFinite(kcal) ? kcal : fallbackKcal,
-            p: p, c: c, fat: fat, allergens: allergens
-          });
-        }).filter(Boolean);
+        return (data.products || []).map(mapOffProduct).filter(Boolean);
       });
+  }
+  function lookupBarcode(code) {
+    const clean = String(code || "").replace(/\D/g, "");
+    if (clean.length < 8 || clean.length > 14) { toast("Código inválido: digite o EAN com 8 a 14 números.", true); return; }
+    toast("Buscando código " + clean + " no Open Food Facts…");
+    const fields = "code,product_name,brands,categories,quantity,nutriments,allergens_tags";
+    fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(clean) + ".json?fields=" + fields,
+      { headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error("Open Food Facts respondeu com erro (" + r.status + ")."); return r.json(); })
+      .then(function (data) {
+        const food = data && data.product ? mapOffProduct(Object.assign({ code: clean }, data.product)) : null;
+        if (!food) { toast("Produto não encontrado ou sem macros no Open Food Facts. Cadastre como alimento próprio conferindo o rótulo.", true); return; }
+        ui.foodRemoteResults = [food];
+        persistRemoteFood(0);
+      })
+      .catch(function (e) { toast(e.message || "Não foi possível consultar o código de barras.", true); });
+  }
+  function openBarcodeModal() {
+    const body = '<form id="form-barcode" data-form="barcode">' +
+      fieldHTML("code", "Código de barras (EAN)", "", { type: "tel", placeholder: "Ex.: 7891000100103", hint: "Digite os números abaixo das barras. A busca usa o Open Food Facts: confira o rótulo antes de usar." }) +
+      '<div id="barcode-cam"></div></form>';
+    const wrap = openModal("Código de barras", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="button" class="btn btn-soft" data-act="barcode-camera">Usar câmera</button>' +
+      '<button type="submit" form="form-barcode" class="btn">Buscar produto</button>');
+    wrap._barcodeWrap = wrap;
+  }
+  function startBarcodeCamera() {
+    const host = document.getElementById("barcode-cam");
+    if (!host) return;
+    if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      host.innerHTML = '<div class="info-box" style="margin-top:10px"><div>Este navegador não lê código de barras pela câmera. Digite o EAN acima.</div></div>';
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }).then(function (stream) {
+      host.innerHTML = '<video id="barcode-video" autoplay playsinline style="width:100%;border-radius:14px;margin-top:10px"></video><div class="field-hint">Aponte para o código de barras do produto.</div>';
+      const video = document.getElementById("barcode-video");
+      video.srcObject = stream;
+      const detector = new window.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+      let stopped = false;
+      function stop() { stopped = true; stream.getTracks().forEach(function (t) { t.stop(); }); }
+      host._stopBarcode = stop;
+      (function scan() {
+        if (stopped || !document.getElementById("barcode-video")) { stop(); return; }
+        detector.detect(video).then(function (codes) {
+          if (codes && codes.length && codes[0].rawValue) {
+            const code = codes[0].rawValue;
+            stop(); closeModal(); lookupBarcode(code); return;
+          }
+          setTimeout(scan, 350);
+        }).catch(function () { setTimeout(scan, 600); });
+      })();
+    }).catch(function () {
+      host.innerHTML = '<div class="alert-box" style="margin-top:10px"><div>Sem acesso à câmera. Digite o EAN acima.</div></div>';
+    });
   }
   function searchUSDA(query) {
     const params = new URLSearchParams({
@@ -1924,7 +2077,7 @@
           category: "TACO · NEPA/Unicamp",
           dataSource: "TACO · NEPA/Unicamp",
           sourceId: idSuffix,
-          sourceUrl: "https://www.nepa.unicamp.br/taco/tabela.php?ativo=tabela",
+          sourceUrl: "https://nepa.unicamp.br/wp-content/uploads/sites/27/2023/10/taco_4_edicao_ampliada_e_revisada.pdf",
           kcal: kcal, p: p, c: c, fat: fat
         });
       }).filter(Boolean);
@@ -2756,7 +2909,7 @@
       confirmAction("Excluir paciente", "Excluir " + p.name + " e todos os planos, notas, medições, pacotes e pagamentos vinculados?", function () {
         const id = p.id;
         state.patients = state.patients.filter(function (x) { return x.id !== id; });
-        ["appointments", "plans", "notes", "evolutions", "packages", "payments"].forEach(function (k) {
+        ["appointments", "plans", "notes", "evolutions", "checkins", "packages", "payments", "workouts"].forEach(function (k) {
           state[k] = state[k].filter(function (x) { return x.patientId !== id; });
         });
         if (ui.patientId === id) { ui.patientId = null; ui.sub = null; }
@@ -2788,6 +2941,58 @@
       ui.planId = copy.id; ui.selectedPlanPatient = copy.patientId;
       closeModal(); saveState(); render(); toast("Plano duplicado.");
     },
+    "save-template": function (el) {
+      const pl = getPlan(el.dataset.id);
+      if (!pl) return;
+      state.planTemplates = state.planTemplates || [];
+      const tpl = JSON.parse(JSON.stringify(pl));
+      tpl.id = uid("tpl"); tpl.createdAt = new Date().toISOString();
+      delete tpl.patientId;
+      state.planTemplates.push(tpl);
+      closeModal(); saveState(); render();
+      toast("Modelo \"" + tpl.name + "\" salvo. Aplique em Mais → Modelos de plano.");
+    },
+    "apply-template": function (el) {
+      const tpl = (state.planTemplates || []).find(function (x) { return x.id === el.dataset.id; });
+      if (!tpl) return;
+      if (!state.patients.length) { toast("Cadastre um paciente primeiro.", true); return; }
+      const body = '<form id="form-apply-template" data-form="apply-template" data-id="' + esc(tpl.id) + '">' +
+        fieldHTML("patientId", "Paciente *", state.patients[0].id, { type: "select", options: state.patients.map(function (p) { return { value: p.id, label: p.name }; }) }) +
+        fieldHTML("name", "Nome do plano", tpl.name, {}) +
+        '<div class="field-hint">Cria uma cópia editável para o paciente. O modelo original não muda. Confira alergias e metas antes de entregar.</div></form>';
+      openModal("Aplicar modelo · " + tpl.name, body,
+        '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+        '<button type="submit" form="form-apply-template" class="btn">Criar plano</button>');
+    },
+    "delete-template": function (el) {
+      const tpl = (state.planTemplates || []).find(function (x) { return x.id === el.dataset.id; });
+      if (!tpl) return;
+      confirmAction("Excluir modelo", "Excluir o modelo \"" + tpl.name + "\"? Os planos já criados a partir dele não mudam.", function () {
+        state.planTemplates = state.planTemplates.filter(function (x) { return x.id !== tpl.id; });
+        saveState(); render(); toast("Modelo excluído.");
+      }, { danger: true, okLabel: "Excluir modelo" });
+    },
+    "new-checkin": function (el) { openCheckinForm(el.dataset.id); },
+    "delete-checkin": function (el) {
+      state.checkins = (state.checkins || []).filter(function (x) { return x.id !== el.dataset.id; });
+      saveState(); render(); toast("Check-in excluído.");
+    },
+    "remind-appt": function (el) {
+      const a = state.appointments.find(function (x) { return x.id === el.dataset.id; });
+      if (!a) return;
+      const p = getPatient(a.patientId);
+      const first = p ? String(p.name).split(" ")[0] : "";
+      openWhatsAppTo(p, "Olá, " + first + "! Passando para lembrar do seu retorno dia " + dateBR(a.date) + " às " + a.time + ". Qualquer imprevisto, me avisa por aqui. — " + cfg().professionalName);
+    },
+    "remind-payment": function (el) {
+      const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
+      if (!py) return;
+      const p = getPatient(py.patientId);
+      const first = p ? String(p.name).split(" ")[0] : "";
+      openWhatsAppTo(p, "Olá, " + first + "! Só um lembrete do pagamento de " + money(py.amount) + " (" + (py.description || "consulta") + "), com vencimento em " + dateBR(py.dueDate) + ". Se já pagou, desconsidere. — " + cfg().professionalName);
+    },
+    "barcode-food": function () { openBarcodeModal(); },
+    "barcode-camera": function () { startBarcodeCamera(); },
     "delete-plan": function (el) {
       const pl = getPlan(el.dataset.id);
       if (!pl) return;
@@ -3104,6 +3309,7 @@
     },
     "switch-plan": function (el) { ui.planId = el.value; render(); },
     "switch-evo-patient": function (el) { ui.patientId = el.value; ui.evoMetric = "peso"; render(); },
+    "switch-checkin-patient": function (el) { ui.checkinPatientId = el.value; render(); },
     "switch-notes-patient": function (el) { ui.notesPatientId = el.value; render(); },
     "switch-shopping-plan": function (el) { ui.shoppingPlanId = el.value; render(); },
     "new-custom-food": function () { openCustomFoodForm(null); },
@@ -3357,6 +3563,50 @@
       if (!found || grams <= 0) { toast("Informe uma quantidade válida.", true); return; }
       found.item.grams = grams;
       closeModal(); saveState(); render(); toast("Quantidade atualizada.");
+    } else if (kind === "apply-template") {
+      const tpl = (state.planTemplates || []).find(function (x) { return x.id === form.dataset.id; });
+      if (!tpl || !validateRequired(form, ["patientId"])) return;
+      const pl = JSON.parse(JSON.stringify(tpl));
+      pl.id = uid("pln");
+      pl.patientId = form.elements.patientId.value;
+      pl.name = String(form.elements.name.value || tpl.name).trim() || tpl.name;
+      delete pl.createdAt;
+      (pl.meals || []).forEach(function (meal) {
+        meal.id = uid("meal");
+        (meal.items || []).forEach(function (it) { it.id = uid("ali"); it.flagged = false; });
+      });
+      state.plans.push(pl);
+      ui.planId = pl.id; ui.selectedPlanPatient = pl.patientId; ui.tab = "plano"; ui.sub = null;
+      closeModal(); saveState(); render();
+      toast("Plano criado a partir do modelo. Confira alergias e metas.");
+    } else if (kind === "checkin") {
+      const pid = form.dataset.id;
+      const adherence = Math.round(formNum(form, "adherence", 0));
+      const hunger = Math.round(formNum(form, "hunger", 0));
+      const water = formNum(form, "water", 0);
+      const sleep = formNum(form, "sleep", 0);
+      if (!between(adherence, 1, 5)) { markInvalid(form, "adherence"); toast("Adesão deve ser de 1 a 5.", true); return; }
+      if (form.elements.hunger.value && !between(hunger, 1, 5)) { markInvalid(form, "hunger"); toast("Fome deve ser de 1 a 5.", true); return; }
+      if (form.elements.water.value && !between(water, 0, 10)) { markInvalid(form, "water"); toast("Água deve ser de 0 a 10 litros.", true); return; }
+      if (form.elements.sleep.value && !between(sleep, 0, 24)) { markInvalid(form, "sleep"); toast("Sono deve ser de 0 a 24 horas.", true); return; }
+      state.checkins = state.checkins || [];
+      const data = {
+        patientId: pid, date: todayISO(), adherence: adherence,
+        hunger: form.elements.hunger.value ? hunger : "",
+        water: form.elements.water.value ? water : "",
+        sleep: form.elements.sleep.value ? sleep : "",
+        trained: !!form.elements.trained.checked,
+        note: String(form.elements.note.value || "").trim()
+      };
+      const existing = state.checkins.find(function (x) { return x.patientId === pid && x.date === todayISO(); });
+      if (existing) Object.assign(existing, data);
+      else state.checkins.push(Object.assign({ id: uid("chk") }, data));
+      ui.checkinPatientId = pid;
+      closeModal(); saveState(); render(); toast("Check-in salvo.");
+    } else if (kind === "barcode") {
+      const code = String(form.elements.code.value || "").trim();
+      closeModal();
+      lookupBarcode(code);
     } else if (kind === "note") {
       if (!validateRequired(form, ["patientId", "date", "text"])) return;
       const data = { patientId: form.elements.patientId.value, date: form.elements.date.value, text: form.elements.text.value.trim() };
