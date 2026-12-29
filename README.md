@@ -84,6 +84,12 @@ icons/icon-192.png    Ícone PNG para tela inicial
 README.md             Este guia
 ```
 
+## Fórmulas e referências
+
+- **TMB (Taxa Metabólica Basal):** equação de Mifflin-St Jeor (1990) — referência geral usada em calculadoras de calorias (ex.: Healthline, revisado por nutricionista). Homens: `10 × peso + 6,25 × altura – 5 × idade + 5`; Mulheres: `10 × peso + 6,25 × altura – 5 × idade – 161`. Resultado em kcal/dia.
+- **GET (Gasto Energético Total):** TMB × fator de atividade (referência geral da prática clínica): Sedentário 1,2 · Leve 1,375 · Moderado 1,55 · Muito ativo 1,725 · Extremamente ativo 1,9.
+- **Aviso:** essas são estimativas de referência, não substituem a avaliação clínica individualizada da nutricionista.
+
 ## Aviso
 
 Ferramenta de apoio à organização profissional. Não substitui avaliação clínica, julgamento nem responsabilidade da nutricionista. Os cálculos de planos usam a tabela de alimentos incluída (`js/data.js`), que pode ser ajustada conforme a referência que a profissional adotar.

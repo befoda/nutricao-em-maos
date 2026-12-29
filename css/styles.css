@@ -239,7 +239,12 @@ a { color: var(--ice); text-decoration: underline; text-underline-offset: .2em; 
 }
 .icon-btn:hover { background: rgba(255, 255, 255, .16); color: var(--ice); }
 .icon-btn:active { transform: scale(.94); }
-.icon-btn svg { width: 19px; height: 19px; }
+.icon-btn svg { width: 19px; height: 19px; flex: none; }
+.avatar svg, .badge svg, .btn svg, .icon-btn svg, .nav-item svg, .shortcut svg, .menu-card svg, .search-wrap svg, .alert-box svg, .info-box svg, .hero-note svg, .stat-head svg { flex: none; }
+.card-danger > .row > svg, .card > .row > svg:first-child, .card-flat > .row > svg:first-child, .card-tint .info-box > svg, .modal .alert-box > svg, .modal .info-box > svg { width: 20px; height: 20px; flex: none; margin-top: 2px; }
+.modal .btn svg { width: 18px; height: 18px; flex: none; }
+.modal .icon-btn svg { width: 19px; height: 19px; flex: none; }
+.list-item .icon-btn svg, .food-actions .icon-btn svg { width: 17px; height: 17px; flex: none; }
 
 .badge {
   display: inline-flex; align-items: center; gap: 5px;

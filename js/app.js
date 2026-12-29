@@ -5,8 +5,13 @@
   const D = window.APP_DATA;
   const STORAGE_KEY = "nutri_em_maos_state_v1";
 
-  const FOOD_MAP = {};
-  D.FOODS.forEach(function (f) { FOOD_MAP[f.id] = f; });
+  let FOOD_MAP = {};
+  function rebuildFoodMap() {
+    FOOD_TERMS_CACHE = null;
+    FOOD_MAP = {};
+    (D.FOODS || []).forEach(function (f) { FOOD_MAP[f.id] = f; });
+    ((state && state.customFoods) || []).forEach(function (f) { FOOD_MAP[f.id] = f; });
+  }
 
   const STATUS = { confirmada: "Confirmada", aguardando: "Aguardando", concluida: "Concluída", faltou: "Faltou" };
   const STATUS_ORDER = ["confirmada", "aguardando", "concluida", "faltou"];
@@ -120,7 +125,8 @@
       spark: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
       eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>',
       eyeOff: '<path d="M3 3l18 18M10.6 6.2A10.8 10.8 0 0 1 12 6c6.5 0 10 6 10 6a18 18 0 0 1-3.2 3.7M6.5 8.3A18 18 0 0 0 2 12s3.5 6 10 6c1.2 0 2.3-.2 3.3-.5"/>',
-      cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.5h11L21 7H6"/>'
+      cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.5h11L21 7H6"/>',
+      dumbbell: '<path d="M6.5 6.5h1v11h-1a1.5 1.5 0 0 1 0-3H5v-5h1.5a1.5 1.5 0 0 1 0-3zm11 0h-1v11h1a1.5 1.5 0 0 0 0-3H19v-5h-1.5a1.5 1.5 0 0 0 0-3zM8 10h8v4H8z"/>'
     };
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || paths.info) + '</svg>';
   }
@@ -165,11 +171,13 @@
 
   function normalizeState(parsed) {
     if (!parsed || !Array.isArray(parsed.patients)) return null;
-    ["appointments", "plans", "notes", "evolutions", "packages", "payments"].forEach(function (k) {
+    ["appointments", "plans", "notes", "evolutions", "packages", "payments", "recipes"].forEach(function (k) {
       if (!Array.isArray(parsed[k])) parsed[k] = [];
     });
     if (!parsed.config || typeof parsed.config !== "object") parsed.config = {};
     if (!parsed.shoppingChecked || typeof parsed.shoppingChecked !== "object") parsed.shoppingChecked = {};
+    if (!parsed.customFoods || !Array.isArray(parsed.customFoods)) parsed.customFoods = [];
+    if (!Array.isArray(parsed.workouts)) parsed.workouts = [];
     return parsed;
   }
   function loadState() {
@@ -184,6 +192,7 @@
   }
   function saveState() {
     state.updatedAt = new Date().toISOString();
+    rebuildFoodMap();
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch (e) { toast("Não foi possível salvar neste navegador: " + e.message, true); }
     scheduleCloudPush();
@@ -283,7 +292,20 @@
   function allergenLabelList(keys) {
     return keys.map(function (k) { return D.ALLERGEN_LABELS[k] || k; }).join(", ");
   }
-  function foodUnits(food) { return food ? [{ label: "100 g", grams: 100 }].concat(food.portions || []) : []; }
+  function mlDensity(food) { return (food && Number(food.mlDensity) > 0) ? Number(food.mlDensity) : 1; }
+  function scoopGrams(food) { return (food && Number(food.scoopGrams) > 0) ? Number(food.scoopGrams) : 30; }
+  function qtyLabel(food, grams) {
+    const u = food && food.unit;
+    if (u === "ml") return n(grams / mlDensity(food), 0) + " ml";
+    if (u === "scoop") { const c = grams / scoopGrams(food); return n(c, c % 1 === 0 ? 0 : 1) + " scoop" + (c > 1.05 ? "s" : ""); }
+    return n(grams, 0) + " g";
+  }
+  function foodUnits(food) {
+    if (!food) return [];
+    if (food.unit === "ml") return [{ label: "100 ml", grams: Math.round(100 * mlDensity(food) * 10) / 10 }].concat(food.portions || []);
+    if (food.unit === "scoop") return [{ label: "1 scoop", grams: scoopGrams(food) }].concat(food.portions || []);
+    return [{ label: "100 g", grams: 100 }].concat(food.portions || []);
+  }
   function pluralizeUnit(label) {
     if (label.indexOf("colher") === 0) return label.replace("colher", "colheres");
     if (label === "xícara") return "xícaras";
@@ -292,6 +314,8 @@
     return label + "s";
   }
   function bestMeasure(food, grams) {
+    if (food && food.unit === "ml") return n(grams / mlDensity(food), 0) + " ml";
+    if (food && food.unit === "scoop") { const c = grams / scoopGrams(food); return n(c, c % 1 === 0 ? 0 : 2) + " scoop" + (c > 1.05 ? "s" : ""); }
     const units = (food.portions || []).slice().sort(function (a, b) { return Math.abs(a.grams - grams) - Math.abs(b.grams - grams); });
     if (!units.length) return n(grams, 0) + " g";
     const u = units[0];
@@ -299,6 +323,19 @@
     const rounded = Math.round(count * 4) / 4;
     const formatted = n(rounded, rounded % 1 === 0 ? 0 : 2);
     return formatted + " " + (count > 1.05 ? pluralizeUnit(u.label) : u.label) + " (" + n(grams, 0) + " g)";
+  }
+  function microsText(food, grams) {
+    if (!food || !food.micros) return "";
+    const r = (grams || 0) / 100;
+    const m = food.micros;
+    const parts = [];
+    if (Number(m.fiber) > 0) parts.push("fibra " + n(m.fiber * r, 1) + "g");
+    if (Number(m.sodium) > 0) parts.push("sódio " + n(m.sodium * r, 0) + "mg");
+    if (Number(m.calcium) > 0) parts.push("cálcio " + n(m.calcium * r, 0) + "mg");
+    if (Number(m.iron) > 0) parts.push("ferro " + n(m.iron * r, 1) + "mg");
+    if (Number(m.potassium) > 0) parts.push("potássio " + n(m.potassium * r, 0) + "mg");
+    if (Number(m.vitC) > 0) parts.push("vit. C " + n(m.vitC * r, 1) + "mg");
+    return parts.length ? parts.join(" · ") : "";
   }
   function itemMacros(item) {
     const f = FOOD_MAP[item.foodId];
@@ -347,7 +384,7 @@
   }
   function paymentStatus(pay) {
     if (pay.paid) return { key: "pago", label: "Pago" };
-    const days = daysBetween(pay.dueDate, todayISO());
+    const days = daysBetween(todayISO(), pay.dueDate); // positive = due date passed
     if (days > 0) return { key: "vencido", label: "Vencido há " + days + "d" };
     if (days === 0) return { key: "pendente", label: "Vence hoje" };
     return { key: "pendente", label: "Pendente" };
@@ -427,6 +464,7 @@
       input = '<input id="f-' + name + '" name="' + name + '" type="' + type + '" value="' + esc(value == null ? "" : value) + '"' +
         (opts.step ? ' step="' + opts.step + '"' : '') +
         (opts.min != null ? ' min="' + opts.min + '"' : '') +
+        (opts.max != null ? ' max="' + opts.max + '"' : '') +
         (opts.placeholder ? ' placeholder="' + esc(opts.placeholder) + '"' : '') + '>';
     }
     return '<div class="field" data-field="' + name + '"><label for="f-' + name + '">' + esc(label) + '</label>' + input +
@@ -445,27 +483,51 @@
   function splitCSV(v) {
     return String(v || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
   }
+  function between(v, min, max) { return isFinite(v) && v >= min && v <= max; }
+  function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+  function calcTMB(sex, weightKg, heightCm, age) {
+    // Mifflin-St Jeor (1990): referência geral; validada para adultos. Não substitui avaliação profissional.
+    const w = Number(weightKg), h = Number(heightCm), a = Number(age);
+    if (!(w > 0 && h > 0 && a > 0)) return null;
+    const base = (10 * w) + (6.25 * h) - (5 * a);
+    const isMale = /masc|homem|m\b/i.test(String(sex || ""));
+    const isFemale = /fem|mulher|f\b/i.test(String(sex || ""));
+    if (!isMale && !isFemale) return null;
+    return Math.round(base + (isMale ? 5 : -161));
+  }
+  const ACTIVITY_FACTORS = [
+    { id: "sedentario", label: "Sedentário (pouco/nenhum exercício)", factor: 1.2 },
+    { id: "leve", label: "Leve (1-3x/semana)", factor: 1.375 },
+    { id: "moderado", label: "Moderado (3-5x/semana)", factor: 1.55 },
+    { id: "alto", label: "Alto (6-7x/semana)", factor: 1.725 },
+    { id: "muito_alto", label: "Muito alto (treino pesado/2x dia)", factor: 1.9 }
+  ];
+  function calcGET(tmb, activityId) {
+    if (!(tmb > 0)) return null;
+    const f = ACTIVITY_FACTORS.find(function (x) { return x.id === activityId; }) || ACTIVITY_FACTORS[1];
+    return { factor: f.factor, label: f.label, kcal: Math.round(tmb * f.factor), id: f.id };
+  }
 
   function navItems() {
     return [
       { id: "hoje", label: "Hoje", icon: "home" },
       { id: "pacientes", label: "Pacientes", icon: "users" },
-      { id: "plano", label: "Plano", icon: "plan" },
-      { id: "evolucao", label: "Evolução", icon: "chart" },
+      { id: "plano", label: "Nutrição", icon: "plan" },
+      { id: "treino", label: "Treino", icon: "dumbbell" },
       { id: "mais", label: "Mais", icon: "more" }
     ];
   }
   function headerInfo() {
     const c = cfg();
     if (ui.tab === "hoje") return { eyebrow: "", title: "" };
-    const map = { pacientes: "Pacientes", plano: "Plano alimentar", evolucao: "Evolução", mais: "Mais" };
+    const map = { pacientes: "Pacientes", plano: "Plano alimentar", treino: "Treino / Educação Física", evolucao: "Evolução", mais: "Mais" };
     let title = map[ui.tab] || "";
     if (ui.sub) {
       const subs = {
         "paciente-ficha": patientName(ui.patientId),
         "notes": "Notas de consulta", "retornos": "Retornos", "packages": "Pacotes",
         "payments": "Pagamentos", "shopping": "Lista de compras", "settings": "Configurações",
-        "privacy": "Privacidade"
+        "privacy": "Privacidade", "evolucao": "Evolução"
       };
       title = subs[ui.sub] || title;
     }
@@ -505,6 +567,7 @@
     if (ui.tab === "hoje") html = viewHoje();
     else if (ui.tab === "pacientes") html = ui.sub === "paciente-ficha" && getPatient(ui.patientId) ? viewPatientFicha() : viewPacientes();
     else if (ui.tab === "plano") html = viewPlano();
+    else if (ui.tab === "treino") html = viewTreino();
     else if (ui.tab === "evolucao") html = viewEvolucao();
     else if (ui.tab === "mais") html = viewMais();
     view.innerHTML = html + footerNote();
@@ -845,7 +908,7 @@
           html += '<div class="' + rowCls + '"><div class="food-row">' +
             '<div class="food-main"><div class="food-name">' + esc(f.name) +
               ((it.flagged || conflict.length) ? ' <span class="badge badge-danger">' + icon("alert") + ' Alérgeno</span>' : '') + '</div>' +
-            '<div class="food-meta">' + n(it.grams, 0) + ' g · ' + esc(bestMeasure(f, it.grams)) +
+            '<div class="food-meta">' + esc(qtyLabel(f, it.grams)) + ' · ' + esc(bestMeasure(f, it.grams)) +
               ' · P ' + n(m.p, 1) + 'g C ' + n(m.c, 1) + 'g G ' + n(m.fat, 1) + 'g</div></div>' +
             '<div class="food-kcal num">' + n(m.kcal, 0) + ' kcal</div>' +
             '<div class="food-actions">' +
@@ -910,6 +973,68 @@
     s += '</svg>';
     return s;
   }
+  function getWorkouts(pid){ return (state.workouts||[]).filter(function(w){return w.patientId===pid;}); }
+  function openWorkoutForm(workout, presetPatientId){
+    const isNew=!workout;
+    workout = workout || {id:null,patientId:presetPatientId||(state.patients[0]&&state.patients[0].id)||"",name:"Treino A",goal:"Hipertrofia",notes:"",sessions:[{id:uid("ws"),name:"Sessão 1",exercises:[{id:uid("we"),name:"Agachamento",sets:"3",reps:"10-12",load:"",rest:"60-90s",notes:""}]}]};
+    if(!state.patients.length){ toast("Cadastre um paciente primeiro.", true); return; }
+    const body = '<form id="form-workout" data-form="workout" data-id="'+esc(isNew?"":workout.id)+'">'+
+      fieldHTML("patientId","Paciente *",workout.patientId,{type:"select",options:state.patients.map(function(p){return {value:p.id,label:p.name};})})+
+      '<div class="grid-2">'+fieldHTML("name","Nome do treino *",workout.name,{error:"Informe o nome."})+fieldHTML("goal","Objetivo",workout.goal,{placeholder:"Ex.: hipertrofia, emagrecimento"})+'</div>'+
+      fieldHTML("notes","Observações gerais",workout.notes,{type:"textarea",placeholder:"Aquecimento, cardio, cuidados, progressão..."})+
+      '<div class="info-box" style="margin-top:8px">'+icon("info")+'<div class="small">Monte as sessões/exercícios depois de salvar (botão “Editar exercícios”).</div></div>'+
+      '</form>';
+    openModal(isNew?"Novo treino":"Editar treino", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>'+
+      '<button type="submit" form="form-workout" class="btn">'+(isNew?"Criar treino":"Salvar")+'</button>');
+  }
+  function workoutTotals(w){ let ex=0; (w.sessions||[]).forEach(function(s){ ex += (s.exercises||[]).length; }); return {sessions:(w.sessions||[]).length, exercises:ex}; }
+  function viewTreino() {
+    if (!state.patients.length) return emptyState("Cadastre um paciente primeiro", "Os treinos são criados por paciente (educação física).", "Novo paciente", "new-patient");
+    state.workouts = state.workouts || [];
+    const pid = ui.workoutPatientId || (getPatient(ui.patientId)?ui.patientId:state.patients[0].id);
+    ui.workoutPatientId = pid;
+    const p = getPatient(pid) || state.patients[0];
+    const list = getWorkouts(p.id);
+    let html = '<div class="section"><div class="row-between" style="margin-bottom:12px"><div><div class="eyebrow">Paciente</div><h2>Treinos</h2></div>'+
+      '<button type="button" class="btn btn-sm" data-act="new-workout" data-id="'+esc(p.id)+'">'+icon("plus")+' Novo treino</button></div>'+
+      '<select id="workout-patient-sel" data-act="switch-workout-patient">'+ state.patients.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===p.id?' selected':'')+'>'+esc(x.name)+'</option>';}).join('') +'</select></div>';
+    if (!list.length) return html + emptyState("Nenhum treino para " + p.name, "Crie um treino com sessões e exercícios (séries, reps, carga, descanso).", "Criar treino", "new-workout", ' data-id="'+esc(p.id)+'"');
+    html += '<div class="section">'+ list.map(function(w){
+      const tt = workoutTotals(w);
+      return '<div class="card" style="margin-bottom:10px"><div class="row-between"><div><div class="item-title">'+esc(w.name)+'</div><div class="small muted">'+esc(w.goal||"Sem objetivo")+' · '+tt.sessions+' sessão(ões) · '+tt.exercises+' exercício(s)</div></div>'+
+        '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="edit-workout-exercises" data-id="'+esc(w.id)+'">Editar exercícios</button>'+
+        '<button type="button" class="icon-btn" data-act="edit-workout" data-id="'+esc(w.id)+'" aria-label="Editar treino">'+icon("edit")+'</button>'+
+        '<button type="button" class="icon-btn" data-act="delete-workout" data-id="'+esc(w.id)+'" aria-label="Excluir treino">'+icon("trash")+'</button></div></div>'+
+        ((w.sessions||[]).map(function(s){
+          return '<div class="divider"></div><div class="strong" style="margin-bottom:6px">'+esc(s.name)+'</div>'+
+            ((s.exercises||[]).length? '<div class="list">'+(s.exercises||[]).map(function(ex){
+              return '<div class="list-item" style="padding:8px 0"><div class="item-main"><div class="item-title">'+esc(ex.name)+'</div><div class="item-sub">'+esc(ex.sets||"-")+' x '+esc(ex.reps||"-")+' · carga '+esc(ex.load||"-")+' · descanso '+esc(ex.rest||"-")+(ex.notes? ' · '+esc(ex.notes):'')+'</div></div></div>';
+            }).join('')+'</div>' : '<div class="small muted">Sem exercícios.</div>');
+        }).join(''))+
+        (w.notes? '<div class="divider"></div><div class="small muted">'+esc(w.notes)+'</div>':'')+
+        '</div>';
+    }).join('') + '</div>';
+    return html;
+  }
+  function openWorkoutExercisesModal(workoutId){
+    const w=(state.workouts||[]).find(function(x){return x.id===workoutId;}); if(!w) return;
+    w.sessions = w.sessions||[];
+    let body = '<div class="stack">';
+    w.sessions.forEach(function(s, si){
+      body += '<div class="card card-flat"><div class="row-between"><strong>'+esc(s.name)+'</strong>'+
+        '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="add-exercise" data-id="'+esc(w.id)+'" data-si="'+si+'">+ Exercício</button>'+
+        '<button type="button" class="btn btn-sm btn-ghost" data-act="del-session" data-id="'+esc(w.id)+'" data-si="'+si+'">Remover sessão</button></div></div>';
+      (s.exercises||[]).forEach(function(ex, ei){
+        body += '<div class="divider"></div><div class="small"><strong>'+esc(ex.name)+'</strong> — '+esc(ex.sets)+'x'+esc(ex.reps)+' · '+esc(ex.load||'-')+' · '+esc(ex.rest||'-')+
+          ' <button type="button" class="btn btn-sm btn-ghost" data-act="del-exercise" data-id="'+esc(w.id)+'" data-si="'+si+'" data-ei="'+ei+'">remover</button></div>';
+      });
+      body += '</div>';
+    });
+    body += '<button type="button" class="btn btn-secondary" data-act="add-session" data-id="'+esc(w.id)+'">+ Sessão</button></div>';
+    openModal("Exercícios — "+w.name, body, '<button type="button" class="btn" data-act="close-modal">Concluir</button>');
+  }
+
   function viewEvolucao() {
     if (!state.patients.length) return emptyState("Cadastre um paciente", "As medições de evolução ficam vinculadas a um paciente.", "Novo paciente", "new-patient");
     const pid = ui.patientId || state.patients[0].id;
@@ -967,7 +1092,164 @@
     return html;
   }
 
+  function viewFoodBank() {
+    state.customFoods = state.customFoods || [];
+    state.recipes = state.recipes || [];
+    const foods = state.customFoods;
+    const recipes = state.recipes;
+    let html = '<div class="section stack">' +
+      '<div class="row-between"><div><div class="eyebrow">Banco personalizado</div><h2>Alimentos e receitas</h2>' +
+      '<div class="section-sub">Seus cadastros entram na busca, na frase livre e nos planos.</div></div></div>' +
+      '<div class="card stack"><div class="row-between"><strong>Meus alimentos (' + foods.length + ')</strong>' +
+      '<button type="button" class="btn btn-sm" data-act="new-custom-food">' + icon("plus") + ' Novo alimento</button></div>' +
+      (foods.length ? '<div class="list">' + foods.map(function (f) {
+        return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(f.name) + '</div>' +
+          '<div class="item-sub">' + esc(f.category) + ' · ' + n(f.kcal, 0) + ' kcal/100g · P ' + n(f.p, 1) + 'g · C ' + n(f.c, 1) + 'g · G ' + n(f.fat, 1) + 'g</div></div>' +
+          '<div class="row"><button type="button" class="icon-btn" data-act="edit-custom-food" data-id="' + esc(f.id) + '" aria-label="Editar alimento">' + icon("edit") + '</button>' +
+          '<button type="button" class="icon-btn" data-act="delete-custom-food" data-id="' + esc(f.id) + '" aria-label="Excluir alimento">' + icon("trash") + '</button></div></div>';
+      }).join('') + '</div>' : '<div class="small muted">Nenhum alimento próprio ainda. Cadastre suplementos, produtos de marca ou itens da sua região.</div>') +
+      '</div>' +
+      '<div class="card stack"><div class="row-between"><strong>Minhas receitas (' + recipes.length + ')</strong>' +
+      '<button type="button" class="btn btn-sm" data-act="new-recipe">' + icon("plus") + ' Nova receita</button></div>' +
+      (recipes.length ? '<div class="list">' + recipes.map(function (r) {
+        const servings = Math.max(1, Number(r.servings) || 1);
+        const t = { kcal: 0, p: 0, c: 0, fat: 0 };
+        (r.items || []).forEach(function (it) { const f = FOOD_MAP[it.foodId]; if (!f) return; const m = { kcal: f.kcal * it.grams / 100, p: f.p * it.grams / 100, c: f.c * it.grams / 100, fat: f.fat * it.grams / 100 }; t.kcal += m.kcal; t.p += m.p; t.c += m.c; t.fat += m.fat; });
+        return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(r.name) + '</div>' +
+          '<div class="item-sub">' + servings + ' porção(ões) · por porção: ' + n(t.kcal / servings, 0) + ' kcal · P ' + n(t.p / servings, 1) + 'g · C ' + n(t.c / servings, 1) + 'g · G ' + n(t.fat / servings, 1) + 'g</div></div>' +
+          '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="open-recipe-add" data-id="' + esc(r.id) + '">Usar em refeição</button>' +
+          '<button type="button" class="icon-btn" data-act="edit-recipe" data-id="' + esc(r.id) + '" aria-label="Editar receita">' + icon("edit") + '</button>' +
+          '<button type="button" class="icon-btn" data-act="delete-recipe" data-id="' + esc(r.id) + '" aria-label="Excluir receita">' + icon("trash") + '</button></div></div>';
+      }).join('') + '</div>' : '<div class="small muted">Crie receitas próprias (ex.: bolo fit, panqueca, marmita) com os macros calculados automaticamente.</div>') +
+      '</div></div>';
+    return html;
+  }
+  function openCustomFoodForm(food) {
+    const isNew = !food;
+    food = food || { name: "", category: "Alimento próprio", unit: "g", kcal: "", p: "", c: "", fat: "", mlDensity: 1, scoopGrams: 30, portions: [], allergens: [], micros: {} };
+    const m = food.micros || {};
+    const unitOptions = [{ value: "g", label: "Sólido / gramas (g)" }, { value: "ml", label: "Líquido / mililitros (ml)" }, { value: "scoop", label: "Suplemento / medidor (scoop)" }];
+    const body = '<form id="form-custom-food" data-form="custom-food" data-id="' + esc(isNew ? "" : food.id) + '">' +
+      '<div class="grid-2">' +
+        fieldHTML("name", "Nome *", food.name, { placeholder: "Ex.: Whey isolado sabor baunilha" }) +
+        fieldHTML("category", "Categoria", food.category, { placeholder: "Ex.: Suplementos" }) +
+      '</div>' +
+      fieldHTML("unit", "Unidade principal", food.unit, { type: "select", options: unitOptions }) +
+      '<div class="info-box" style="margin-top:8px;margin-bottom:8px">' + icon("info") + '<div class="small">Macros informados <strong>por 100 g</strong> do alimento (em ml, assuma 100 g ≈ 100 ml ajustando a densidade abaixo se preciso). Os cálculos internos continuam em gramas.</div></div>' +
+      '<div class="grid-2">' +
+        fieldHTML("kcal", "Calorias (kcal/100g) *", food.kcal, { type: "number", min: 0, max: 1000, step: "0.1" }) +
+        fieldHTML("p", "Proteína (g/100g) *", food.p, { type: "number", min: 0, max: 100, step: "0.1" }) +
+      '</div><div class="grid-2">' +
+        fieldHTML("c", "Carboidrato (g/100g) *", food.c, { type: "number", min: 0, max: 100, step: "0.1" }) +
+        fieldHTML("fat", "Gordura (g/100g) *", food.fat, { type: "number", min: 0, max: 100, step: "0.1" }) +
+      '</div>' +
+      '<details style="margin-top:10px"><summary class="strong" style="cursor:pointer;padding:8px 0">Unidades (ml / scoop) e porções extras</summary>' +
+        '<div class="grid-2" style="margin-top:8px">' +
+          fieldHTML("mlDensity", "Peso de 1 ml (em g)", food.mlDensity, { type: "number", min: 0.5, max: 2, step: "0.01" }) +
+          fieldHTML("scoopGrams", "Peso de 1 scoop (em g)", food.scoopGrams, { type: "number", min: 5, max: 300, step: "1" }) +
+        '</div>' +
+        fieldHTML("extraPortions", "Porções extras (formato: nome=gramas; separadas por ;)", (food.portions || []).map(function (p) { return p.label + "=" + p.grams; }).join("; "), { placeholder: "ex.: 1 colher de sopa=15; 1 unidade=50" }) +
+      '</details>' +
+      '<details style="margin-top:10px"><summary class="strong" style="cursor:pointer;padding:8px 0">Micronutrientes (opcional — só preencha se souber)</summary>' +
+        '<div class="small muted" style="margin:6px 0">Valores por 100 g. Deixe em branco os que não tiver.</div>' +
+        '<div class="grid-2">' +
+          fieldHTML("m_fiber", "Fibra (g)", m.fiber || "", { type: "number", min: 0, step: "0.1" }) +
+          fieldHTML("m_sodium", "Sódio (mg)", m.sodium || "", { type: "number", min: 0, step: "1" }) +
+          fieldHTML("m_calcium", "Cálcio (mg)", m.calcium || "", { type: "number", min: 0, step: "1" }) +
+          fieldHTML("m_iron", "Ferro (mg)", m.iron || "", { type: "number", min: 0, step: "0.1" }) +
+          fieldHTML("m_potassium", "Potássio (mg)", m.potassium || "", { type: "number", min: 0, step: "1" }) +
+          fieldHTML("m_vitC", "Vitamina C (mg)", m.vitC || "", { type: "number", min: 0, step: "0.1" }) +
+        '</div>' +
+      '</details>' +
+      '<div class="field" style="margin-top:10px"><span class="field-label">Alérgenos</span><div class="pill-row">' +
+        Object.keys(D.ALLERGEN_LABELS).map(function (k) {
+          const on = (food.allergens || []).includes(k);
+          return '<button type="button" class="check-chip" data-act="toggle-allergen" data-allergen="' + esc(k) + '" aria-pressed="' + on + '">' + esc(D.ALLERGEN_LABELS[k]) + '</button>';
+        }).join("") + '</div></div>' +
+      '</form>';
+    openModal(isNew ? "Novo alimento" : "Editar alimento", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-custom-food" class="btn">' + (isNew ? "Cadastrar" : "Salvar") + '</button>');
+  }
+  function parseExtraPortions(str) {
+    return String(str || "").split(";").map(function (s) { return s.trim(); }).filter(Boolean).map(function (part) {
+      const idx = part.lastIndexOf("=");
+      if (idx <= 0) return null;
+      const label = part.slice(0, idx).trim();
+      const grams = Number(String(part.slice(idx + 1)).replace(",", ".").trim());
+      if (!label || !(grams > 0) || grams > 5000) return null;
+      return { label: label, grams: grams };
+    }).filter(Boolean);
+  }
+  function openRecipeForm(recipe) {
+    const isNew = !recipe;
+    recipe = JSON.parse(JSON.stringify(recipe || { name: "", servings: 1, notes: "", items: [] }));
+    const foodOptions = allFoods().map(function (f) { return { value: f.id, label: f.name + " (" + f.category + ")" }; });
+    let itemsHtml = (recipe.items || []).map(function (it, idx) {
+      const f = FOOD_MAP[it.foodId];
+      return '<div class="list-item" style="padding:6px 0"><div class="item-main"><div class="item-title small">' + esc(f ? f.name : "Alimento removido") + '</div></div>' +
+        '<div class="row"><input type="number" class="input" style="width:92px" min="1" max="5000" value="' + it.grams + '" data-recipe-idx="' + idx + '" aria-label="Quantidade em gramas"> <span class="small muted">g</span>' +
+        '<button type="button" class="icon-btn" data-act="recipe-remove-ing" data-idx="' + idx + '" aria-label="Remover ingrediente">' + icon("close") + '</button></div></div>';
+    }).join("");
+    const body = '<form id="form-recipe" data-form="recipe" data-id="' + esc(isNew ? "" : recipe.id) + '">' +
+      '<input type="hidden" name="draftItems" value="' + esc(JSON.stringify(recipe.items || [])).replace(/&quot;/g, "'") + '"> ' +
+      fieldHTML("name", "Nome da receita *", recipe.name, { placeholder: "Ex.: Panqueca de banana e aveia" }) +
+      '<div class="grid-2">' + fieldHTML("servings", "Rende quantas porções? *", recipe.servings, { type: "number", min: 1, max: 50 }) +
+        fieldHTML("newFoodId", "Adicionar ingrediente", "", { type: "select", options: [{ value: "", label: "Escolha um alimento..." }].concat(foodOptions) }) + '</div>' +
+      '<div class="row" style="margin-bottom:10px"><button type="button" class="btn btn-sm btn-secondary" data-act="recipe-add-ing">+ Adicionar alimento selecionado</button></div>' +
+      '<div class="card card-flat" style="padding:8px 12px">' + (itemsHtml || '<div class="small muted">Nenhum ingrediente adicionado ainda.</div>') + '</div>' +
+      '<div class="field" style="margin-top:10px"><label for="recipe-notes">Modo de preparo / notas</label><textarea id="recipe-notes" name="notes" rows="3">' + esc(recipe.notes || "") + '</textarea></div>' +
+      '</form>';
+    openModal(isNew ? "Nova receita" : "Editar receita", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="button" class="btn" data-act="save-recipe-draft">' + (isNew ? "Criar receita" : "Salvar receita") + '</button>');
+  }
+  function recipeDraftItems() {
+    const el = document.querySelector('#form-recipe input[name="draftItems"]');
+    if (!el) return [];
+    try { return JSON.parse(el.value || "[]"); } catch (e) { return []; }
+  }
+  function setRecipeDraftItems(items) {
+    const el = document.querySelector('#form-recipe input[name="draftItems"]');
+    if (!el) return;
+    el.value = JSON.stringify(items);
+    const box = el.parentElement.querySelector(".card-flat");
+    if (!box) return;
+    box.innerHTML = items.length ? items.map(function (it, idx) {
+      const f = FOOD_MAP[it.foodId];
+      return '<div class="list-item" style="padding:6px 0"><div class="item-main"><div class="item-title small">' + esc(f ? f.name : "Alimento") + '</div></div>' +
+        '<div class="row"><input type="number" class="input" style="width:92px" min="1" max="5000" value="' + it.grams + '" data-recipe-idx="' + idx + '" aria-label="Quantidade em gramas"> <span class="small muted">g</span>' +
+        '<button type="button" class="icon-btn" data-act="recipe-remove-ing" data-idx="' + idx + '" aria-label="Remover ingrediente">' + icon("close") + '</button></div></div>';
+    }).join("") : '<div class="small muted">Nenhum ingrediente adicionado ainda.</div>';
+  }
+  function commitRecipeIngredientsBeforeSubmit() {
+    const list = recipeDraftItems();
+    document.querySelectorAll("#form-recipe [data-recipe-idx]").forEach(function (inp) {
+      const i = Number(inp.dataset.recipeIdx);
+      const g = Number(inp.value);
+      if (list[i] && g > 0) list[i].grams = g;
+    });
+    return list.filter(function (it) { return it.grams > 0; });
+  }
+  function openAddRecipeToMealModal(recipe) {
+    if (!recipe.items || !recipe.items.length) { toast("Esta receita ainda não tem ingredientes.", true); return; }
+    const meals = [];
+    (state.plans || []).forEach(function (pl) {
+      (pl.meals || []).forEach(function (m) { meals.push({ value: pl.id + "|" + m.id, label: pl.name + " — " + m.name }); });
+    });
+    if (!meals.length) { toast("Crie um plano alimentar primeiro.", true); return; }
+    const body = '<form id="form-add-recipe-meal" data-form="add-recipe-meal" data-id="' + esc(recipe.id) + '">' +
+      fieldHTML("targetMeal", "Onde adicionar?", meals[0].value, { type: "select", options: meals }) +
+      fieldHTML("portions", "Quantas porções da receita?", 1, { type: "number", min: 0.25, max: 20, step: "0.25" }) +
+      '<div class="small muted">Os ingredientes serão adicionados separadamente à refeição, com alerta se houver alérgeno.</div></form>';
+    openModal("Usar receita em refeição", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-add-recipe-meal" class="btn">Adicionar</button>');
+  }
+
   function viewMais() {
+    if (ui.sub === "evolucao") { ui.tab = "evolucao"; ui.sub = null; return viewEvolucao(); }
+    if (ui.sub === "foodbank") return viewFoodBank();
     if (ui.sub === "notes") return viewNotes();
     if (ui.sub === "retornos") return viewRetornos();
     if (ui.sub === "packages") return viewPackages();
@@ -978,11 +1260,13 @@
 
     const c = cfg();
     const items = [
+      { sub: "evolucao", title: "Evolução", desc: "Peso, cintura, massa magra e gráfico de progresso", ico: "chart" },
       { sub: "notes", title: "Notas de consulta", desc: "Registros por paciente e data, com anonimização para IA", ico: "note" },
       { sub: "retornos", title: "Retornos", desc: "Próximos retornos, atrasados e os da semana", ico: "calendar" },
       { sub: "packages", title: "Pacotes de consultas", desc: "Sessões compradas, usadas, restantes e vencimentos", ico: "box" },
       { sub: "payments", title: "Pagamentos", desc: "Controle manual de valores, vencimentos e recebimentos", ico: "wallet" },
       { sub: "shopping", title: "Lista de compras", desc: "Gerada automaticamente a partir do plano alimentar", ico: "cart" },
+      { sub: "foodbank", title: "Alimentos e receitas", desc: "Cadastre alimentos (g, ml, scoop), micronutrientes e receitas próprias", ico: "box" },
       { sub: "settings", title: "Configurações e dados", desc: "Nome, assinatura, tema, backup e privacidade", ico: "sliders" }
     ];
     return '<div class="section"><div class="section-head"><div><h2>Olá, ' + esc(c.professionalName) + '</h2>' +
@@ -1186,8 +1470,12 @@
       '<div class="card"><h3 style="margin-bottom:6px">Conta e sincronização</h3>' +
         '<p class="small muted" style="margin-bottom:14px">Mesma conta no tablet e no celular = mesmos pacientes. Privado por conta.</p>' +
         accountBlock + '</div>' +
+      '<div class="card"><h3 style="margin-bottom:6px">Segurança local (PIN)</h3>' +
+        '<p class="small muted" style="margin-bottom:14px">' + (getPinRecord() ? 'PIN ativo neste navegador — será pedido ao abrir o app.' : 'Nenhum PIN configurado: quem abrir este navegador acessa os dados direto. Recomendado ativar um PIN.') + '</p>' +
+        '<div class="row"><button type="button" class="btn btn-secondary" data-act="pin-settings">' + icon("shield") + ' ' + (getPinRecord() ? 'Alterar / remover PIN' : 'Criar PIN de acesso') + '</button>' +
+        (getPinRecord() ? '<button type="button" class="btn btn-ghost" data-act="lock-now">Bloquear agora</button>' : '') + '</div></div>' +
       '<div class="card"><h3 style="margin-bottom:6px">Backup e restauração</h3>' +
-        '<p class="small muted" style="margin-bottom:14px">Exporte todos os dados em JSON para guardar ou transferir de aparelho. Importar substitui os dados atuais.</p>' +
+        '<p class="small muted" style="margin-bottom:14px">Exporte em JSON com criptografia por senha (recomendado) ou sem senha. Importar substitui os dados atuais.</p>' +
         '<div class="row"><button type="button" class="btn btn-secondary" data-act="export-backup">' + icon("download") + ' Exportar backup</button>' +
         '<button type="button" class="btn btn-secondary" data-act="import-backup">' + icon("upload") + ' Importar backup</button>' +
         '<input type="file" id="backup-file" accept="application/json,.json" style="display:none"></div></div>' +
@@ -1219,20 +1507,40 @@
     openModal(isNew ? "Nova consulta" : "Editar consulta", body, foot);
   }
 
+  function energyEstimateHTML(sex, weight, height, age, activityId) {
+    const tmb = calcTMB(sex, weight, height, age);
+    const act = activityId || "leve";
+    if (!tmb) return '<div class="info-box" id="energy-estimate" style="margin-top:8px">' + icon("info") + '<div><strong>Gasto calórico estimado</strong><div class="small muted">Preencha sexo, idade, altura e peso para ver TMB e GET (estimativa).</div></div></div>';
+    const get = calcGET(tmb, act);
+    return '<div class="card card-flat" id="energy-estimate" style="margin-top:8px">' +
+      '<div class="row-between"><strong>Gasto calórico estimado</strong><span class="badge badge-brand">estimativa</span></div>' +
+      '<div class="grid-2" style="margin-top:10px">' +
+        '<div><div class="eyebrow">TMB (Mifflin-St Jeor)</div><div class="strong num">' + n(tmb, 0) + ' kcal/dia</div></div>' +
+        '<div><div class="eyebrow">GET (' + esc(get.label) + ')</div><div class="strong num">' + n(get.kcal, 0) + ' kcal/dia</div></div>' +
+      '</div>' +
+      '<div class="field" style="margin-top:10px"><label for="f-activityLevel">Nível de atividade (para GET)</label>' +
+      '<select id="f-activityLevel" name="activityLevel">' + ACTIVITY_FACTORS.map(function (a) {
+        return '<option value="' + esc(a.id) + '"' + (a.id === act ? ' selected' : '') + '>' + esc(a.label) + ' (' + a.factor + ')</option>';
+      }).join('') + '</select></div>' +
+      '<div class="small muted" style="margin-top:8px">TMB = taxa metabólica basal (repouso). GET = gasto energético total estimado (TMB × fator). Fórmula Mifflin-St Jeor (referência geral). Não substitui avaliação profissional.</div>' +
+      '<button type="button" class="btn btn-sm btn-soft" style="margin-top:10px" data-act="apply-tmb-target">Usar GET como meta de calorias</button>' +
+      '</div>';
+  }
   function openPatientForm(patient) {
     const isNew = !patient;
-    patient = patient || { name: "", age: "", sex: "Feminino", height: "", weight: "", goal: "", allergies: [], intolerances: [], restrictions: "", preferences: "", observations: "", phone: "", email: "", cpf: "", hideWeight: false, target: { kcal: 2000, p: 100, c: 200, f: 60 } };
+    patient = patient || { name: "", age: "", sex: "Feminino", height: "", weight: "", goal: "", allergies: [], intolerances: [], restrictions: "", preferences: "", observations: "", phone: "", email: "", cpf: "", hideWeight: false, activityLevel: "leve", target: { kcal: 2000, p: 100, c: 200, f: 60 } };
     const tag = patient.allergies || [];
     const extraAllergies = tag.filter(function (t) { return !D.ALLERGEN_LABELS[norm(t)] && !Object.keys(D.ALLERGEN_LABELS).some(function (k) { return norm(t) === norm(k); }); });
     const body = '<form id="form-patient" data-form="patient" data-id="' + esc(isNew ? "" : patient.id) + '">' +
       fieldHTML("name", "Nome *", patient.name, { error: "Informe o nome do paciente." }) +
       '<div class="grid-2">' +
-        fieldHTML("age", "Idade *", patient.age, { type: "number", min: 0, error: "Informe uma idade válida." }) +
+        fieldHTML("age", "Idade *", patient.age, { type: "number", min: 1, max: 120, error: "Idade inválida (1-120)." }) +
         fieldHTML("sex", "Sexo", patient.sex, { type: "select", options: ["Feminino", "Masculino", "Outro", "Prefiro não informar"] }) +
       '</div><div class="grid-2">' +
-        fieldHTML("height", "Altura (cm)", patient.height, { type: "number", min: 0, step: "0.1" }) +
-        fieldHTML("weight", "Peso atual (kg)", patient.weight, { type: "number", min: 0, step: "0.1" }) +
+        fieldHTML("height", "Altura (cm)", patient.height, { type: "number", min: 50, max: 260, step: "0.1", error: "Altura inválida (50-260 cm)." }) +
+        fieldHTML("weight", "Peso atual (kg)", patient.weight, { type: "number", min: 10, max: 400, step: "0.1", error: "Peso inválido (10-400 kg)." }) +
       '</div>' +
+      '<div id="energy-estimate-wrap">' + energyEstimateHTML(patient.sex, patient.weight, patient.height, patient.age, patient.activityLevel || "leve") + '</div>' +
       fieldHTML("goal", "Objetivo", patient.goal, { placeholder: "Ex.: emagrecimento, ganho de massa" }) +
       '<div class="field"><span class="field-label">Alergias comuns (toque para selecionar)</span>' +
         '<div class="check-grid">' + Object.keys(D.ALLERGEN_LABELS).map(function (k) {
@@ -1251,10 +1559,10 @@
       fieldHTML("cpf", "CPF", patient.cpf) +
       '<div class="divider"></div><h4>Meta diária</h4><div style="height:10px"></div>' +
       '<div class="grid-2">' +
-        fieldHTML("targetKcal", "Calorias (kcal)", (patient.target && patient.target.kcal) || 2000, { type: "number", min: 0 }) +
-        fieldHTML("targetP", "Proteínas (g)", (patient.target && patient.target.p) || 100, { type: "number", min: 0 }) +
-        fieldHTML("targetC", "Carboidratos (g)", (patient.target && patient.target.c) || 200, { type: "number", min: 0 }) +
-        fieldHTML("targetF", "Gorduras (g)", (patient.target && patient.target.f) || 60, { type: "number", min: 0 }) +
+        fieldHTML("targetKcal", "Calorias (kcal)", (patient.target && patient.target.kcal) || 2000, { type: "number", min: 500, max: 12000, error: "Meta calórica inválida (500-12000)." }) +
+        fieldHTML("targetP", "Proteínas (g)", (patient.target && patient.target.p) || 100, { type: "number", min: 0, max: 600 }) +
+        fieldHTML("targetC", "Carboidratos (g)", (patient.target && patient.target.c) || 200, { type: "number", min: 0, max: 1500 }) +
+        fieldHTML("targetF", "Gorduras (g)", (patient.target && patient.target.f) || 60, { type: "number", min: 0, max: 500 }) +
       '</div>' +
       '<label class="check-chip" style="width:100%;justify-content:flex-start"><input type="checkbox" name="hideWeight"' + (patient.hideWeight ? " checked" : "") + ' style="width:20px;height:20px;accent-color:var(--brand)"> Esconder peso do paciente (mostrar só tendência)</label>' +
       '</form>';
@@ -1346,29 +1654,44 @@
         ' (ficha de ' + esc(patient ? patient.name : "") + '). Se confirmar, o item será marcado.</div></div></div>' : '') +
       '<form id="form-food-item" data-form="food-item" data-plan="' + esc(planId) + '" data-meal="' + esc(mealId) + '" data-food="' + esc(foodId) + '">' +
         '<div class="card card-flat"><strong>' + esc(food.name) + '</strong><div class="small muted">' +
-          esc(food.category) + ' · ' + n(food.kcal, 0) + ' kcal / 100 g · P ' + n(food.p, 1) + 'g · C ' + n(food.c, 1) + 'g · G ' + n(food.fat, 1) + 'g</div></div>' +
+          esc(food.category) + ' · ' + n(food.kcal, 0) + ' kcal / 100 g · P ' + n(food.p, 1) + 'g · C ' + n(food.c, 1) + 'g · G ' + n(food.fat, 1) + 'g</div>' +
+          (microsText(food, 100) ? '<div class="small muted" style="margin-top:4px">Por 100 g: ' + esc(microsText(food, 100)) + '</div>' : '') + '</div>' +
         '<div class="grid-2" style="margin-top:14px">' +
           '<div class="field"><label for="fi-qty">Quantidade</label><input id="fi-qty" name="qty" type="number" min="0.25" step="0.25" value="1"></div>' +
           '<div class="field"><label for="fi-unit">Medida</label><select id="fi-unit" name="unit">' +
-            units.map(function (u, i) { return '<option value="' + esc(u.label) + '" data-grams="' + u.grams + '"' + (i === 1 ? " selected" : "") + '>' + esc(u.label) + ' (' + u.grams + ' g)</option>'; }).join("") +
+            units.map(function (u, i) { return '<option value="' + esc(u.label) + '" data-grams="' + u.grams + '"' + (i === 1 ? " selected" : "") + '>' + esc(u.label) + (u.label.indexOf("ml") >= 0 || u.label.indexOf("scoop") >= 0 ? '' : ' (' + u.grams + ' g)') + '</option>'; }).join("") +
           '</select></div>' +
         '</div>' +
-        '<div class="field"><label for="fi-grams">Total em gramas (editável)</label><input id="fi-grams" name="grams" type="number" min="1" step="1" value="' + (units[1] ? units[1].grams : 100) + '"></div>' +
+        '<div class="field"><label for="fi-grams">' + (food.unit === "ml" ? "Total em ml (editável)" : (food.unit === "scoop" ? "Scoops (editável)" : "Total em gramas (editável)")) + '</label><input id="fi-grams" name="grams" type="number" min="' + (food.unit === "g" || !food.unit ? "1" : "0.25") + '" step="' + (food.unit === "g" || !food.unit ? "1" : "0.25") + '" value="' + (units[1] ? (food.unit === "ml" ? Math.round(units[1].grams / mlDensity(food)) : food.unit === "scoop" ? units[1].grams / scoopGrams(food) : units[1].grams) : 100) + '"></div>' +
+        '<input type="hidden" id="fi-unit-kind" value="' + esc(food.unit || "g") + '">' +
         '<div id="fi-preview" class="small muted"></div>' +
       '</form>';
     const wrap = openModal("Adicionar alimento", body,
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
       '<button type="submit" form="form-food-item" class="btn">' + (conflict.length ? "Adicionar com alerta" : "Adicionar à refeição") + '</button>');
+    const unitKind = food.unit || "g";
+    function valToGrams(val) {
+      const v = Number(val) || 0;
+      if (unitKind === "ml") return v * mlDensity(food);
+      if (unitKind === "scoop") return v * scoopGrams(food);
+      return v;
+    }
+    function gramsToVal(g) {
+      if (unitKind === "ml") return Math.round(g / mlDensity(food) * 10) / 10;
+      if (unitKind === "scoop") return Math.round(g / scoopGrams(food) * 100) / 100;
+      return Math.round(g);
+    }
     function sync() {
       const qty = Number(wrap.querySelector("#fi-qty").value) || 0;
       const sel = wrap.querySelector("#fi-unit");
       const g = Number(sel.options[sel.selectedIndex].getAttribute("data-grams")) || 100;
-      wrap.querySelector("#fi-grams").value = Math.round(qty * g);
+      wrap.querySelector("#fi-grams").value = gramsToVal(qty * g);
       updatePreview();
     }
     function updatePreview() {
-      const gm = Number(wrap.querySelector("#fi-grams").value) || 0;
-      wrap.querySelector("#fi-preview").textContent = n(gm, 0) + ' g ≈ ' + bestMeasure(food, gm) + ' · ' + n(food.kcal * gm / 100, 0) + ' kcal';
+      const gm = valToGrams(wrap.querySelector("#fi-grams").value);
+      wrap.querySelector("#fi-preview").textContent = qtyLabel(food, gm) + ' (' + n(gm, 0) + ' g) ≈ ' + bestMeasure(food, gm) + ' · ' + n(food.kcal * gm / 100, 0) + ' kcal';
+      wrap._computedGrams = gm;
     }
     wrap.querySelector("#fi-qty").addEventListener("input", sync);
     wrap.querySelector("#fi-unit").addEventListener("change", sync);
@@ -1398,6 +1721,8 @@
       '</div><div style="height:14px"></div>';
     if (ui.foodTab === "buscar") {
       s += '<div class="search-wrap">' + icon("search") + '<input type="search" id="food-search-input" data-live="food-search" value="' + esc(ui.foodSearch) + '" placeholder="Ex.: arroz, ovo, leite, banana" aria-label="Buscar alimento"></div>' +
+        '<div class="row" style="margin:10px 0 4px;gap:8px"><button type="button" class="btn btn-sm btn-ghost" data-act="new-custom-food-from-plan">+ Alimento próprio</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" data-act="open-my-recipes">Minhas receitas</button></div>' +
         '<div id="food-results">' + foodResultsHTML(ui.foodSearch) + '</div>';
     } else {
       s += '<div class="field"><label for="phrase-input">Escreva ou dite uma frase</label>' +
@@ -1409,18 +1734,21 @@
     }
     return s;
   }
+  function allFoods() { return (D.FOODS || []).concat((state && state.customFoods) || []); }
   function foodResultsHTML(query) {
     const q = norm(query);
-    const matches = D.FOODS.filter(function (f) {
+    const matches = allFoods().filter(function (f) {
       if (!q) return true;
       return norm(f.name).includes(q) || (f.aliases || []).some(function (a) { return norm(a).includes(q); }) || norm(f.category).includes(q);
-    }).slice(0, 30);
-    if (!matches.length) return emptyState("Nenhum alimento encontrado", "Tente outro termo ou use a aba \"Frase livre / voz\".", "", "");
+    }).sort(function (a, b) { return (b.custom ? 1 : 0) - (a.custom ? 1 : 0); }).slice(0, 30);
+    if (!matches.length) return emptyState("Nenhum alimento encontrado", "Tente outro termo, cadastre em Mais → Alimentos e receitas, ou use \"Frase livre\".", "", "");
     return '<div class="list" style="max-height:44vh;overflow-y:auto">' + matches.map(function (f) {
       const conflict = allergenConflict(f, getPatient(ui.addFoodContext ? getPlan(ui.addFoodContext.planId).patientId : null));
+      const unitLabel = f.unit === "ml" ? "100 ml" : (f.unit === "scoop" ? "1 scoop (" + scoopGrams(f) + "g)" : "100g");
       return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(f.name) +
+        (f.custom ? ' <span class="badge badge-brand">meu</span>' : '') +
         (conflict.length ? ' <span class="badge badge-danger">' + icon("alert") + ' ' + esc(allergenLabelList(conflict)) + '</span>' : '') + '</div>' +
-        '<div class="item-sub">' + esc(f.category) + ' · ' + n(f.kcal, 0) + ' kcal/100g · ' + esc((f.portions || []).map(function (u) { return u.label; }).slice(0, 2).join(", ")) + '</div></div>' +
+        '<div class="item-sub">' + esc(f.category) + ' · ' + n(f.kcal, 0) + ' kcal/' + unitLabel + ' · ' + esc((f.portions || []).map(function (u) { return u.label; }).slice(0, 2).join(", ")) + '</div></div>' +
         '<button type="button" class="btn btn-sm btn-soft" data-act="pick-food" data-food="' + esc(f.id) + '">Escolher</button></div>';
     }).join("") + '</div>';
   }
@@ -1430,16 +1758,19 @@
     "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9, "dez": 10,
     "meio": 0.5, "meia": 0.5, "um quarto": 0.25, "tres quartos": 0.75
   };
-  const FOOD_TERMS = (function () {
+  let FOOD_TERMS_CACHE = null;
+  function getFoodTerms() {
+    if (FOOD_TERMS_CACHE) return FOOD_TERMS_CACHE;
     const terms = [];
-    D.FOODS.forEach(function (f) {
+    allFoods().forEach(function (f) {
       [f.name].concat(f.aliases || []).forEach(function (t) {
         const nt = norm(t);
         if (nt) terms.push({ term: nt, food: f });
       });
     });
-    return terms.sort(function (a, b) { return b.term.length - a.term.length; });
-  })();
+    FOOD_TERMS_CACHE = terms.sort(function (a, b) { return b.term.length - a.term.length; });
+    return FOOD_TERMS_CACHE;
+  }
   function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
   function parseQuantity(str) {
     const s = norm(str);
@@ -1463,17 +1794,19 @@
     segments.forEach(function (seg) {
       const ns = norm(seg);
       let found = null;
-      for (let i = 0; i < FOOD_TERMS.length; i++) {
-        const t = FOOD_TERMS[i].term;
+      const termsList = getFoodTerms();
+      for (let i = 0; i < termsList.length; i++) {
+        const t = termsList[i].term;
         const rx = new RegExp("(^|\\s)" + escapeRegExp(t) + "s?(\\s|$)");
         const m = ns.match(rx);
-        if (m) { found = { food: FOOD_TERMS[i].food, start: m.index + m[1].length, end: m.index + m[1].length + t.length + (ns[m.index + m[1].length + t.length] === "s" ? 1 : 0) }; break; }
+        if (m) { found = { food: termsList[i].food, start: m.index + m[1].length, end: m.index + m[1].length + t.length + (ns[m.index + m[1].length + t.length] === "s" ? 1 : 0) }; break; }
       }
       if (!found) return;
       const prefix = ns.slice(0, found.start) + " " + ns.slice(found.end);
       const qty = parseQuantity(prefix);
       let grams = 0;
-      if (/\b(\d+\s*g|gramas?)\b/.test(prefix)) grams = qty;
+      if (/\b(\d+(?:[.,]\d+)?\s*(g|gramas?))\b/.test(prefix)) grams = qty;
+      else if (/\b(\d+(?:[.,]\d+)?\s*(ml|mililitros?))\b/.test(prefix)) grams = qty * mlDensity(found.food);
       else {
         let portion = (found.food.portions && found.food.portions[0]) || { grams: 100, label: "porção" };
         const units = (found.food.portions || []).slice().sort(function (a, b) { return b.label.length - a.label.length; });
@@ -1615,32 +1948,192 @@
     openModal("Troca equivalente", body, '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>');
   }
 
+  // ---------- Segurança: PIN local e backup criptografado ----------
+  const PIN_KEY = "nutri_em_maos_pin_v1";
+  function sha256Hex(str) {
+    const K = [
+      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+    ];
+    function utf8Bytes(s) {
+      const out = []; const enc = unescape(encodeURIComponent(s));
+      for (let i = 0; i < enc.length; i++) out.push(enc.charCodeAt(i));
+      return out;
+    }
+    const bytes = utf8Bytes(str);
+    const bitLenHi = Math.floor((bytes.length * 8) / 4294967296);
+    const bitLenLo = (bytes.length * 8) >>> 0;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    bytes.push((bitLenHi >>> 24) & 255, (bitLenHi >>> 16) & 255, (bitLenHi >>> 8) & 255, bitLenHi & 255,
+               (bitLenLo >>> 24) & 255, (bitLenLo >>> 16) & 255, (bitLenLo >>> 8) & 255, bitLenLo & 255);
+    let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a, h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+    function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+    const w = new Array(64);
+    for (let i = 0; i < bytes.length; i += 64) {
+      for (let t = 0; t < 16; t++) {
+        w[t] = ((bytes[i + t * 4] << 24) | (bytes[i + t * 4 + 1] << 16) | (bytes[i + t * 4 + 2] << 8) | bytes[i + t * 4 + 3]) >>> 0;
+      }
+      for (let t = 16; t < 64; t++) {
+        const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+        const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+        w[t] = (w[t - 16] + s0 + w[t - 7] + s1) >>> 0;
+      }
+      let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+      for (let t = 0; t < 64; t++) {
+        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        const ch = (e & f) ^ ((~e) & g);
+        const temp1 = (h + S1 + ch + K[t] + w[t]) >>> 0;
+        const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+      h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+    }
+    return [h0, h1, h2, h3, h4, h5, h6, h7].map(function (x) { return ("00000000" + x.toString(16)).slice(-8); }).join("");
+  }
+  function randomSaltHex() {
+    const arr = new Uint8Array(16);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(arr);
+    else for (let i = 0; i < 16; i++) arr[i] = Math.floor(Math.random() * 256);
+    return Array.prototype.map.call(arr, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+  function hashPin(pin, salt) {
+    let h = salt + ":" + pin;
+    for (let i = 0; i < 1000; i++) h = sha256Hex(h + ":" + salt);
+    return h;
+  }
+  function getPinRecord() {
+    try { const raw = localStorage.getItem(PIN_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  function openPinSettingsModal() {
+    const rec = getPinRecord();
+    const body = '<div class="stack"><p class="small muted">' + (rec ? "PIN ativo neste aparelho. Você pode alterá-lo ou desativá-lo." : "Defina um PIN numérico (4 a 8 dígitos) para exigir ao abrir o app neste navegador.") + '</p>' +
+      '<div class="info-box">' + icon("shield") + '<div class="small">O PIN é guardado apenas como hash neste navegador. Se esquecer, só será possível desbloquear importando um backup em outro navegador (não substitui a senha do celular).</div></div>' +
+      '<form data-form="pin" class="stack">' +
+        fieldHTML("pin", rec ? "Novo PIN (4–8 dígitos)" : "PIN (4–8 dígitos)", "", { type: "password", placeholder: "Ex.: 1234" }) +
+        '<label class="check-chip" style="width:100%;justify-content:flex-start"><input type="checkbox" name="pinNow" style="width:20px;height:20px;accent-color:var(--brand)"> Exigir PIN agora ao abrir o app</label>' +
+      '</form></div>';
+    const extra = rec ? '<button type="button" class="btn btn-danger" data-act="remove-pin">Remover PIN</button>' : '';
+    openModal(rec ? "PIN do app" : "Criar PIN do app", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' + extra +
+      '<button type="button" class="btn" data-act="save-pin">Salvar PIN</button>');
+  }
+  function showLockScreen() {
+    const rec = getPinRecord();
+    if (!rec) return;
+    let overlay = document.getElementById("pin-lock-overlay");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "pin-lock-overlay";
+      overlay.className = "modal-backdrop";
+      overlay.style.zIndex = "9999";
+      document.body.appendChild(overlay);
+    }
+    overlay.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="App bloqueado"><div class="modal-head"><h2>App bloqueado</h2></div>' +
+      '<div class="modal-body"><form id="form-unlock" class="stack" data-form="unlock">' +
+      fieldHTML("unlockPin", "Digite seu PIN", "", { type: "password", placeholder: "••••" }) +
+      '<div class="small muted">Os dados estão protegidos por PIN local neste navegador.</div></form></div>' +
+      '<div class="modal-foot"><button type="submit" form="form-unlock" class="btn">Desbloquear</button></div></div>';
+    const inp = overlay.querySelector("input");
+    if (inp) setTimeout(function () { inp.focus(); }, 80);
+  }
+  function hideLockScreen() {
+    const overlay = document.getElementById("pin-lock-overlay");
+    if (overlay) overlay.remove();
+  }
+  function b64encodeBytes(bytes) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  function b64decodeBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function subtleAvailable() {
+    return !!(window.crypto && window.crypto.subtle && window.crypto.getRandomValues);
+  }
+  async function deriveKey(password, saltBytes, usages) {
+    const enc = new TextEncoder();
+    const baseKey = await window.crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+    return window.crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: saltBytes, iterations: 150000, hash: "SHA-256" },
+      baseKey, { name: "AES-GCM", length: 256 }, false, usages
+    );
+  }
+  async function encryptBackupJSON(password) {
+    const salt = window.crypto.getRandomValues(new Uint8Array(16));
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(password, salt, ["encrypt"]);
+    const payload = new TextEncoder().encode(JSON.stringify(state));
+    const cipherBuf = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, payload);
+    return JSON.stringify({
+      app: "nutricao-em-maos", format: "enc-backup-v1",
+      kdf: "PBKDF2-SHA256-150000", cipher: "AES-GCM-256",
+      salt: b64encodeBytes(salt), iv: b64encodeBytes(iv),
+      data: b64encodeBytes(new Uint8Array(cipherBuf))
+    });
+  }
+  async function decryptBackupJSON(text, password) {
+    const env = JSON.parse(text);
+    if (!env || env.format !== "enc-backup-v1") throw new Error("Formato de backup inválido.");
+    const key = await deriveKey(password, b64decodeBytes(env.salt), ["decrypt"]);
+    const plainBuf = await window.crypto.subtle.decrypt({ name: "AES-GCM", iv: b64decodeBytes(env.iv) }, key, b64decodeBytes(env.data));
+    return JSON.parse(new TextDecoder().decode(plainBuf));
+  }
+  function openExportBackupModal() {
+    const body = '<div class="stack"><p class="small">O backup inclui fichas, medidas, notas e pagamentos. Para proteger o arquivo com uma senha, preencha abaixo (recomendado).</p>' +
+      '<form id="form-backup-export" data-form="backup-export" class="stack">' +
+        fieldHTML("password", "Senha do backup (opcional, mín. 6 caracteres)", "", { type: "password", placeholder: "Deixe vazio para exportar sem senha", hint: subtleAvailable() ? "Com senha, o arquivo será criptografado (AES-GCM)." : "Criptografia indisponível em HTTP não-local. Abra via HTTPS para backup criptografado." }) +
+      '</form></div>';
+    openModal("Exportar backup", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-backup-export" class="btn">' + icon("download") + ' Exportar</button>');
+  }
+
   function openAdjustModal(planId) {
     const plan = getPlan(planId);
     if (!plan) return;
     const total = planTotals(plan);
     const target = (plan.target && plan.target.kcal) || 0;
     if (total.kcal <= 0 || target <= 0) { toast("Defina uma meta de calorias e adicione alimentos antes de ajustar.", true); return; }
-    const factor = target / total.kcal;
+    const rawFactor = target / total.kcal;
+    const factor = Math.min(2.0, Math.max(0.5, rawFactor));
     const rows = [];
     let after = 0;
+    let limitedCount = 0;
     (plan.meals || []).forEach(function (m) {
       (m.items || []).forEach(function (it) {
         const f = FOOD_MAP[it.foodId];
         if (!f) return;
-        const ng = Math.max(5, Math.round(it.grams * factor / 5) * 5);
+        const maxG = 400;
+        let ng = Math.max(5, Math.round(it.grams * factor / 5) * 5);
+        if (ng > maxG) { ng = maxG; limitedCount++; }
         const oldKcal = f.kcal * it.grams / 100, newKcal = f.kcal * ng / 100;
         after += newKcal;
         rows.push('<div class="list-item" style="padding:8px 0"><div class="item-main"><div class="item-title small">' + esc(f.name) + '</div>' +
           '<div class="item-sub">' + esc(m.name) + '</div></div>' +
-          '<div class="small num">' + n(it.grams, 0) + ' g → <strong>' + n(ng, 0) + ' g</strong> <span class="muted">(' + n(oldKcal, 0) + ' → ' + n(newKcal, 0) + ' kcal)</span></div></div>');
+          '<div class="small num">' + esc(qtyLabel(f, it.grams)) + ' → <strong>' + esc(qtyLabel(f, ng)) + '</strong> <span class="muted">(' + n(oldKcal, 0) + ' → ' + n(newKcal, 0) + ' kcal)</span></div></div>');
       });
     });
     if (!rows.length) { toast("Adicione alimentos ao plano antes de ajustar.", true); return; }
+    const capped = Math.abs(factor - rawFactor) > 0.01 || limitedCount > 0;
+    const warn = capped ? '<div class="alert-box" style="margin-top:8px">' + icon("alert") + '<div>Algumas porções foram limitadas (fator máx. 2x e 400 g por item) para evitar sugestões absurdas. Revise manualmente os itens marcados pelo total final.</div></div>' : '';
     const body = '<div class="card card-tint" style="margin-bottom:12px"><div class="row-between"><div>' +
       '<div class="eyebrow">Antes → Depois</div><div class="strong num">' + n(total.kcal, 0) + ' kcal → ' + n(after, 0) + ' kcal</div></div>' +
       '<span class="badge badge-brand">Meta ' + n(target, 0) + ' kcal</span></div>' +
-      '<div class="small muted" style="margin-top:6px">Fator proporcional: ' + n(factor, 2) + 'x em todas as porções. Nada é alterado até você confirmar.</div></div>' +
+      '<div class="small muted" style="margin-top:6px">Fator proporcional: ' + n(factor, 2) + 'x. Nada é alterado até você confirmar.</div>' + warn + '</div>' +
       '<div class="card">' + rows.join("") + '</div>';
     openModal("Ajustar para a meta", body,
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
@@ -1659,7 +2152,7 @@
           const f = FOOD_MAP[it.foodId];
           if (!f) return;
           meals += '<tr><td>' + esc(f.name) + (it.flagged ? ' <b>[ALÉRGENO]</b>' : '') + '</td>' +
-            '<td>' + n(it.grams, 0) + ' g</td><td>' + esc(bestMeasure(f, it.grams)) + '</td>' +
+            '<td>' + esc(qtyLabel(f, it.grams)) + '</td><td>' + esc(bestMeasure(f, it.grams)) + '</td>' +
             '<td>' + n(f.kcal * it.grams / 100, 0) + '</td></tr>';
         });
         meals += '</table><p class="sub">Total da refeição: ' + n(mt.kcal, 0) + ' kcal · P ' + n(mt.p, 1) + ' g · C ' + n(mt.c, 1) + ' g · G ' + n(mt.fat, 1) + ' g</p>';
@@ -1691,20 +2184,81 @@
       if (!(m.items || []).length) lines.push("- (sem alimentos)");
       m.items.forEach(function (it) {
         const f = FOOD_MAP[it.foodId];
-        if (f) lines.push("- " + f.name + ": " + n(it.grams, 0) + " g (" + bestMeasure(f, it.grams) + ")" + (it.flagged ? " [ALÉRGENO]" : ""));
+        if (f) lines.push("- " + f.name + ": " + qtyLabel(f, it.grams) + " (" + bestMeasure(f, it.grams) + ")" + (it.flagged ? " [ALÉRGENO]" : ""));
       });
       lines.push("");
     });
-    lines.push("Valor energies e quantidades conferidas com a profissional.");
+    lines.push("Valores e quantidades conferidas com a profissional.");
     return lines.join("\n");
+  }
+
+  function planPrintHTML(plan) {
+    const c = cfg(), patient = getPatient(plan.patientId), t = planTotals(plan), target = plan.target || {};
+    let meals = "";
+    (plan.meals || []).forEach(function (m) {
+      const mt = mealTotals(m);
+      meals += '<section class="meal"><h2>' + esc(m.name) + '</h2>';
+      if (!(m.items || []).length) meals += '<p class="muted">Sem alimentos cadastrados.</p>';
+      else {
+        meals += '<table><thead><tr><th>Alimento</th><th>Quantidade</th><th>Medida caseira</th><th>Kcal</th><th>P</th><th>C</th><th>G</th></tr></thead><tbody>';
+        (m.items || []).forEach(function (it) {
+          const f = FOOD_MAP[it.foodId]; if (!f) return;
+          const mm = itemMacros(it);
+          meals += '<tr><td>' + esc(f.name) + (it.flagged ? ' <strong>[ALÉRGENO]</strong>' : '') + '</td><td>' + n(it.grams, 0) + ' g</td><td>' + esc(bestMeasure(f, it.grams)) + '</td><td>' + n(mm.kcal, 0) + '</td><td>' + n(mm.p, 1) + '</td><td>' + n(mm.c, 1) + '</td><td>' + n(mm.fat, 1) + '</td></tr>';
+        });
+        meals += '</tbody></table><p class="sub">Total: ' + n(mt.kcal, 0) + ' kcal · P ' + n(mt.p, 1) + ' g · C ' + n(mt.c, 1) + ' g · G ' + n(mt.fat, 1) + ' g</p>';
+      }
+      meals += '</section>';
+    });
+    return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>' + esc(plan.name) + '</title><style>' +
+      '@page{size:A4;margin:16mm}body{font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;font-size:11pt;line-height:1.45;margin:0}' +
+      'h1{font-size:20pt;margin:0 0 4pt}h2{font-size:12pt;margin:14pt 0 6pt;color:#2f5f4a}p{margin:0 0 6pt}' +
+      '.head{border-bottom:2px solid #2f5f4a;padding-bottom:10pt;margin-bottom:10pt}.muted,.sub{color:#555;font-size:9.5pt}' +
+      'table{width:100%;border-collapse:collapse;margin:6pt 0}th,td{border:1px solid #cfd8d2;padding:5pt 6pt;text-align:left;font-size:9.5pt;vertical-align:top}th{background:#edf4ef}' +
+      '.totals{background:#f6faf7;border:1px solid #d6e4da;padding:10pt;border-radius:6pt;margin:10pt 0}.kpi{font-size:14pt;font-weight:700}' +
+      '.footer{margin-top:16pt;padding-top:8pt;border-top:1px solid #d6d6d6;color:#555;font-size:9pt}' +
+      '@media print{.no-print{display:none}}.no-print{margin:0 0 12pt 0}' +
+      '</style></head><body>' +
+      '<div class="no-print"><button onclick="window.print()" style="padding:10px 16px;font-size:14px">Salvar / Imprimir PDF</button></div>' +
+      '<div class="head"><h1>' + esc(plan.name) + '</h1>' +
+      '<p><strong>' + esc(c.professionalName) + '</strong>' + (c.professionalRole ? ' · ' + esc(c.professionalRole) : '') + '</p>' +
+      '<p>Paciente: <strong>' + esc(patient ? patient.name : "—") + '</strong> · Emitido em ' + esc(dateBR(todayISO())) + '</p></div>' +
+      '<div class="totals"><div class="kpi">' + n(t.kcal, 0) + ' kcal / dia</div>' +
+      '<p>Proteínas ' + n(t.p, 1) + ' g · Carboidratos ' + n(t.c, 1) + ' g · Gorduras ' + n(t.fat, 1) + ' g</p>' +
+      (target.kcal ? '<p class="sub">Meta: ' + n(target.kcal, 0) + ' kcal · P ' + n(target.p, 0) + ' g · C ' + n(target.c, 0) + ' g · G ' + n(target.f, 0) + ' g</p>' : '') +
+      '</div>' + meals +
+      '<div class="footer">Documento gerado por ' + esc(c.professionalName) + ' como apoio ao acompanhamento nutricional. Material educativo/de apoio — não substitui avaliação profissional individualizada.</div>' +
+      '</body></html>';
+  }
+  function printPlanPDF(plan) {
+    const html = planPrintHTML(plan);
+    const w = window.open("", "_blank");
+    if (w) {
+      w.document.open();
+      w.document.write(html);
+      w.document.close();
+      w.focus();
+      setTimeout(function () { try { w.print(); } catch (e) {} }, 350);
+      return;
+    }
+    // fallback: hidden iframe
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed"; iframe.style.right = "0"; iframe.style.bottom = "0"; iframe.style.width = "0"; iframe.style.height = "0"; iframe.style.border = "0";
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow.document;
+    doc.open(); doc.write(html); doc.close();
+    setTimeout(function () { try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { toast("Não foi possível abrir o PDF. Tente permitir pop-ups.", true); } setTimeout(function(){ iframe.remove(); }, 1000); }, 400);
   }
   function openExportModal(planId) {
     const plan = getPlan(planId);
     if (!plan) return;
     const txt = planWhatsAppText(plan);
     const body = '<div class="stack">' +
+      '<div class="card card-flat"><strong>PDF (imprimir/salvar)</strong><div class="small muted">Abre a visualização de impressão — no celular/tablet escolha “Salvar como PDF”. Layout A4 limpo.</div>' +
+      '<button type="button" class="btn btn-block" style="margin-top:10px" data-act="print-pdf" data-id="' + esc(plan.id) + '">' + icon("doc") + ' Exportar PDF</button></div>' +
       '<div class="card card-flat"><strong>Arquivo para Word</strong><div class="small muted">Gera um arquivo .doc formatado, com nome da profissional, paciente, refeições, gramas, medidas caseiras e totais do dia.</div>' +
-      '<button type="button" class="btn btn-block" style="margin-top:10px" data-act="download-doc" data-id="' + esc(plan.id) + '">' + icon("download") + ' Baixar documento .doc</button></div>' +
+      '<button type="button" class="btn btn-block btn-secondary" style="margin-top:10px" data-act="download-doc" data-id="' + esc(plan.id) + '">' + icon("download") + ' Baixar documento .doc</button></div>' +
       '<div class="card card-flat"><strong>Resumo para WhatsApp</strong><div class="small muted">Texto limpo do plano para copiar ou abrir direto no WhatsApp.</div>' +
       '<div class="doc-preview" style="margin-top:10px">' + esc(txt) + '</div>' +
       '<div class="row" style="margin-top:10px"><button type="button" class="btn btn-secondary" data-act="copy-whatsapp" data-id="' + esc(plan.id) + '">' + icon("copy") + ' Copiar texto</button>' +
@@ -1756,10 +2310,10 @@
       fieldHTML("patientId", "Paciente *", pid, { type: "select", options: state.patients.map(function (p) { return { value: p.id, label: p.name }; }) }) +
       fieldHTML("date", "Data *", todayISO(), { type: "date" }) +
       '<div class="grid-2">' +
-        fieldHTML("weight", "Peso (kg) *", "", { type: "number", step: "0.1", min: 0, error: "Informe o peso." }) +
-        fieldHTML("waist", "Cintura (cm)", "", { type: "number", step: "0.1", min: 0 }) +
-        fieldHTML("leanMass", "Massa magra (kg)", "", { type: "number", step: "0.1", min: 0 }) +
-        fieldHTML("bodyFat", "Gordura corporal (%) opcional", "", { type: "number", step: "0.1", min: 0 }) +
+        fieldHTML("weight", "Peso (kg) *", "", { type: "number", step: "0.1", min: 10, max: 400, error: "Peso inválido (10-400 kg)." }) +
+        fieldHTML("waist", "Cintura (cm)", "", { type: "number", step: "0.1", min: 30, max: 250 }) +
+        fieldHTML("leanMass", "Massa magra (kg)", "", { type: "number", step: "0.1", min: 5, max: 200 }) +
+        fieldHTML("bodyFat", "Gordura corporal (%) opcional", "", { type: "number", step: "0.1", min: 1, max: 80 }) +
       '</div></form>';
     openModal("Nova medição", body,
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
@@ -1801,30 +2355,51 @@
       '<button type="submit" form="form-payment" class="btn">' + (isNew ? "Adicionar pagamento" : "Salvar pagamento") + '</button>');
   }
 
-  function exportBackup() {
-    const data = JSON.stringify(state, null, 2);
-    downloadFile("backup-nutricao-" + todayISO() + ".json", data, "application/json;charset=utf-8");
-    toast("Backup exportado.");
+  function applyImportedState(parsed) {
+    parsed = normalizeState(parsed);
+    if (!parsed || !Array.isArray(parsed.patients) || !Array.isArray(parsed.plans)) {
+      toast("Este arquivo não parece ser um backup do app.", true); return;
+    }
+    confirmAction("Importar backup", "Os dados atuais serão substituídos pelos dados do arquivo selecionado. Deseja continuar?", function () {
+      state = parsed;
+      ui.sub = null; ui.tab = "hoje"; ui.planId = null; ui.patientId = null; ui.shoppingPlanId = null; ui.workoutPatientId = null;
+      rebuildFoodMap(); saveState(); render(); toast("Backup importado com sucesso.");
+    }, { okLabel: "Importar e substituir" });
   }
+  function openEncryptedImportModal(rawText) {
+    if (!subtleAvailable()) { toast("Este backup é criptografado, mas o navegador exige HTTPS (ou localhost) para decifrar.", true); return; }
+    const body = '<form id="form-backup-import-pass" class="stack" data-form="backup-import">' +
+      '<p class="small muted">Este backup está criptografado. Digite a senha usada na exportação.</p>' +
+      fieldHTML("password", "Senha do backup", "", { type: "password" }) + '</form>';
+    const wrap = openModal("Backup protegido por senha", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="button" class="btn" data-act="decrypt-import">Desbloquear e importar</button>');
+    wrap._rawBackupText = rawText;
+    wrap.querySelector("form").addEventListener("submit", function (e) { e.preventDefault(); runEncryptedImport(wrap); });
+  }
+  function runEncryptedImport(wrap) {
+    wrap = wrap || (ui.modalStack[ui.modalStack.length - 1]);
+    if (!wrap) return;
+    const form = wrap.querySelector("form");
+    const pass = form.elements.password.value;
+    if (!pass) { markInvalid(form, "password"); return; }
+    decryptBackupJSON(wrap._rawBackupText, pass).then(function (parsed) {
+      closeModal(wrap);
+      applyImportedState(parsed);
+    }).catch(function () {
+      toast("Senha incorreta ou arquivo corrompido.", true);
+    });
+  }
+  function exportBackup() { openExportBackupModal(); }
   function importBackupFile(file) {
     const reader = new FileReader();
     reader.onload = function () {
+      const text = String(reader.result || "");
       let parsed;
-      try { parsed = JSON.parse(reader.result); }
+      try { parsed = JSON.parse(text); }
       catch (e) { toast("Arquivo inválido: não foi possível ler o JSON.", true); return; }
-      if (!parsed || !Array.isArray(parsed.patients) || !Array.isArray(parsed.plans)) {
-        toast("Este arquivo não parece ser um backup do app.", true); return;
-      }
-      confirmAction("Importar backup", "Os dados atuais serão substituídos pelos dados do arquivo selecionado. Deseja continuar?", function () {
-        state = parsed;
-        ["appointments", "plans", "notes", "evolutions", "packages", "payments"].forEach(function (k) {
-          if (!Array.isArray(state[k])) state[k] = [];
-        });
-        if (!state.config || typeof state.config !== "object") state.config = {};
-        if (!state.shoppingChecked || typeof state.shoppingChecked !== "object") state.shoppingChecked = {};
-        ui.sub = null; ui.tab = "hoje"; ui.planId = null; ui.patientId = null; ui.shoppingPlanId = null;
-        saveState(); render(); toast("Backup importado com sucesso.");
-      }, { okLabel: "Importar e substituir" });
+      if (parsed && parsed.format === "enc-backup-v1") { openEncryptedImportModal(text); return; }
+      applyImportedState(parsed);
     };
     reader.readAsText(file);
   }
@@ -1927,17 +2502,27 @@
     "apply-adjust": function (el) {
       const plan = getPlan(el.dataset.id), factor = Number(el.dataset.factor);
       if (!plan || !isFinite(factor) || factor <= 0) return;
+      const safe = Math.min(2.0, Math.max(0.5, factor));
       (plan.meals || []).forEach(function (m) {
-        (m.items || []).forEach(function (it) { it.grams = Math.max(5, Math.round(it.grams * factor / 5) * 5); });
+        (m.items || []).forEach(function (it) {
+          let ng = Math.max(5, Math.round(it.grams * safe / 5) * 5);
+          if (ng > 400) ng = 400;
+          it.grams = ng;
+        });
       });
-      closeModal(); saveState(); render(); toast("Porções ajustadas proporcionalmente à meta.");
+      closeModal(); saveState(); render(); toast("Porções ajustadas (com limite de segurança por item). Revise os totais.");
     },
     "export-plan": function (el) { openExportModal(el.dataset.id); },
+    "print-pdf": function (el) {
+      const plan = getPlan(el.dataset.id);
+      if (!plan) return;
+      printPlanPDF(plan);
+    },
     "download-doc": function (el) {
       const plan = getPlan(el.dataset.id);
       if (!plan) return;
       downloadFile(safeFileName(plan.name) + ".doc", planDocHTML(plan), "application/msword;charset=utf-8");
-      toast("Documento .doc baixado.");
+      toast("Documento gerado. Você pode abrir no Word ou compartilhar.");
     },
     "copy-whatsapp": function (el) {
       const plan = getPlan(el.dataset.id);
@@ -2052,8 +2637,22 @@
       const p = getPatient(el.dataset.id);
       if (!p) return;
       p.hideWeight = !p.hideWeight;
-      if (p.hideWeight) ui.evoMetric = "tendencia"; else if (ui.evoMetric === "tendencia") ui.evoMetric = "peso";
-      saveState(); render();
+      ui.evoMetric = p.hideWeight ? "tendencia" : "peso";
+      saveState(); render(); toast(p.hideWeight ? "Peso oculto no gráfico e no resumo." : "Peso visível novamente.");
+    },
+    "apply-tmb-target": function (el) {
+      const form = el.closest("form");
+      if (!form) return;
+      const sex = form.elements.sex ? form.elements.sex.value : "";
+      const age = formNum(form, "age");
+      const height = formNum(form, "height");
+      const weight = formNum(form, "weight");
+      const activity = form.elements.activityLevel ? form.elements.activityLevel.value : "leve";
+      const tmb = calcTMB(sex, weight, height, age);
+      if (!tmb) { toast("Preencha sexo, idade, altura e peso para calcular.", true); return; }
+      const get = calcGET(tmb, activity);
+      if (form.elements.targetKcal) form.elements.targetKcal.value = get.kcal;
+      toast("Meta calórica ajustada para o GET estimado (" + get.kcal + " kcal). Revise conforme objetivo.");
     },
     "new-evo": function (el) { openEvoForm(el.dataset.id); },
     "evo-metric": function (el) { ui.evoMetric = el.dataset.metric; render(); },
@@ -2101,6 +2700,14 @@
       saveState(); render(); toast("Sessão registrada. " + Math.max(0, pk.total - pk.used) + " restante(s).");
     },
     "new-payment": function () { openPaymentForm(); },
+    "new-workout": function (el) { openWorkoutForm(null, el.dataset.id || ui.workoutPatientId); },
+    "edit-workout": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(w) openWorkoutForm(w); },
+    "delete-workout": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; confirmAction("Excluir treino","Excluir \""+w.name+"\"?", function(){ state.workouts=(state.workouts||[]).filter(function(x){return x.id!==w.id;}); saveState(); render(); toast("Treino excluído."); }, {danger:true, okLabel:"Excluir"}); },
+    "edit-workout-exercises": function (el) { openWorkoutExercisesModal(el.dataset.id); },
+    "add-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; (w.sessions=w.sessions||[]).push({id:uid("ws"),name:"Sessão "+((w.sessions.length||0)+1),exercises:[]}); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
+    "del-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; w.sessions.splice(Number(el.dataset.si),1); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
+    "add-exercise": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; const s=(w.sessions||[])[Number(el.dataset.si)]; if(!s) return; const name=prompt("Nome do exercício (ex.: Supino reto):"); if(!name) return; (s.exercises=s.exercises||[]).push({id:uid("we"),name:name.trim(),sets:"3",reps:"10-12",load:"",rest:"60s",notes:""}); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
+    "del-exercise": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; const s=(w.sessions||[])[Number(el.dataset.si)]; if(!s) return; s.exercises.splice(Number(el.dataset.ei),1); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
     "edit-payment": function (el) {
       const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
       if (py) openPaymentForm(py);
@@ -2125,6 +2732,25 @@
       saveState(); render(); toast("Tema atualizado.");
     },
     "export-backup": function () { exportBackup(); },
+    "decrypt-import": function () { runEncryptedImport(); },
+    "pin-settings": function () { openPinSettingsModal(); },
+    "lock-now": function () { if (getPinRecord()) showLockScreen(); else toast("Crie um PIN primeiro.", true); },
+    "remove-pin": function () {
+      confirmAction("Remover PIN", "O app deixará de pedir PIN ao abrir neste navegador. Continuar?", function () {
+        try { localStorage.removeItem(PIN_KEY); } catch (e) {}
+        closeModal(); render(); toast("PIN removido.");
+      }, { danger: true, okLabel: "Remover PIN" });
+    },
+    "save-pin": function () {
+      const form = document.querySelector('#modal-root form[data-form="pin"]');
+      if (!form) return;
+      const pin = String(form.elements.pin.value || "").trim();
+      if (!/^\d{4,8}$/.test(pin)) { markInvalid(form, "pin"); toast("O PIN deve ter de 4 a 8 dígitos numéricos.", true); return; }
+      const salt = randomSaltHex();
+      try { localStorage.setItem(PIN_KEY, JSON.stringify({ salt: salt, hash: hashPin(pin, salt) })); }
+      catch (e) { toast("Não foi possível salvar o PIN neste navegador.", true); return; }
+      closeModal(); render(); toast("PIN salvo! Ele será exigido ao abrir o app.");
+    },
     "import-backup": function () {
       const inp = document.getElementById("backup-file");
       if (inp) inp.click();
@@ -2138,11 +2764,11 @@
       }, { danger: true, requireType: "EXEMPLO", okLabel: "Restaurar exemplo" });
     },
     "wipe-all": function () {
-      confirmAction("Apagar todos os dados", "Todos os pacientes, planos, notas e registros serão removidos deste navegador. Faça um backup antes, se precisar.", function () {
+      confirmAction("Apagar todos os dados", "Todos os pacientes, planos, notas, treinos e registros serão removidos deste navegador. Faça um backup antes, se precisar.", function () {
         const keepConfig = cfg();
-        state = { patients: [], appointments: [], plans: [], notes: [], evolutions: [], packages: [], payments: [], config: keepConfig, shoppingChecked: {} };
+        state = { patients: [], appointments: [], plans: [], notes: [], evolutions: [], packages: [], payments: [], workouts: [], customFoods: [], recipes: [], config: keepConfig, shoppingChecked: {} };
         ui.tab = "hoje"; ui.sub = null; ui.patientId = null; ui.selectedPlanPatient = null;
-        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null;
+        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null; ui.workoutPatientId = null;
         saveState(); render(); toast("Todos os dados foram apagados.");
       }, { danger: true, requireType: "APAGAR", okLabel: "Apagar tudo" });
     },
@@ -2168,6 +2794,61 @@
     "switch-evo-patient": function (el) { ui.patientId = el.value; ui.evoMetric = "peso"; render(); },
     "switch-notes-patient": function (el) { ui.notesPatientId = el.value; render(); },
     "switch-shopping-plan": function (el) { ui.shoppingPlanId = el.value; render(); },
+    "new-custom-food": function () { openCustomFoodForm(null); },
+    "new-custom-food-from-plan": function () { openCustomFoodForm(null); toast('Após salvar, abra novamente "Adicionar alimento" para usá-lo.'); },
+    "edit-custom-food": function (el) { const f = (state.customFoods || []).find(function (x) { return x.id === el.dataset.id; }); if (f) openCustomFoodForm(f); },
+    "delete-custom-food": function (el) {
+      const f = (state.customFoods || []).find(function (x) { return x.id === el.dataset.id; });
+      if (!f) return;
+      confirmAction("Excluir alimento", "Excluir \"" + f.name + "\"? Itens já adicionados aos planos perderão a referência deste alimento.", function () {
+        state.customFoods = (state.customFoods || []).filter(function (x) { return x.id !== f.id; });
+        rebuildFoodMap(); saveState(); render(); toast("Alimento excluído.");
+      }, { danger: true, okLabel: "Excluir" });
+    },
+    "new-recipe": function () { openRecipeForm(null); },
+    "edit-recipe": function (el) { const r = (state.recipes || []).find(function (x) { return x.id === el.dataset.id; }); if (r) openRecipeForm(r); },
+    "delete-recipe": function (el) {
+      const r = (state.recipes || []).find(function (x) { return x.id === el.dataset.id; });
+      if (!r) return;
+      confirmAction("Excluir receita", "Excluir a receita \"" + r.name + "\"?", function () {
+        state.recipes = (state.recipes || []).filter(function (x) { return x.id !== r.id; });
+        saveState(); render(); toast("Receita excluída.");
+      }, { danger: true, okLabel: "Excluir" });
+    },
+    "open-recipe-add": function (el) { const r = (state.recipes || []).find(function (x) { return x.id === el.dataset.id; }); if (r) openAddRecipeToMealModal(r); },
+    "open-my-recipes": function () { closeModal(); ui.tab = "mais"; ui.sub = "foodbank"; render(); },
+    "recipe-add-ing": function () {
+      const sel = document.getElementById("f-newFoodId");
+      if (!sel || !sel.value) { toast("Escolha um alimento na lista ao lado.", true); return; }
+      const list = recipeDraftItems();
+      list.push({ foodId: sel.value, grams: 100 });
+      setRecipeDraftItems(list);
+      sel.value = "";
+    },
+    "recipe-remove-ing": function (el) {
+      const list = recipeDraftItems();
+      list.splice(Number(el.dataset.idx), 1);
+      setRecipeDraftItems(list);
+    },
+    "save-recipe-draft": function () {
+      const form = document.getElementById("form-recipe");
+      if (!form) return;
+      const name = form.elements.name.value.trim();
+      const servings = Math.max(1, Math.round(Number(form.elements.servings.value) || 1));
+      if (!name) { markInvalid(form, "name"); toast("Informe o nome da receita.", true); return; }
+      const items = commitRecipeIngredientsBeforeSubmit().map(function (it) { return { foodId: it.foodId, grams: Math.round(it.grams) }; });
+      if (!items.length) { toast("Adicione pelo menos um ingrediente.", true); return; }
+      const data = { name: name, servings: servings, notes: form.elements.notes.value.trim(), items: items };
+      state.recipes = state.recipes || [];
+      if (form.dataset.id) {
+        const r = state.recipes.find(function (x) { return x.id === form.dataset.id; });
+        if (r) Object.assign(r, data);
+      } else state.recipes.push(Object.assign({ id: uid("rct") }, data));
+      closeModal(); saveState();
+      if (ui.tab !== "mais" || ui.sub !== "foodbank") { ui.tab = "mais"; ui.sub = "foodbank"; }
+      render(); toast("Receita salva!");
+    },
+    "switch-workout-patient": function (el) { ui.workoutPatientId = el.value; render(); },
     "shopping-check": function (el) {
       state.shoppingChecked[el.dataset.key] = el.checked;
       saveState();
@@ -2187,7 +2868,30 @@
 
   function handleForm(form) {
     const kind = form.dataset.form;
-    if (kind === "appointment") {
+    if (kind === "unlock") {
+      const rec = getPinRecord();
+      const pin = String(form.elements.unlockPin.value || "").trim();
+      if (!rec || hashPin(pin, rec.salt) === rec.hash) { hideLockScreen(); toast("Bem-vindo(a) de volta."); }
+      else { markInvalid(form, "unlockPin"); toast("PIN incorreto.", true); }
+    } else if (kind === "backup-export") {
+      const pass = String(form.elements.password.value || "").trim();
+      if (pass && pass.length < 6) { markInvalid(form, "password"); toast("A senha do backup precisa de pelo menos 6 caracteres (ou deixe vazio).", true); return; }
+      if (!pass) {
+        closeModal();
+        confirmAction("Exportar sem senha?", "O arquivo ficará legível para qualquer pessoa que o abrir. Para proteger os dados dos pacientes, prefira informar uma senha.", function () {
+          const data = JSON.stringify(state, null, 2);
+          downloadFile("backup-nutricao-" + todayISO() + ".json", data, "application/json;charset=utf-8");
+          toast("Backup exportado sem senha. Guarde em local seguro.");
+        }, { okLabel: "Exportar sem senha" });
+        return;
+      }
+      if (!subtleAvailable()) { toast("Criptografia indisponível em HTTP simples. Abra o app por HTTPS para exportar com senha.", true); return; }
+      closeModal();
+      encryptBackupJSON(pass).then(function (out) {
+        downloadFile("backup-nutricao-criptografado-" + todayISO() + ".json", out, "application/json;charset=utf-8");
+        toast("Backup criptografado exportado!");
+      }).catch(function (e) { toast("Não foi possível criptografar: " + e.message, true); });
+    } else if (kind === "appointment") {
       if (!validateRequired(form, ["patientId", "date", "time"])) return;
       const data = {
         patientId: form.elements.patientId.value,
@@ -2196,6 +2900,21 @@
         type: form.elements.type.value || "primeira",
         status: form.elements.status.value || "confirmada"
       };
+      const conflict = state.appointments.find(function (x) {
+        return x.id !== form.dataset.id && x.date === data.date && x.time === data.time && x.status !== "faltou";
+      });
+      if (conflict && !form._conflictOk) {
+        confirmAction("Conflito de horário", "Já existe consulta nesse horário (" + patientName(conflict.patientId) + ", " + dateBR(conflict.date) + " " + conflict.time + "). Deseja agendar mesmo assim?", function () {
+          form._conflictOk = true; handleForm(form);
+        }, { okLabel: "Agendar mesmo assim" });
+        return;
+      }
+      if (data.date < todayISO() && !form._pastOk) {
+        confirmAction("Data no passado", "A data " + dateBR(data.date) + " já passou. Deseja salvar mesmo assim?", function () {
+          form._pastOk = true; handleForm(form);
+        }, { okLabel: "Salvar mesmo assim" });
+        return;
+      }
       if (form.dataset.id) {
         const a = state.appointments.find(function (x) { return x.id === form.dataset.id; });
         if (a) Object.assign(a, data);
@@ -2203,6 +2922,14 @@
       closeModal(); saveState(); render(); toast("Consulta salva.");
     } else if (kind === "patient") {
       if (!validateRequired(form, ["name", "age"])) return;
+      const age = formNum(form, "age");
+      const height = formNum(form, "height");
+      const weight = formNum(form, "weight");
+      const targetKcal = formNum(form, "targetKcal", 2000);
+      if (!between(age, 1, 120)) { markInvalid(form, "age"); toast("Idade deve estar entre 1 e 120.", true); return; }
+      if (form.elements.height.value && !between(height, 50, 260)) { markInvalid(form, "height"); toast("Altura deve estar entre 50 e 260 cm.", true); return; }
+      if (form.elements.weight.value && !between(weight, 10, 400)) { markInvalid(form, "weight"); toast("Peso deve estar entre 10 e 400 kg.", true); return; }
+      if (!between(targetKcal, 500, 12000)) { markInvalid(form, "targetKcal"); toast("Meta calórica deve estar entre 500 e 12000 kcal.", true); return; }
       const selected = Array.prototype.slice.call(form.querySelectorAll('[data-act="toggle-allergen"][aria-pressed="true"]'))
         .map(function (b) { return b.dataset.allergen; });
       const allergies = [];
@@ -2211,10 +2938,11 @@
       });
       const data = {
         name: form.elements.name.value.trim(),
-        age: Number(form.elements.age.value),
+        age: age,
         sex: form.elements.sex.value,
-        height: formNum(form, "height"),
-        weight: formNum(form, "weight"),
+        height: form.elements.height.value ? height : "",
+        weight: form.elements.weight.value ? weight : "",
+        activityLevel: form.elements.activityLevel ? form.elements.activityLevel.value : "leve",
         goal: form.elements.goal.value.trim(),
         allergies: allergies,
         intolerances: splitCSV(form.elements.intolerances.value),
@@ -2226,10 +2954,10 @@
         cpf: form.elements.cpf.value.trim(),
         hideWeight: !!form.elements.hideWeight.checked,
         target: {
-          kcal: formNum(form, "targetKcal", 2000),
-          p: formNum(form, "targetP", 100),
-          c: formNum(form, "targetC", 200),
-          f: formNum(form, "targetF", 60)
+          kcal: targetKcal,
+          p: clamp(formNum(form, "targetP", 100), 0, 600),
+          c: clamp(formNum(form, "targetC", 200), 0, 1500),
+          f: clamp(formNum(form, "targetF", 60), 0, 500)
         }
       };
       if (form.dataset.id) {
@@ -2243,11 +2971,14 @@
       closeModal(); saveState(); render(); toast("Ficha salva.");
     } else if (kind === "plan") {
       if (!validateRequired(form, ["patientId", "name"])) return;
+      const kcal=formNum(form,"kcal",0), p=formNum(form,"p",0), c=formNum(form,"c",0), f=formNum(form,"f",0);
+      if(!between(kcal,500,12000)){ markInvalid(form,"kcal"); toast("Meta calórica deve estar entre 500 e 12000 kcal.", true); return; }
+      if(!between(p,0,600)||!between(c,0,1500)||!between(f,0,500)){ toast("Macros fora do limite permitido.", true); return; }
       const pl = {
         id: uid("pln"),
         patientId: form.elements.patientId.value,
         name: form.elements.name.value.trim(),
-        target: { kcal: formNum(form, "kcal", 2000), p: formNum(form, "p", 100), c: formNum(form, "c", 200), f: formNum(form, "f", 60) },
+        target: { kcal: kcal, p: p, c: c, f: f },
         meals: ["Café da manhã", "Almoço", "Lanche da tarde", "Jantar"].map(function (nm) {
           return { id: uid("meal"), name: nm, items: [] };
         })
@@ -2258,8 +2989,12 @@
     } else if (kind === "target" || kind === "rename-plan") {
       const pl = getPlan(form.dataset.id);
       if (!pl) return;
-      if (kind === "target") pl.target = { kcal: formNum(form, "kcal"), p: formNum(form, "p"), c: formNum(form, "c"), f: formNum(form, "f") };
-      else {
+      if (kind === "target") {
+        const kcal=formNum(form,"kcal",0), p=formNum(form,"p",0), c=formNum(form,"c",0), f=formNum(form,"f",0);
+        if(!between(kcal,500,12000)){ markInvalid(form,"kcal"); toast("Meta calórica deve estar entre 500 e 12000 kcal.", true); return; }
+        if(!between(p,0,600)||!between(c,0,1500)||!between(f,0,500)){ toast("Macros fora do limite permitido.", true); return; }
+        pl.target = { kcal:kcal, p:p, c:c, f:f };
+      } else {
         if (!validateRequired(form, ["name"])) return;
         pl.name = form.elements.name.value.trim();
       }
@@ -2280,7 +3015,10 @@
       const pl = getPlan(form.dataset.plan);
       const meal = pl && (pl.meals || []).find(function (m) { return m.id === form.dataset.meal; });
       const food = FOOD_MAP[form.dataset.food];
-      const grams = Math.max(1, Number(form.elements.grams.value) || 0);
+      const unitKind = (food && food.unit) || "g";
+      const rawQty = Number(form.elements.grams.value) || 0;
+      const rawGrams = unitKind === "ml" ? rawQty * mlDensity(food) : (unitKind === "scoop" ? rawQty * scoopGrams(food) : rawQty);
+      const grams = Math.max(1, Math.round(rawGrams * 10) / 10);
       if (!pl || !meal || !food || grams <= 0) { toast("Informe uma quantidade válida.", true); return; }
       closeModal();
       addItemWithAllergyCheck(pl, meal, food, grams);
@@ -2300,15 +3038,21 @@
       closeModal(); saveState(); render(); toast("Nota salva.");
     } else if (kind === "evo") {
       if (!validateRequired(form, ["patientId", "date", "weight"])) return;
-      const w = Number(String(form.elements.weight.value).replace(",", "."));
-      if (!(w > 0)) { markInvalid(form, "weight"); return; }
+      const w = formNum(form, "weight");
+      const waist = formNum(form, "waist");
+      const leanMass = formNum(form, "leanMass");
+      const bodyFat = formNum(form, "bodyFat");
+      if (!between(w, 10, 400)) { markInvalid(form, "weight"); toast("Peso deve estar entre 10 e 400 kg.", true); return; }
+      if (form.elements.waist.value && !between(waist, 30, 250)) { markInvalid(form, "waist"); toast("Cintura inválida (30-250 cm).", true); return; }
+      if (form.elements.leanMass.value && !between(leanMass, 5, 200)) { markInvalid(form, "leanMass"); toast("Massa magra inválida (5-200 kg).", true); return; }
+      if (form.elements.bodyFat.value && !between(bodyFat, 1, 80)) { markInvalid(form, "bodyFat"); toast("Gordura corporal inválida (1-80%).", true); return; }
       const data = {
         patientId: form.elements.patientId.value,
         date: form.elements.date.value,
         weight: w,
-        waist: formNum(form, "waist"),
-        leanMass: formNum(form, "leanMass"),
-        bodyFat: formNum(form, "bodyFat")
+        waist: form.elements.waist.value ? waist : 0,
+        leanMass: form.elements.leanMass.value ? leanMass : 0,
+        bodyFat: form.elements.bodyFat.value ? bodyFat : 0
       };
       state.evolutions.push(Object.assign({ id: uid("evo") }, data));
       const p = getPatient(data.patientId);
@@ -2327,12 +3071,12 @@
     } else if (kind === "payment") {
       if (!validateRequired(form, ["patientId", "description", "amount", "dueDate"])) return;
       const amt = Number(String(form.elements.amount.value).replace(",", "."));
-      if (!(amt >= 0)) { markInvalid(form, "amount"); return; }
+      if (!(amt > 0) || !isFinite(amt) || amt > 100000) { markInvalid(form, "amount"); toast("Valor deve ser maior que zero (máx. R$ 100.000).", true); return; }
       const paid = !!form.elements.paid.checked;
       const data = {
         patientId: form.elements.patientId.value,
         description: form.elements.description.value.trim(),
-        amount: amt,
+        amount: Math.round(amt * 100) / 100,
         dueDate: form.elements.dueDate.value,
         paid: paid,
         paidAt: paid ? todayISO() : ""
@@ -2342,6 +3086,72 @@
         if (py) Object.assign(py, data);
       } else state.payments.push(Object.assign({ id: uid("pay") }, data));
       closeModal(); saveState(); render(); toast("Pagamento salvo.");
+    } else if (kind === "custom-food") {
+      if (!validateRequired(form, ["name", "kcal", "p", "c", "fat"])) return;
+      const kcal = formNum(form, "kcal"), p = formNum(form, "p"), c = formNum(form, "c"), fat = formNum(form, "fat");
+      if (!(kcal >= 0 && kcal <= 1000) || !(p >= 0 && p <= 100) || !(c >= 0 && c <= 100) || !(fat >= 0 && fat <= 100)) {
+        toast("Confira os macros por 100 g (kcal 0–1000; macros 0–100).", true); return;
+      }
+      if (p * 4 + c * 4 + fat * 9 > kcal * 1.35 + 40) {
+        toast("Atenção: calorias e macros parecem incompatíveis (macros geram ~" + Math.round(p * 4 + c * 4 + fat * 9) + " kcal vs " + kcal + " kcal). Ajuste antes de salvar.", true); return;
+      }
+      const unit = form.elements.unit.value || "g";
+      const mlDensity = Math.min(2, Math.max(0.5, formNum(form, "mlDensity", 1) || 1));
+      const scoopGrams = Math.min(300, Math.max(5, formNum(form, "scoopGrams", 30) || 30));
+      const portions = [];
+      if (unit === "ml") portions.push({ label: "copo (200 ml)", grams: Math.round(200 * mlDensity * 10) / 10 });
+      else if (unit === "scoop") portions.push({ label: "1,5 scoops", grams: Math.round(scoopGrams * 1.5 * 10) / 10 });
+      parseExtraPortions(form.elements.extraPortions.value).forEach(function (p) { portions.push(p); });
+      const micros = {};
+      [["m_fiber","fiber"],["m_sodium","sodium"],["m_calcium","calcium"],["m_iron","iron"],["m_potassium","potassium"],["m_vitC","vitC"]].forEach(function (pair) {
+        const v = formNum(form, pair[0], 0);
+        if (v > 0) micros[pair[1]] = v;
+      });
+      const allergens = Array.prototype.slice.call(form.querySelectorAll('[data-act="toggle-allergen"][aria-pressed="true"]')).map(function (b) { return b.dataset.allergen; });
+      const data = {
+        name: form.elements.name.value.trim(),
+        category: form.elements.category.value.trim() || "Alimento próprio",
+        unit: unit, mlDensity: mlDensity, scoopGrams: scoopGrams,
+        kcal: kcal, p: p, c: c, fat: fat,
+        portions: portions, allergens: allergens, micros: micros, custom: true, aliases: []
+      };
+      state.customFoods = state.customFoods || [];
+      if (form.dataset.id) {
+        const f = state.customFoods.find(function (x) { return x.id === form.dataset.id; });
+        if (f) Object.assign(f, data);
+      } else state.customFoods.push(Object.assign({ id: uid("cf") }, data));
+      closeModal(); rebuildFoodMap(); saveState(); render(); toast("Alimento salvo no seu banco!");
+    } else if (kind === "add-recipe-meal") {
+      const recipe = (state.recipes || []).find(function (x) { return x.id === form.dataset.id; });
+      if (!recipe) return;
+      const parts = String(form.elements.targetMeal.value || "").split("|");
+      const pl = getPlan(parts[0]);
+      const meal = pl && (pl.meals || []).find(function (m) { return m.id === parts[1]; });
+      const portions = Math.min(20, Math.max(0.25, formNum(form, "portions", 1) || 1));
+      if (!pl || !meal) { toast("Selecione uma refeição válida.", true); return; }
+      const factor = portions / Math.max(1, Number(recipe.servings) || 1);
+      let conflicts = 0;
+      const patient = getPatient(pl.patientId);
+      (recipe.items || []).forEach(function (it) {
+        const f = FOOD_MAP[it.foodId];
+        if (!f) return;
+        const grams = Math.max(5, Math.round(it.grams * factor));
+        const cf = allergenConflict(f, patient);
+        if (cf.length) conflicts++;
+        meal.items.push({ id: uid("it"), foodId: f.id, grams: grams, flagged: cf.length > 0, recipeName: recipe.name });
+      });
+      closeModal(); saveState();
+      ui.tab = "plano"; ui.planId = pl.id; ui.selectedPlanPatient = pl.patientId; ui.sub = null;
+      render();
+      if (conflicts) toast("Receita adicionada com " + conflicts + " item(ns) marcado(s) por alérgeno. Confira o plano.", true);
+      else toast("Receita adicionada à refeição (" + portions + " porção/ões).");
+    } else if (kind === "workout") {
+      if (!validateRequired(form, ["patientId","name"])) return;
+      const data = { patientId: form.elements.patientId.value, name: form.elements.name.value.trim(), goal: form.elements.goal.value.trim(), notes: form.elements.notes.value.trim() };
+      state.workouts = state.workouts || [];
+      if (form.dataset.id) { const w=state.workouts.find(function(x){return x.id===form.dataset.id;}); if(w) Object.assign(w,data); }
+      else { const nw = Object.assign({id:uid("wrk"), sessions:[{id:uid("ws"),name:"Sessão 1",exercises:[]}]}, data); state.workouts.push(nw); ui.workoutPatientId = nw.patientId; }
+      closeModal(); saveState(); render(); toast("Treino salvo.");
     } else if (kind === "settings") {
       if (!validateRequired(form, ["professionalName"])) return;
       state.config = Object.assign({}, state.config, {
@@ -2384,6 +3194,7 @@
 
   function init() {
     state = loadState();
+    rebuildFoodMap();
     if (window.NutriCloud && window.NutriCloud.hasConfig() && window.NutriCloud.isLoggedIn()) {
       setCloudStatus({ mode: "syncing" });
       syncFromCloud();
@@ -2440,6 +3251,12 @@
         if (box) box.innerHTML = foodResultsHTML(ui.foodSearch);
       } else if (el.id === "phrase-input") {
         ui.phraseText = el.value;
+      } else if (el.form && el.form.dataset && el.form.dataset.form === "patient" && ["age", "height", "weight", "sex", "activityLevel"].includes(el.name)) {
+        const form = el.form;
+        const wrap = form.querySelector("#energy-estimate-wrap");
+        if (wrap) {
+          wrap.innerHTML = energyEstimateHTML(form.elements.sex ? form.elements.sex.value : "", formNum(form, "weight"), formNum(form, "height"), formNum(form, "age"), form.elements.activityLevel ? form.elements.activityLevel.value : "leve");
+        }
       } else if (el.dataset.parseGrams != null) {
         const idx = Number(el.dataset.parseGrams);
         if (ui.parsedItems[idx]) ui.parsedItems[idx].grams = Number(el.value) || 0;
@@ -2456,6 +3273,7 @@
       if (e.key === "Escape" && ui.modalStack.length) closeModal();
     });
     render();
+    if (getPinRecord()) showLockScreen();
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
       navigator.serviceWorker.register("./sw.js").catch(function () {});
     }

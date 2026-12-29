@@ -1,4 +1,4 @@
-const CACHE = "nutri-em-maos-v3";
+const CACHE = "nutri-em-maos-v4";
 const ASSETS = [
   "./",
   "./index.html",
