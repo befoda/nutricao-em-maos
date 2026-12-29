@@ -992,47 +992,136 @@
   function viewTreino() {
     if (!state.patients.length) return emptyState("Cadastre um paciente primeiro", "Os treinos são criados por paciente (educação física).", "Novo paciente", "new-patient");
     state.workouts = state.workouts || [];
-    const pid = ui.workoutPatientId || (getPatient(ui.patientId)?ui.patientId:state.patients[0].id);
+    const pid = ui.workoutPatientId || (getPatient(ui.patientId) ? ui.patientId : state.patients[0].id);
     ui.workoutPatientId = pid;
     const p = getPatient(pid) || state.patients[0];
     const list = getWorkouts(p.id);
-    let html = '<div class="section"><div class="row-between" style="margin-bottom:12px"><div><div class="eyebrow">Paciente</div><h2>Treinos</h2></div>'+
-      '<button type="button" class="btn btn-sm" data-act="new-workout" data-id="'+esc(p.id)+'">'+icon("plus")+' Novo treino</button></div>'+
-      '<select id="workout-patient-sel" data-act="switch-workout-patient">'+ state.patients.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===p.id?' selected':'')+'>'+esc(x.name)+'</option>';}).join('') +'</select></div>';
-    if (!list.length) return html + emptyState("Nenhum treino para " + p.name, "Crie um treino com sessões e exercícios (séries, reps, carga, descanso).", "Criar treino", "new-workout", ' data-id="'+esc(p.id)+'"');
-    html += '<div class="section">'+ list.map(function(w){
+    const grupos = exerciciosPorGrupo();
+    const grupoIds = Object.keys(grupos);
+
+    let html = '<div class="section"><div class="row-between" style="margin-bottom:10px"><div><div class="eyebrow">Paciente · Educação Física</div><h2>Treinos</h2></div>' +
+      '<button type="button" class="btn btn-sm" data-act="new-workout" data-id="' + esc(p.id) + '">' + icon("plus") + ' Novo treino</button></div>' +
+      '<select id="workout-patient-sel" data-act="switch-workout-patient">' + state.patients.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></div>';
+
+    // chips de grupo muscular
+    html += '<div class="treino-grupos">' + grupoIds.map(function (g) {
+      return '<button type="button" class="treino-chip" data-act="treino-grupo" data-grupo="' + esc(g) + '">' + esc(g) + ' (' + grupos[g].length + ')</button>';
+    }).join('') + '</div>';
+
+    if (!list.length) return html + emptyState("Nenhum treino para " + p.name, "Crie um treino e adicione exercícios pré-definidos do Guia Delavier.", "Criar treino", "new-workout", ' data-id="' + esc(p.id) + '"');
+
+    html += '<div class="section">' + list.map(function (w) {
       const tt = workoutTotals(w);
-      return '<div class="card" style="margin-bottom:10px"><div class="row-between"><div><div class="item-title">'+esc(w.name)+'</div><div class="small muted">'+esc(w.goal||"Sem objetivo")+' · '+tt.sessions+' sessão(ões) · '+tt.exercises+' exercício(s)</div></div>'+
-        '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="edit-workout-exercises" data-id="'+esc(w.id)+'">Editar exercícios</button>'+
-        '<button type="button" class="icon-btn" data-act="edit-workout" data-id="'+esc(w.id)+'" aria-label="Editar treino">'+icon("edit")+'</button>'+
-        '<button type="button" class="icon-btn" data-act="delete-workout" data-id="'+esc(w.id)+'" aria-label="Excluir treino">'+icon("trash")+'</button></div></div>'+
-        ((w.sessions||[]).map(function(s){
-          return '<div class="divider"></div><div class="strong" style="margin-bottom:6px">'+esc(s.name)+'</div>'+
-            ((s.exercises||[]).length? '<div class="list">'+(s.exercises||[]).map(function(ex){
-              return '<div class="list-item" style="padding:8px 0"><div class="item-main"><div class="item-title">'+esc(ex.name)+'</div><div class="item-sub">'+esc(ex.sets||"-")+' x '+esc(ex.reps||"-")+' · carga '+esc(ex.load||"-")+' · descanso '+esc(ex.rest||"-")+(ex.notes? ' · '+esc(ex.notes):'')+'</div></div></div>';
-            }).join('')+'</div>' : '<div class="small muted">Sem exercícios.</div>');
-        }).join(''))+
-        (w.notes? '<div class="divider"></div><div class="small muted">'+esc(w.notes)+'</div>':'')+
+      // filtrar exercícios por grupo se houver filtro ativo
+      var sessionsFiltro = (w.sessions || []).map(function (s) {
+        var exs = (s.exercises || []).filter(function (ex) {
+          if (!ui.treinoGrupoFiltro) return true;
+          var f = window.EXERCICIOS_DELAVIER && window.EXERCICIOS_DELAVIER.find(function (e) { return e.id === ex.delavierId; });
+          return f && f.grupo === ui.treinoGrupoFiltro;
+        });
+        return { id: s.id, name: s.name, exercises: exs };
+      }).filter(function (s) { return s.exercises.length > 0; });
+      var ttF = { sessions: sessionsFiltro.length, exercises: sessionsFiltro.reduce(function (a, s) { return a + s.exercises.length; }, 0) };
+      return '<div class="card" style="margin-bottom:10px"><div class="row-between"><div><div class="item-title">' + esc(w.name) + '</div><div class="small muted">' + esc(w.goal || "Sem objetivo") + ' · ' + ttF.sessions + ' sessão(ões) · ' + ttF.exercises + ' exercício(s)' + (ui.treinoGrupoFiltro ? ' (filtrado: ' + esc(ui.treinoGrupoFiltro) + ')' : '') + '</div></div>' +
+        '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="edit-workout-exercises" data-id="' + esc(w.id) + '">Editar exercícios</button>' +
+        '<button type="button" class="btn btn-sm btn-secondary" data-act="print-treino-pdf" data-id="' + esc(w.id) + '">' + icon("doc") + ' PDF paciente</button>' +
+        '<button type="button" class="icon-btn" data-act="edit-workout" data-id="' + esc(w.id) + '" aria-label="Editar treino">' + icon("edit") + '</button>' +
+        '<button type="button" class="icon-btn" data-act="delete-workout" data-id="' + esc(w.id) + '" aria-label="Excluir treino">' + icon("trash") + '</button></div></div>' +
+        (sessionsFiltro.map(function (s) {
+          return '<div class="divider"></div><div class="strong" style="margin-bottom:6px">' + esc(s.name) + '</div>' +
+            (s.exercises.length ? '<div class="list">' + s.exercises.map(function (ex) {
+              var f = window.EXERCICIOS_DELAVIER && window.EXERCICIOS_DELAVIER.find(function (e) { return e.id === ex.delavierId; });
+              var meta = '';
+              if (f) meta = '<span class="chip" style="font-size:.7rem">' + esc(f.grupo) + '</span>';
+              return '<div class="treino-ex-card" style="padding:10px 12px"><div class="ex-head"><div class="item-title">' + esc(ex.name || (f ? f.name : 'Exercício')) + '</div>' + meta + '</div>' +
+                '<div class="ex-sub">' + esc(ex.sets || '3') + ' x ' + esc(ex.reps || '10-12') + ' · carga ' + esc(ex.load || '—') + ' · descanso ' + esc(ex.rest || '60-90s') + (ex.notes ? ' · ' + esc(ex.notes) : '') + '</div>' +
+                '<div class="ex-actions"><button type="button" class="btn btn-sm btn-soft" data-act="edit-exercise" data-w="' + esc(w.id) + '" data-s="' + esc(s.id) + '" data-e="' + esc(ex.id) + '">Editar</button>' +
+                '<button type="button" class="btn btn-sm btn-ghost" data-act="del-exercise" data-w="' + esc(w.id) + '" data-s="' + esc(s.id) + '" data-e="' + esc(ex.id) + '">Remover</button></div></div>';
+            }).join('') + '</div>' : '<div class="small muted">Sem exercícios neste grupo.</div>');
+        }).join('')) +
+        (w.notes ? '<div class="divider"></div><div class="small muted">' + esc(w.notes) + '</div>' : '') +
         '</div>';
     }).join('') + '</div>';
     return html;
   }
-  function openWorkoutExercisesModal(workoutId){
-    const w=(state.workouts||[]).find(function(x){return x.id===workoutId;}); if(!w) return;
-    w.sessions = w.sessions||[];
-    let body = '<div class="stack">';
-    w.sessions.forEach(function(s, si){
-      body += '<div class="card card-flat"><div class="row-between"><strong>'+esc(s.name)+'</strong>'+
-        '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="add-exercise" data-id="'+esc(w.id)+'" data-si="'+si+'">+ Exercício</button>'+
-        '<button type="button" class="btn btn-sm btn-ghost" data-act="del-session" data-id="'+esc(w.id)+'" data-si="'+si+'">Remover sessão</button></div></div>';
-      (s.exercises||[]).forEach(function(ex, ei){
-        body += '<div class="divider"></div><div class="small"><strong>'+esc(ex.name)+'</strong> — '+esc(ex.sets)+'x'+esc(ex.reps)+' · '+esc(ex.load||'-')+' · '+esc(ex.rest||'-')+
-          ' <button type="button" class="btn btn-sm btn-ghost" data-act="del-exercise" data-id="'+esc(w.id)+'" data-si="'+si+'" data-ei="'+ei+'">remover</button></div>';
+
+  function openWorkoutExercisesModal(workoutId) {
+    const w = (state.workouts || []).find(function (x) { return x.id === workoutId; }); if (!w) return;
+    w.sessions = w.sessions || [];
+    const grupos = exerciciosPorGrupo();
+    const grupoIds = Object.keys(grupos);
+
+    let body = '<div class="ex-modal-body stack">';
+    // seletor de grupo
+    body += '<div class="row-between" style="margin-bottom:8px"><div class="eyebrow">Exercícios (Guia Delavier)</div>' +
+      '<div class="treino-grupos" style="gap:6px">' + grupoIds.map(function (g) {
+        return '<button type="button" class="treino-chip" data-act="treino-grupo-sel" data-grupo="' + esc(g) + '">' + esc(g) + '</button>';
+      }).join('') + '</div></div>';
+    body += '<div id="treino-grupo-lista" style="max-height:40vh;overflow-y:auto;margin-bottom:10px"></div>';
+    body += '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="add-session" data-id="' + esc(w.id) + '">+ Sessão</button></div></div>';
+
+    const wrap = openModal("Exercícios — " + w.name, body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Concluir</button>');
+
+    // render grupo padrão (primeiro)
+    var curGrupo = grupoIds[0];
+    function renderGrupo(g) {
+      curGrupo = g;
+      var box = document.getElementById('treino-grupo-lista');
+      var its = (grupos[g] || []).map(function (e) {
+        var ja = false;
+        (w.sessions || []).forEach(function (s) { (s.exercises || []).forEach(function (ex) { if (ex.delavierId === e.id) ja = true; }); });
+        return '<div class="ex-modal-item" data-act="treino-add-ex" data-id="' + esc(e.id) + '" data-w="' + esc(w.id) + '">' +
+          '<input type="radio" name="treinoex" style="display:none">' +
+          '<div><div class="exi-name">' + esc(e.name) + ja ? ' <span class="badge badge-ok">adicionado</span>' : '' + '</div>' +
+          '<span class="exi-mus">' + esc(e.musculos) + '</span>' +
+          '<div class="tiny" style="margin-top:2px;color:var(--dim)">' + esc(e.equipamento) + ' · ' + esc(e.series) + 'x' + esc(e.reps) + ' · descanso ' + esc(e.descanso) + '</div></div>' +
+          '</div>';
+      }).join('');
+      box.innerHTML = its ? '<div class="ex-modal-list">' + its + '</div>' : '<div class="small muted">Sem exercícios neste grupo.</div>';
+      // atualizar chips
+      wrap.querySelectorAll('.treino-chip').forEach(function (b) {
+        b.setAttribute('aria-pressed', b.dataset.grupo === g ? 'true' : 'false');
       });
-      body += '</div>';
-    });
-    body += '<button type="button" class="btn btn-secondary" data-act="add-session" data-id="'+esc(w.id)+'">+ Sessão</button></div>';
-    openModal("Exercícios — "+w.name, body, '<button type="button" class="btn" data-act="close-modal">Concluir</button>');
+    }
+    renderGrupo(curGrupo);
+
+    // delegação de cliques dentro do modal
+    wrap.addEventListener('click', function (ev) {
+      var el = ev.target.closest('[data-act]');
+      if (!el) return;
+      if (el.dataset.act === 'treino-grupo-sel') { renderGrupo(el.dataset.grupo); return; }
+      if (el.dataset.act === 'treino-add-ex') {
+        var e = window.EXERCICIOS_DELAVIER.find(function (x) { return x.id === el.dataset.id; });
+        if (!e) return;
+        var sess = (w.sessions || [])[0];
+        if (!sess) { sess = { id: uid("ws"), name: "Sessão 1", exercises: [] }; w.sessions.push(sess); }
+        var exists = (sess.exercises || []).find(function (ex) { return ex.delavierId === e.id; });
+        if (exists) { toast("Já adicionado nesta sessão."); return; }
+        sess.exercises = sess.exercises || [];
+        sess.exercises.push({ id: uid("we"), name: e.name, delavierId: e.id, sets: e.series, reps: e.reps, load: "", descanso: e.descanso, notes: e.notes || "" });
+        saveState(); render(); closeModal(); toast("Exercício adicionado.");
+        return;
+      }
+    }, true);
+
+    // manter handlers existentes para add-session etc. (via ACTIONS globais)
+  }
+
+  function openEditExerciseModal(wId, sId, eId) {
+    const w=(state.workouts||[]).find(function(x){return x.id===wId;}); if(!w) return;
+    const s=(w.sessions||[]).find(function(x){return x.id===sId;}); if(!s) return;
+    const ex=(s.exercises||[]).find(function(x){return x.id===eId;}); if(!ex) return;
+    const f = window.EXERCICIOS_DELAVIER && window.EXERCICIOS_DELAVIER.find(function(x){return x.id===ex.delavierId;});
+    const body = '<form id="form-edit-ex" data-form="edit-ex" data-w="'+esc(wId)+'" data-s="'+esc(sId)+'" data-e="'+esc(eId)+'">'+
+      fieldHTML("name","Nome",ex.name||(f?f.name:""))+
+      '<div class="grid-2">'+fieldHTML("sets","Séries",ex.sets||"3")+fieldHTML("reps","Repetições",ex.reps||"10-12")+'</div>'+
+      '<div class="grid-2">'+fieldHTML("load","Carga",ex.load||"")+fieldHTML("rest","Descanso",ex.descanso||"60-90s")+'</div>'+
+      fieldHTML("notes","Observações",ex.notes||"",{type:"textarea"})+
+      '</form>';
+    openModal("Editar exercício", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>'+
+      '<button type="submit" form="form-edit-ex" class="btn">Salvar</button>');
   }
 
   function viewEvolucao() {
@@ -2250,6 +2339,54 @@
     doc.open(); doc.write(html); doc.close();
     setTimeout(function () { try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { toast("Não foi possível abrir o PDF. Tente permitir pop-ups.", true); } setTimeout(function(){ iframe.remove(); }, 1000); }, 400);
   }
+  function printTreinoPDF(workoutId) {
+    const w = (state.workouts || []).find(function (x) { return x.id === workoutId; });
+    if (!w) return;
+    const p = getPatient(w.patientId);
+    const grupos = exerciciosPorGrupo();
+    let html = '<div class="pdf-wrap">' +
+      '<div class="pdf-head">' +
+      '<h1>Plano de Treino</h1>' +
+      '<p class="sub">Nutrição em mãos · Educação Física</p>' +
+      '</div>' +
+      '<div class="pdf-info"><strong>Paciente:</strong> ' + esc(p ? p.name : '—') + ' &nbsp;|&nbsp; <strong>Treino:</strong> ' + esc(w.name) + ' &nbsp;|&nbsp; <strong>Objetivo:</strong> ' + esc(w.goal || '—') + '</div>' +
+      '<h2>Sessões e Exercícios</h2>';
+    (w.sessions || []).forEach(function (s, si) {
+      html += '<h3>Sessão ' + (si + 1) + ': ' + esc(s.name) + '</h3>' +
+        '<table><tr><th>Exercício</th><th>Séries</th><th>Repetições</th><th>Carga</th><th>Descanso</th><th>Grupo Muscular</th><th>Observações</th></tr>';
+      if ((s.exercises || []).length === 0) html += '<tr><td colspan="7" class="pdf-note">Sem exercícios cadastrados nesta sessão.</td></tr>';
+      (s.exercises || []).forEach(function (ex) {
+        var f = window.EXERCICIOS_DELAVIER && window.EXERCICIOS_DELAVIER.find(function (e) { return e.id === ex.delavierId; });
+        html += '<tr>' +
+          '<td>' + esc(ex.name || (f ? f.name : 'Exercício')) + '</td>' +
+          '<td>' + esc(ex.sets || '3') + '</td>' +
+          '<td>' + esc(ex.reps || '10-12') + '</td>' +
+          '<td>' + esc(ex.load || '—') + '</td>' +
+          '<td>' + esc(ex.rest || '60-90s') + '</td>' +
+          '<td>' + esc(f ? f.grupo : '—') + '</td>' +
+          '<td>' + esc(ex.notes || '—') + '</td>' +
+          '</tr>';
+      });
+      html += '</table>';
+    });
+    html += '<div class="footer">Gerado pelo app Nutrição em mãos — ferramenta de apoio ao profissional de Educação Física e Nutrição. Não substitui avaliação individualizada.</div>' +
+      '</div>';
+    const win = window.open("", "_blank");
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+      setTimeout(function () { try { win.print(); } catch (e) {} }, 350);
+      return;
+    }
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed"; iframe.style.right = "0"; iframe.style.bottom = "0"; iframe.style.width = "0"; iframe.style.height = "0"; iframe.style.border = "0";
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow.document;
+    doc.open(); doc.write(html); doc.close();
+    setTimeout(function () { try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { toast("Não foi possível abrir o PDF. Tente permitir pop-ups.", true); } setTimeout(function(){ iframe.remove(); }, 1000); }, 400);
+  }
   function openExportModal(planId) {
     const plan = getPlan(planId);
     if (!plan) return;
@@ -2518,6 +2655,9 @@
       if (!plan) return;
       printPlanPDF(plan);
     },
+    "print-treino-pdf": function (el) {
+      printTreinoPDF(el.dataset.id);
+    },
     "download-doc": function (el) {
       const plan = getPlan(el.dataset.id);
       if (!plan) return;
@@ -2707,7 +2847,23 @@
     "add-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; (w.sessions=w.sessions||[]).push({id:uid("ws"),name:"Sessão "+((w.sessions.length||0)+1),exercises:[]}); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
     "del-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; w.sessions.splice(Number(el.dataset.si),1); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
     "add-exercise": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; const s=(w.sessions||[])[Number(el.dataset.si)]; if(!s) return; const name=prompt("Nome do exercício (ex.: Supino reto):"); if(!name) return; (s.exercises=s.exercises||[]).push({id:uid("we"),name:name.trim(),sets:"3",reps:"10-12",load:"",rest:"60s",notes:""}); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
-    "del-exercise": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; const s=(w.sessions||[])[Number(el.dataset.si)]; if(!s) return; s.exercises.splice(Number(el.dataset.ei),1); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
+    "del-exercise": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.w;}); if(!w) return; const s=(w.sessions||[]).find(function(x){return x.id===el.dataset.s;}); if(!s) return; s.exercises.splice(Number(el.dataset.e),1); saveState(); closeModal(); render(); openWorkoutExercisesModal(w.id); },
+    "edit-exercise": function (el) { openEditExerciseModal(el.dataset.w, el.dataset.s, el.dataset.e); },
+    "edit-ex": function (el) {
+      const form = el.closest("form");
+      if (!form) return;
+      const w=(state.workouts||[]).find(function(x){return x.id===form.dataset.w;}); if(!w) return;
+      const s=(w.sessions||[]).find(function(x){return x.id===form.dataset.s;}); if(!s) return;
+      const ex=(s.exercises||[]).find(function(x){return x.id===form.dataset.e;}); if(!ex) return;
+      ex.name = form.elements.name.value.trim()||ex.name;
+      ex.sets = form.elements.sets.value.trim()||ex.sets;
+      ex.reps = form.elements.reps.value.trim()||ex.reps;
+      ex.load = form.elements.load.value.trim();
+      ex.descanso = form.elements.rest.value.trim();
+      ex.notes = form.elements.notes.value.trim();
+      closeModal(); saveState(); render(); toast("Exercício atualizado.");
+      openWorkoutExercisesModal(w.id);
+    },
     "edit-payment": function (el) {
       const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
       if (py) openPaymentForm(py);
@@ -2848,7 +3004,8 @@
       if (ui.tab !== "mais" || ui.sub !== "foodbank") { ui.tab = "mais"; ui.sub = "foodbank"; }
       render(); toast("Receita salva!");
     },
-    "switch-workout-patient": function (el) { ui.workoutPatientId = el.value; render(); },
+    "switch-workout-patient": function (el) { ui.workoutPatientId = el.value; ui.treinoGrupoFiltro = null; render(); },
+    "treino-grupo": function (el) { ui.treinoGrupoFiltro = el.dataset.grupo; render(); },
     "shopping-check": function (el) {
       state.shoppingChecked[el.dataset.key] = el.checked;
       saveState();
