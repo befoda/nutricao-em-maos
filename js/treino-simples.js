@@ -24,7 +24,8 @@ function exerciseIllustration(group) {
   return '<svg class="exercise-illustration" viewBox="0 0 96 96" role="img" aria-label="Ilustração de ' + app.esc(group) + '">' +
     '<rect class="illustration-backdrop" x="1" y="1" width="94" height="94" rx="22"/>' +
     '<circle class="illustration-ring" cx="48" cy="48" r="41"/>' +
-    repr(BODY) +
+    '<circle class="figure-head" cx="48" cy="11" r="6.5"/>' +
+    '<path class="figure-body" d="M42 19 Q48 17 54 19 L58 21 Q63 23 64 28 L66 44 Q66.5 48 63.5 48.5 Q61 49 60.5 45 L59 34 L58 47 Q58 52 55 54 L56 66 L57.5 84 Q57.6 87 54.8 87 Q52.2 87 52 84 L49.5 62 Q48.7 58 48 58 Q47.3 58 46.5 62 L44 84 Q43.8 87 41.2 87 Q38.4 87 38.5 84 L40 66 L41 54 Q38 52 38 47 L37 34 L35.5 45 Q35 49 32.5 48.5 Q29.5 48 30 44 L32 28 Q33 23 38 21Z"/>' +
     (back ? '<path class="figure-detail" d="M48 20 L48 52 M40 24 Q44 28 48 29 Q52 28 56 24"/>' : '<path class="figure-detail" d="M48 30 L48 52 M41 53 Q48 56 55 53"/>') +
     highlight +
     '</svg>';
