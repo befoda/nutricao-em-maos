@@ -22,7 +22,8 @@
   let ui = {
     tab: "hoje", sub: null, patientId: null, selectedPlanPatient: null, planId: null,
     patientSearch: "", foodSearch: "", dashQuick: "", foodTab: "buscar", phraseText: "", parsedItems: [],
-    evoMetric: "peso", notesPatientId: null, shoppingPlanId: null,
+    evoMetric: "peso", notesPatientId: null, shoppingPlanId: null, foodSource: "local", usdaApiKey: "",
+    foodRemoteResults: [], foodRemoteLoading: false, foodRemoteError: "", foodRemoteQuery: "", foodRequestToken: 0,
     modalStack: [], recognition: null
   };
 
@@ -1059,7 +1060,7 @@
       '<button type="button" class="btn btn-sm" data-act="new-custom-food">' + icon("plus") + ' Novo alimento</button></div>' +
       (foods.length ? '<div class="list">' + foods.map(function (f) {
         return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(f.name) + '</div>' +
-          '<div class="item-sub">' + esc(f.category) + ' · ' + n(f.kcal, 0) + ' kcal/100g · P ' + n(f.p, 1) + 'g · C ' + n(f.c, 1) + 'g · G ' + n(f.fat, 1) + 'g</div></div>' +
+          '<div class="item-sub">' + esc(f.dataSource || f.category) + ' · ' + esc(f.category) + ' · ' + n(f.kcal, 0) + ' kcal/100g · P ' + n(f.p, 1) + 'g · C ' + n(f.c, 1) + 'g · G ' + n(f.fat, 1) + 'g' + foodSourceLinkHTML(f) + '</div></div>' +
           '<div class="row"><button type="button" class="icon-btn" data-act="edit-custom-food" data-id="' + esc(f.id) + '" aria-label="Editar alimento">' + icon("edit") + '</button>' +
           '<button type="button" class="icon-btn" data-act="delete-custom-food" data-id="' + esc(f.id) + '" aria-label="Excluir alimento">' + icon("trash") + '</button></div></div>';
       }).join('') + '</div>' : '<div class="small muted">Nenhum alimento próprio ainda. Cadastre suplementos, produtos de marca ou itens da sua região.</div>') +
@@ -1676,9 +1677,15 @@
       '</div><div style="height:14px"></div>';
     if (ui.foodTab === "buscar") {
       s += '<div class="search-wrap">' + icon("search") + '<input type="search" id="food-search-input" data-live="food-search" value="' + esc(ui.foodSearch) + '" placeholder="Ex.: arroz, ovo, leite, banana" aria-label="Buscar alimento"></div>' +
+        '<div class="food-source-tabs" role="group" aria-label="Fonte dos alimentos">' +
+          [{ id: "local", label: "Meu banco" }, { id: "off", label: "Open Food Facts" }, { id: "usda", label: "USDA" }, { id: "tbca", label: "TBCA" }, { id: "taco", label: "TACO" }].map(function (source) {
+            return '<button type="button" class="btn btn-sm ' + (ui.foodSource === source.id ? "btn-soft" : "btn-ghost") + '" data-act="food-source" data-source="' + source.id + '" aria-pressed="' + (ui.foodSource === source.id) + '">' + source.label + '</button>';
+          }).join("") +
+        '</div>' +
+        (ui.foodSource === "usda" ? '<div class="field food-api-key"><label for="usda-api-key">Chave USDA (opcional)</label><input id="usda-api-key" type="password" autocomplete="off" data-live="usda-api-key" value="' + esc(ui.usdaApiKey || "") + '" placeholder="DEMO_KEY se deixar vazio"><div class="field-hint">A chave fica só nesta tela e não é salva no app.</div></div>' : '') +
         '<div class="row" style="margin:10px 0 4px;gap:8px"><button type="button" class="btn btn-sm btn-ghost" data-act="new-custom-food-from-plan">+ Alimento próprio</button>' +
         '<button type="button" class="btn btn-sm btn-ghost" data-act="open-my-recipes">Minhas receitas</button></div>' +
-        '<div id="food-results">' + foodResultsHTML(ui.foodSearch) + '</div>';
+        '<div id="food-results">' + (ui.foodSource === "local" ? foodResultsHTML(ui.foodSearch) : foodSourceResultsHTML(ui.foodSearch)) + '</div>';
     } else {
       s += '<div class="field"><label for="phrase-input">Escreva ou dite uma frase</label>' +
         '<textarea id="phrase-input" placeholder="Ex.: 2 ovos, 1 fatia de pão integral e café com leite">' + esc(ui.phraseText || "") + '</textarea>' +
@@ -1690,6 +1697,250 @@
     return s;
   }
   function allFoods() { return (D.FOODS || []).concat((state && state.customFoods) || []); }
+  function foodSourceLinkHTML(food) {
+    let url = "";
+    if (food.dataSource === "Open Food Facts" && food.sourceId) url = "https://world.openfoodfacts.org/product/" + encodeURIComponent(food.sourceId);
+    else if (food.dataSource === "USDA FoodData Central" && /^\d+$/.test(String(food.sourceId || ""))) url = "https://fdc.nal.usda.gov/food-details/" + encodeURIComponent(food.sourceId) + "/nutrients";
+    else if (food.dataSource === "TACO · NEPA/Unicamp") url = "https://www.nepa.unicamp.br/taco/tabela.php?ativo=tabela";
+    return url ? ' · <a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Fonte</a>' : "";
+  }
+  function foodSourceResultsHTML(query) {
+    const q = String(query || "").trim();
+    if (ui.foodSource === "tbca" || ui.foodSource === "taco") {
+      const source = ui.foodSource === "tbca"
+        ? { name: "TBCA · USP/FoRC", url: "https://www.tbca.net.br/index.html", note: "A TBCA será aberta no site oficial. A composição não é copiada para o app sem permissão de redistribuição." }
+        : { name: "TACO · NEPA/Unicamp", url: "https://www.nepa.unicamp.br/taco/tabela.php?ativo=tabela", note: "Consulte a tabela oficial; confira o estado de preparo e a porção comestível." };
+      return '<div class="info-box"><div><strong>' + esc(source.name) + '</strong><div class="small" style="margin-top:5px">' + esc(source.note) + '</div>' +
+        '<a class="btn btn-sm btn-soft" style="margin-top:10px" href="' + source.url + '" target="_blank" rel="noopener noreferrer">Abrir fonte oficial</a>' +
+        (q ? '<div class="field-hint">Termo para buscar na fonte: “' + esc(q) + '”</div>' : '') +
+        (ui.foodSource === "taco" ? '<div style="margin-top:12px"><label for="taco-csv-file" class="btn btn-sm btn-secondary" style="cursor:pointer">Importar TACO em CSV</label><input id="taco-csv-file" type="file" accept=".csv,text/csv" hidden><div class="field-hint">Exporte a planilha oficial como CSV UTF-8. Os alimentos importados ficam neste navegador.</div></div>' : '') +
+        '</div></div>';
+    }
+    if (!q) return '<div class="small muted">Digite um alimento para buscar nesta fonte. O termo da busca será enviado ao serviço selecionado.</div>';
+    if (ui.foodRemoteLoading && ui.foodRemoteQuery === q) return '<div class="small muted">Buscando na fonte selecionada…</div>';
+    if (ui.foodRemoteError && ui.foodRemoteQuery === q) return '<div class="alert-box"><div>' + esc(ui.foodRemoteError) + '</div></div>';
+    if (ui.foodRemoteQuery !== q) return '<div class="small muted">Preparando busca…</div>';
+    if (!ui.foodRemoteResults.length) return '<div class="small muted">Nenhum alimento com composição suficiente foi encontrado.</div>';
+    return '<div class="list food-remote-results">' + ui.foodRemoteResults.map(function (f, index) {
+      return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(f.name) + '</div>' +
+        '<div class="item-sub">' + esc(f.category || f.dataSource) + ' · ' + n(f.kcal, 0) + ' kcal/100g · P ' + n(f.p, 1) + 'g · C ' + n(f.c, 1) + 'g · G ' + n(f.fat, 1) + 'g' +
+        (f.brand ? ' · ' + esc(f.brand) : '') + '</div></div>' +
+        '<button type="button" class="btn btn-sm btn-soft" data-act="choose-remote-food" data-index="' + index + '">Usar</button></div>';
+    }).join("") + '</div><div class="small muted" style="margin-top:8px">' +
+      (ui.foodSource === "off" ? 'Open Food Facts é colaborativo: confira rótulo, país e data antes de usar.' : 'Valores USDA são por 100 g; confira a descrição e o tipo de alimento.') +
+      '</div>';
+  }
+  function normalizeRemoteFood(food) {
+    return Object.assign({
+      unit: "g", portions: [{ label: "100 g", grams: 100 }], allergens: [], aliases: [],
+      mlDensity: 1, scoopGrams: 30, custom: true
+    }, food);
+  }
+  function nutrientNumber(value) {
+    return value == null || String(value).trim() === "" ? NaN : Number(value);
+  }
+  function searchOpenFoodFacts(query) {
+    const params = new URLSearchParams({
+      search_terms: query,
+      fields: "code,product_name,brands,categories,quantity,nutriments,allergens_tags",
+      page_size: "20",
+      json: "1"
+    });
+    return fetch("https://world.openfoodfacts.org/cgi/search.pl?" + params.toString(), { headers: { Accept: "application/json" } })
+      .then(function (response) {
+        if (!response.ok) throw new Error("Open Food Facts respondeu com erro (" + response.status + ").");
+        return response.json();
+      }).then(function (data) {
+        return (data.products || []).map(function (product) {
+          const nutrients = product.nutriments || {};
+          const kcal = nutrientNumber(nutrients["energy-kcal_100g"]);
+          const energyKj = nutrientNumber(nutrients.energy_100g);
+          const fallbackKcal = energyKj / 4.184;
+          const p = nutrientNumber(nutrients.proteins_100g), c = nutrientNumber(nutrients.carbohydrates_100g), fat = nutrientNumber(nutrients.fat_100g);
+          if (!product.code || !product.product_name || !isFinite(p) || !isFinite(c) || !isFinite(fat) || (!isFinite(kcal) && !isFinite(fallbackKcal))) return null;
+          const tags = (product.allergens_tags || []).join(" ");
+          const allergenText = norm(tags);
+          const allergenMap = [
+            ["leite", ["milk", "leite", "lactose"]], ["ovo", ["egg", "ovo"]],
+            ["glúten", ["gluten", "gluten cereals", "trigo", "wheat"]],
+            ["amendoim", ["peanut", "amendoim"]], ["castanhas", ["nuts", "tree nuts", "castanha"]],
+            ["soja", ["soy", "soja"]], ["peixe", ["fish", "peixe"]],
+            ["frutos do mar", ["crustaceans", "molluscs", "shellfish", "crustaceo", "molusco"]]
+          ];
+          const allergens = allergenMap.filter(function (entry) {
+            return entry[1].some(function (term) { return allergenText.includes(norm(term)); });
+          }).map(function (entry) { return entry[0]; });
+          return normalizeRemoteFood({
+            id: "food_off_" + String(product.code || "").replace(/[^a-zA-Z0-9_-]/g, ""),
+            name: product.product_name,
+            brand: product.brands || "",
+            category: "Open Food Facts",
+            dataSource: "Open Food Facts",
+            sourceId: String(product.code || ""),
+            sourceUrl: product.code ? "https://world.openfoodfacts.org/product/" + encodeURIComponent(product.code) : "https://world.openfoodfacts.org/",
+            kcal: isFinite(kcal) ? kcal : fallbackKcal,
+            p: p, c: c, fat: fat, allergens: allergens
+          });
+        }).filter(Boolean);
+      });
+  }
+  function searchUSDA(query) {
+    const params = new URLSearchParams({
+      query: query, pageSize: "20", dataType: "Foundation,SR Legacy,Survey (FNDDS)",
+      api_key: ui.usdaApiKey.trim() || "DEMO_KEY"
+    });
+    return fetch("https://api.nal.usda.gov/fdc/v1/foods/search?" + params.toString(), { headers: { Accept: "application/json" } })
+      .then(function (response) {
+        if (!response.ok) throw new Error("USDA respondeu com erro (" + response.status + "). Verifique a chave e tente novamente.");
+        return response.json();
+      }).then(function (data) {
+        const nutrientIds = { energy: 1008, protein: 1003, carbs: 1005, fat: 1004 };
+        return (data.foods || []).map(function (item) {
+          const values = {};
+          (item.foodNutrients || []).forEach(function (nutrient) {
+            const id = Number(nutrient.nutrientId || (nutrient.nutrient && nutrient.nutrient.id));
+            const value = nutrientNumber(nutrient.value);
+            Object.keys(nutrientIds).forEach(function (key) { if (id === nutrientIds[key] && isFinite(value)) values[key] = value; });
+          });
+          if (!item.description || !isFinite(values.energy) || !isFinite(values.protein) || !isFinite(values.carbs) || !isFinite(values.fat)) return null;
+          return normalizeRemoteFood({
+            id: "food_usda_" + String(item.fdcId),
+            name: item.description,
+            category: item.foodCategory || item.dataType || "USDA FoodData Central",
+            dataSource: "USDA FoodData Central",
+            sourceId: String(item.fdcId),
+            sourceUrl: "https://fdc.nal.usda.gov/food-details/" + encodeURIComponent(item.fdcId) + "/nutrients",
+            kcal: values.energy, p: values.protein, c: values.carbs, fat: values.fat
+          });
+        }).filter(Boolean);
+      });
+  }
+  function searchFoodSource(query) {
+    const q = String(query || "").trim();
+    const token = ++ui.foodRequestToken;
+    ui.foodRemoteQuery = q;
+    ui.foodRemoteLoading = true;
+    ui.foodRemoteError = "";
+    ui.foodRemoteResults = [];
+    const box = document.getElementById("food-results");
+    if (box) box.innerHTML = foodSourceResultsHTML(q);
+    const lookup = ui.foodSource === "off" ? searchOpenFoodFacts(q) : searchUSDA(q);
+    lookup.then(function (results) {
+      if (token !== ui.foodRequestToken || ui.foodSource === "tbca" || ui.foodSource === "taco") return;
+      ui.foodRemoteResults = results;
+      ui.foodRemoteLoading = false;
+      const resultsBox = document.getElementById("food-results");
+      if (resultsBox) resultsBox.innerHTML = foodSourceResultsHTML(q);
+    }).catch(function (error) {
+      if (token !== ui.foodRequestToken) return;
+      ui.foodRemoteLoading = false;
+      ui.foodRemoteError = error && error.message ? error.message : "Não foi possível consultar a fonte online.";
+      const resultsBox = document.getElementById("food-results");
+      if (resultsBox) resultsBox.innerHTML = foodSourceResultsHTML(q);
+    });
+  }
+  function persistRemoteFood(index) {
+    const food = ui.foodRemoteResults[Number(index)];
+    if (!food || !food.id || !food.name) { toast("Resultado da busca não está disponível. Busque novamente.", true); return; }
+    state.customFoods = state.customFoods || [];
+    let saved = state.customFoods.find(function (item) { return item.id === food.id; });
+    if (!saved) {
+      saved = Object.assign({}, food);
+      delete saved.custom;
+      state.customFoods.push(saved);
+    }
+    rebuildFoodMap();
+    saveState();
+    const ctx = ui.addFoodContext;
+    if (ctx) openFoodItemModal(ctx.planId, ctx.mealId, saved.id);
+  }
+  function parseFoodCSV(text) {
+    const firstLine = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/)[0] || "";
+    const delimiters = [";", "\t", ","];
+    const delimiter = delimiters.sort(function (a, b) {
+      return firstLine.split(b).length - firstLine.split(a).length;
+    })[0];
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    const input = String(text || "").replace(/^\uFEFF/, "");
+    for (let i = 0; i < input.length; i++) {
+      const ch = input[i];
+      if (ch === '"' && quoted && input[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = !quoted;
+      else if (ch === delimiter && !quoted) { row.push(cell); cell = ""; }
+      else if ((ch === "\n" || ch === "\r") && !quoted) {
+        if (ch === "\r" && input[i + 1] === "\n") i++;
+        row.push(cell); cell = "";
+        if (row.some(function (value) { return String(value).trim(); })) rows.push(row);
+        row = [];
+      } else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+  function importTacoCSV(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      const rows = parseFoodCSV(String(reader.result || ""));
+      function headerKey(value) { return norm(value).replace(/[^a-z0-9]/g, ""); }
+      function findHeaderIndex(headers, test) { return headers.findIndex(function (header) { return test(headerKey(header)); }); }
+      const headerRowIndex = rows.findIndex(function (row) {
+        const headers = row.map(headerKey);
+        return findHeaderIndex(headers, function (h) { return h.includes("descricao") || h.includes("alimento"); }) >= 0 &&
+          findHeaderIndex(headers, function (h) { return h.includes("energia") && h.includes("kcal"); }) >= 0 &&
+          findHeaderIndex(headers, function (h) { return h.includes("proteina"); }) >= 0 &&
+          findHeaderIndex(headers, function (h) { return h.includes("carboidrato"); }) >= 0 &&
+          findHeaderIndex(headers, function (h) { return h.includes("lipideo") || h.includes("gordura"); }) >= 0;
+      });
+      if (headerRowIndex < 0) { toast("Não encontrei as colunas de descrição, energia (kcal), proteína, carboidrato e lipídeos no CSV.", true); return; }
+      const headers = rows[headerRowIndex].map(headerKey);
+      const columns = {
+        name: findHeaderIndex(headers, function (h) { return h.includes("descricao") || h.includes("alimento"); }),
+        kcal: findHeaderIndex(headers, function (h) { return h.includes("energia") && h.includes("kcal"); }),
+        p: findHeaderIndex(headers, function (h) { return h.includes("proteina"); }),
+        c: findHeaderIndex(headers, function (h) { return h.includes("carboidrato"); }),
+        fat: findHeaderIndex(headers, function (h) { return h.includes("lipideo") || h.includes("gordura"); })
+      };
+      function numeric(value) {
+        const cleaned = String(value || "").trim().replace(/\s/g, "");
+        if (/^(tr|traco)$/i.test(norm(cleaned))) return 0;
+        if (!cleaned || /^(na|nd|[-—])$/i.test(norm(cleaned))) return null;
+        const normalized = cleaned.includes(",") && cleaned.includes(".")
+          ? cleaned.replace(/\./g, "").replace(",", ".")
+          : cleaned.replace(",", ".");
+        const result = Number(normalized);
+        return isFinite(result) ? result : null;
+      }
+      const foods = rows.slice(headerRowIndex + 1).map(function (row, index) {
+        const name = String(row[columns.name] || "").trim();
+        const kcal = numeric(row[columns.kcal]), p = numeric(row[columns.p]), c = numeric(row[columns.c]), fat = numeric(row[columns.fat]);
+        if (!name || kcal == null || p == null || c == null || fat == null) return null;
+        const idSuffix = (headerRowIndex + index + 1) + "_" + name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
+        return normalizeRemoteFood({
+          id: "food_taco_" + idSuffix,
+          name: name,
+          category: "TACO · NEPA/Unicamp",
+          dataSource: "TACO · NEPA/Unicamp",
+          sourceId: idSuffix,
+          sourceUrl: "https://www.nepa.unicamp.br/taco/tabela.php?ativo=tabela",
+          kcal: kcal, p: p, c: c, fat: fat
+        });
+      }).filter(Boolean);
+      if (!foods.length) { toast("O CSV foi lido, mas não encontrei linhas completas com macros numéricos.", true); return; }
+      state.customFoods = state.customFoods || [];
+      const existing = new Set(state.customFoods.map(function (food) { return food.id; }));
+      const fresh = foods.filter(function (food) { return !existing.has(food.id); });
+      state.customFoods = state.customFoods.concat(fresh);
+      rebuildFoodMap(); saveState();
+      ui.foodSource = "local";
+      ui.foodRemoteResults = []; ui.foodRemoteQuery = ""; ui.foodRemoteError = "";
+      refreshAddFoodBody();
+      toast(fresh.length + " alimento(s) TACO importado(s) para este navegador.");
+    };
+    reader.onerror = function () { toast("Não foi possível ler esse arquivo CSV.", true); };
+    reader.readAsText(file, "UTF-8");
+  }
   function foodResultsHTML(query) {
     const q = norm(query);
     const matches = allFoods().filter(function (f) {
@@ -1702,8 +1953,9 @@
       const unitLabel = f.unit === "ml" ? "100 ml" : (f.unit === "scoop" ? "1 scoop (" + scoopGrams(f) + "g)" : "100g");
       return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(f.name) +
         (f.custom ? ' <span class="badge badge-brand">meu</span>' : '') +
+        (f.dataSource ? ' <span class="badge badge-brand">' + esc(f.dataSource) + '</span>' : '') +
         (conflict.length ? ' <span class="badge badge-danger">' + icon("alert") + ' ' + esc(allergenLabelList(conflict)) + '</span>' : '') + '</div>' +
-        '<div class="item-sub">' + esc(f.category) + ' · ' + n(f.kcal, 0) + ' kcal/' + unitLabel + ' · ' + esc((f.portions || []).map(function (u) { return u.label; }).slice(0, 2).join(", ")) + '</div></div>' +
+        '<div class="item-sub">' + esc(f.category) + ' · ' + n(f.kcal, 0) + ' kcal/' + unitLabel + ' · ' + esc((f.portions || []).map(function (u) { return u.label; }).slice(0, 2).join(", ")) + foodSourceLinkHTML(f) + '</div></div>' +
         '<button type="button" class="btn btn-sm btn-soft" data-act="pick-food" data-food="' + esc(f.id) + '">Escolher</button></div>';
     }).join("") + '</div>';
   }
@@ -2620,6 +2872,14 @@
     },
     "add-food": function (el) { openAddFoodModal(el.dataset.plan, el.dataset.meal); },
     "food-tab": function (el) { ui.foodTab = el.dataset.tab; refreshAddFoodBody(); },
+    "food-source": function (el) {
+      ui.foodSource = el.dataset.source;
+      ui.foodRequestToken++;
+      ui.foodRemoteResults = []; ui.foodRemoteError = ""; ui.foodRemoteQuery = ""; ui.foodRemoteLoading = false;
+      refreshAddFoodBody();
+      if ((ui.foodSource === "off" || ui.foodSource === "usda") && ui.foodSearch.trim().length >= 2) searchFoodSource(ui.foodSearch);
+    },
+    "choose-remote-food": function (el) { persistRemoteFood(el.dataset.index); },
     "toggle-allergen": function (el) {
       const on = el.getAttribute("aria-pressed") === "true";
       el.setAttribute("aria-pressed", String(!on));
@@ -3316,6 +3576,11 @@
     });
     document.addEventListener("change", function (e) {
       const el = e.target;
+      if (el.id === "taco-csv-file" && el.files && el.files[0]) {
+        importTacoCSV(el.files[0]);
+        el.value = "";
+        return;
+      }
       if (el.id === "backup-file" && el.files && el.files[0]) {
         importBackupFile(el.files[0]);
         el.value = "";
@@ -3346,7 +3611,19 @@
       } else if (live === "food-search") {
         ui.foodSearch = el.value;
         const box = document.getElementById("food-results");
-        if (box) box.innerHTML = foodResultsHTML(ui.foodSearch);
+        if (ui.foodSource === "local") {
+          if (box) box.innerHTML = foodResultsHTML(ui.foodSearch);
+        } else if (ui.foodSource === "off" || ui.foodSource === "usda") {
+          ui.foodRequestToken++;
+          ui.foodRemoteResults = []; ui.foodRemoteError = ""; ui.foodRemoteQuery = ""; ui.foodRemoteLoading = false;
+          if (box) box.innerHTML = foodSourceResultsHTML(ui.foodSearch);
+          clearTimeout(ui._foodSearchTimer);
+          if (ui.foodSearch.trim().length >= 2) {
+            ui._foodSearchTimer = setTimeout(function () { searchFoodSource(ui.foodSearch); }, 350);
+          }
+        } else if (box) box.innerHTML = foodSourceResultsHTML(ui.foodSearch);
+      } else if (live === "usda-api-key") {
+        ui.usdaApiKey = el.value;
       } else if (el.id === "phrase-input") {
         ui.phraseText = el.value;
       } else if (el.form && el.form.dataset && el.form.dataset.form === "patient" && ["age", "height", "weight", "sex", "activityLevel"].includes(el.name)) {

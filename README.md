@@ -69,6 +69,12 @@ Qualquer hospedagem de arquivos estáticos serve este app — não precisa de ba
 | **Evolução** | Medições de peso, cintura, massa magra e gordura com gráfico, variações e opção de esconder o peso (modo tendência) |
 | **Mais** | Notas de consulta com **Anonimizar para IA**, Retornos, Pacotes, Pagamentos, Lista de compras, Configurações/Backup e aviso de privacidade |
 
+### Fontes de composição de alimentos
+
+Em `Plano → Adicionar alimento`, a busca pode consultar o banco local, Open Food Facts e USDA FoodData Central. O termo digitado é enviado somente à fonte escolhida; alimentos externos só entram no app depois de tocar em **Usar**, e ficam salvos no navegador com a fonte original. Open Food Facts é colaborativo, então confira o rótulo e a data. O USDA usa `DEMO_KEY` por padrão; uma chave opcional digitada na tela vale apenas durante a sessão e não é salva.
+
+A TBCA abre no site oficial para consulta, sem copiar ou redistribuir seus dados. A TACO pode ser importada de um CSV UTF-8 exportado da planilha oficial, desde que contenha as colunas de descrição, energia (kcal), proteína, carboidrato e lipídeos. A importação guarda os macros por 100 g localmente. Para ambas, confira preparo e porção comestível na fonte.
+
 ## Arquivos
 
 ```

@@ -705,6 +705,11 @@ h3 { letter-spacing: -.015em; }
 .ex-modal-item input[type="radio"] { accent-color: var(--ac); flex: none; }
 .ex-modal-item .exi-name { flex: 1; font-weight: 500; font-size: .94rem; }
 .ex-modal-item .exi-mus { font-size: .78rem; color: var(--dim); margin-top: 2px; display: block; }
+.food-source-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.food-source-tabs .btn[aria-pressed="true"] { color: var(--ice); }
+.food-api-key { margin-top: 10px; }
+.food-remote-results .item-main { min-width: 0; }
+.food-remote-results .item-sub { line-height: 1.5; }
 
 /* ---------- PDF de entrega ao paciente ---------- */
 @page { size: A4; margin: 18mm 16mm 20mm; }
