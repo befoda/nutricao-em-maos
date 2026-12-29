@@ -1,17 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
-  <defs>
-    <radialGradient id="glow" cx="30%" cy="22%" r="75%">
-      <stop offset="0" stop-color="#63efb0" stop-opacity=".28"/>
-      <stop offset="1" stop-color="#63efb0" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#16202a"/>
-      <stop offset="1" stop-color="#05070b"/>
-    </linearGradient>
-  </defs>
-  <rect width="192" height="192" rx="42" fill="url(#glass)"/>
-  <rect width="192" height="192" rx="42" fill="url(#glow)"/>
-  <rect x="2" y="2" width="188" height="188" rx="40" fill="none" stroke="#ffffff" stroke-opacity=".18" stroke-width="3"/>
-  <path d="M58 134V58l76 76V58" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="138" cy="54" r="6" fill="#63efb0"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="nutriOS"><defs>
+<linearGradient id="tileLighti" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".55" stop-color="#ffffff" stop-opacity=".62"/><stop offset="1" stop-color="#e3e3e0" stop-opacity=".8"/></linearGradient>
+<linearGradient id="tileDarki" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2b2b"/><stop offset=".55" stop-color="#111111"/><stop offset="1" stop-color="#000000"/></linearGradient>
+<linearGradient id="sheeni" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".9"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+</defs><rect x="28" y="28" width="456" height="456" rx="132" fill="url(#tileLighti)" stroke="rgba(17,17,17,.14)" stroke-width="3"/>
+<circle cx="256" cy="256" r="172" fill="#111111"/>
+<path d="M332 138 C344 242 302 332 204 356 C184 258 240 172 332 138 Z" fill="#ffffff"/>
+<path d="M216 344 C258 276 294 214 322 156" fill="none" stroke="#111111" stroke-width="15" stroke-linecap="round"/>
+<path d="M138 312 C164 366 214 392 248 394" fill="none" stroke="#ffffff" stroke-width="27" stroke-linecap="round"/><path d="M374 312 C348 366 298 392 264 394" fill="none" stroke="#ffffff" stroke-width="27" stroke-linecap="round"/></svg>
