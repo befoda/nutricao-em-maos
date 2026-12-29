@@ -2649,7 +2649,7 @@
     "open-plan": function (el) {
       const pl = getPlan(el.dataset.id);
       if (!pl) return;
-      ui.tab = "plano"; ui.sub = null; ui.planId = pl.id; ui.selectedPlanPatient = pl.patientId; render();
+      ui.tab = "plano"; ui.sub = null; ui.planId = pl.id; ui.patientId = pl.patientId; ui.selectedPlanPatient = pl.patientId; render();
     },
     "manage-plan": function (el) { openManagePlanModal(el.dataset.id); },
     "duplicate-plan": function (el) {
@@ -3054,6 +3054,21 @@
     }
   };
 
+  function validateCPF(cpf) {
+    cpf = String(cpf).replace(/[^\d]/g, "");
+    if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
+    let sum = 0, rem;
+    for (let i = 0; i < 9; i++) sum += parseInt(cpf.charAt(i)) * (10 - i);
+    rem = (sum * 10) % 11;
+    if (rem === 10 || rem === 11) rem = 0;
+    if (rem !== parseInt(cpf.charAt(9))) return false;
+    sum = 0;
+    for (let i = 0; i < 10; i++) sum += parseInt(cpf.charAt(i)) * (11 - i);
+    rem = (sum * 10) % 11;
+    if (rem === 10 || rem === 11) rem = 0;
+    return rem === parseInt(cpf.charAt(10));
+  }
+
   function validateRequired(form, names) {
     clearInvalid(form);
     for (let i = 0; i < names.length; i++) {
@@ -3119,6 +3134,8 @@
       closeModal(); saveState(); render(); toast("Consulta salva.");
     } else if (kind === "patient") {
       if (!validateRequired(form, ["name", "age"])) return;
+      const cpf = String(form.elements.cpf.value || "").trim();
+      if (cpf && !validateCPF(cpf)) { markInvalid(form, "cpf"); toast("CPF inválido.", true); return; }
       const age = formNum(form, "age");
       const height = formNum(form, "height");
       const weight = formNum(form, "weight");
