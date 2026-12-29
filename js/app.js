@@ -1054,23 +1054,24 @@
       '<div class="treino-grupos" style="gap:6px">' + grupoIds.map(function (g) {
         return '<button type="button" class="treino-chip" data-act="treino-grupo-sel" data-grupo="' + esc(g) + '">' + esc(g) + '</button>';
       }).join('') + '</div></div>';
-    body += '<div id="treino-grupo-lista" style="max-height:40vh;overflow-y:auto;margin-bottom:10px"></div>';
-    body += '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="add-session" data-id="' + esc(w.id) + '">+ Sessão</button></div></div>';
+    body += '<div id="treino-grupo-lista" style="max-height:44vh;overflow-y:auto;margin-bottom:10px"></div>';
+    body += '<div class="row" style="gap:8px"><button type="button" class="btn btn-sm btn-soft" data-act="add-session" data-id="' + esc(w.id) + '">+ Sessão</button>' +
+      '<button type="button" class="btn btn-sm btn-secondary" data-act="close-modal">Concluir</button></div></div>';
 
-    const wrap = openModal('Exercícios — ' + w.name, body,
-      '<button type="button" class="btn btn-secondary" data-act="close-modal">Concluir</button>');
+    const wrap = openModal('Exercícios — ' + w.name, body, '');
 
     var curGrupo = grupoIds[0];
     function renderGrupo(g) {
       curGrupo = g;
       var box = document.getElementById('treino-grupo-lista');
       var its = (grupos[g] || []).map(function (e) {
-        var ja = false;
-        (w.sessions || []).forEach(function (s) { (s.exercises || []).forEach(function (ex) { if (ex.delavierId === e.id) ja = true; }); });
+        var ja = false, jaEx = null;
+        (w.sessions || []).forEach(function (s) { (s.exercises || []).forEach(function (ex) { if (ex.delavierId === e.id) { ja = true; jaEx = ex; } }); });
         return '<div class="ex-modal-item" data-act="treino-add-ex" data-id="' + esc(e.id) + '" data-w="' + esc(w.id) + '">' +
-          '<div><div class="exi-name">' + esc(e.name) + (ja ? ' <span class="badge badge-ok">adicionado</span>' : '') + '</div>' +
+          '<div style="flex:1"><div class="exi-name">' + esc(e.name) + (ja ? ' <span class="badge badge-ok">adicionado</span>' : '') + '</div>' +
           '<span class="exi-mus">' + esc(e.musculos) + '</span>' +
           '<div class="tiny" style="margin-top:2px;color:var(--dim)">' + esc(e.equipamento) + ' · ' + esc(e.series) + 'x' + esc(e.reps) + ' · descanso ' + esc(e.descanso) + '</div></div>' +
+          (ja ? '<button type="button" class="btn btn-sm btn-soft" data-act="treino-edit-ex" data-id="' + esc(e.id) + '" data-w="' + esc(w.id) + '" data-exid="' + esc(jaEx.id) + '">Editar séries</button>' : '') +
           '</div>';
       }).join('');
       box.innerHTML = its ? '<div class="ex-modal-list">' + its + '</div>' : '<div class="small muted">Sem exercícios neste grupo.</div>';
@@ -1093,8 +1094,14 @@
         var exists = (sess.exercises || []).find(function (ex) { return ex.delavierId === e.id; });
         if (exists) { toast('Já adicionado nesta sessão.'); return; }
         sess.exercises = sess.exercises || [];
-        sess.exercises.push({ id: uid('we'), name: e.name, delavierId: e.id, sets: e.series, reps: e.reps, load: '', descanso: e.descanso, notes: e.notes || '' });
-        saveState(); render(); closeModal(); toast('Exercício adicionado.');
+        var newex = { id: uid('we'), name: e.name, delavierId: e.id, sets: e.series, reps: e.reps, load: '', descanso: e.descanso, notes: e.notes || '' };
+        sess.exercises.push(newex);
+        saveState(); renderGrupo(curGrupo); toast('Exercício adicionado.');
+        openEditExerciseModal(w.id, sess.id, newex.id);
+        return;
+      }
+      if (el.dataset.act === 'treino-edit-ex') {
+        openEditExerciseModal(el.dataset.w, null, el.dataset.exid);
         return;
       }
     }, true);
@@ -2273,41 +2280,85 @@
 
   function planPrintHTML(plan) {
     const c = cfg(), patient = getPatient(plan.patientId), t = planTotals(plan), target = plan.target || {};
+    const brand = "#2f5f4a";
+    const brandLight = "#edf4ef";
+    const brandBorder = "#d6e4da";
+    const textDark = "#1a1a1a";
+    const textMuted = "#555";
+    const bgLight = "#f6faf7";
+
     let meals = "";
     (plan.meals || []).forEach(function (m) {
       const mt = mealTotals(m);
-      meals += '<section class="meal"><h2>' + esc(m.name) + '</h2>';
-      if (!(m.items || []).length) meals += '<p class="muted">Sem alimentos cadastrados.</p>';
-      else {
-        meals += '<table><thead><tr><th>Alimento</th><th>Quantidade</th><th>Medida caseira</th><th>Kcal</th><th>P</th><th>C</th><th>G</th></tr></thead><tbody>';
+      meals += '<section class="meal" style="page-break-inside:avoid;"><h2>' + esc(m.name) + '</h2>';
+      if (!(m.items || []).length) {
+        meals += '<p class="muted" style="font-style:italic">Sem alimentos cadastrados nesta refeição.</p>';
+      } else {
+        meals += '<table><thead><tr><th style="width:34%">Alimento</th><th style="width:14%">Quantidade</th><th style="width:20%">Medida caseira</th><th style="width:10%">Kcal</th><th style="width:7%">P</th><th style="width:7%">C</th><th style="width:8%">G</th></tr></thead><tbody>';
         (m.items || []).forEach(function (it) {
           const f = FOOD_MAP[it.foodId]; if (!f) return;
           const mm = itemMacros(it);
-          meals += '<tr><td>' + esc(f.name) + (it.flagged ? ' <strong>[ALÉRGENO]</strong>' : '') + '</td><td>' + n(it.grams, 0) + ' g</td><td>' + esc(bestMeasure(f, it.grams)) + '</td><td>' + n(mm.kcal, 0) + '</td><td>' + n(mm.p, 1) + '</td><td>' + n(mm.c, 1) + '</td><td>' + n(mm.fat, 1) + '</td></tr>';
+          meals += '<tr>' +
+            '<td>' + esc(f.name) + (it.flagged ? ' <strong style="color:#b0403f">[ALÉRGENO]</strong>' : '') + '</td>' +
+            '<td>' + n(it.grams, 0) + ' g</td>' +
+            '<td>' + esc(bestMeasure(f, it.grams)) + '</td>' +
+            '<td style="text-align:right">' + n(mm.kcal, 0) + '</td>' +
+            '<td style="text-align:right">' + n(mm.p, 1) + '</td>' +
+            '<td style="text-align:right">' + n(mm.c, 1) + '</td>' +
+            '<td style="text-align:right">' + n(mm.fat, 1) + '</td>' +
+            '</tr>';
         });
-        meals += '</tbody></table><p class="sub">Total: ' + n(mt.kcal, 0) + ' kcal · P ' + n(mt.p, 1) + ' g · C ' + n(mt.c, 1) + ' g · G ' + n(mt.fat, 1) + ' g</p>';
+        meals += '</tbody></table>' +
+          '<div class="meal-total" style="margin-top:4pt;padding:6pt 8pt;background:' + brandLight + ';border:1px solid ' + brandBorder + ';border-radius:4pt;color:' + brand + ';font-weight:600;font-size:9.5pt">' +
+          'Total da refeição: <strong>' + n(mt.kcal, 0) + ' kcal</strong> · P <strong>' + n(mt.p, 1) + ' g</strong> · C <strong>' + n(mt.c, 1) + ' g</strong> · G <strong>' + n(mt.fat, 1) + ' g</strong>' +
+          '</div>';
       }
       meals += '</section>';
     });
+
     return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>' + esc(plan.name) + '</title><style>' +
-      '@page{size:A4;margin:16mm}body{font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;font-size:11pt;line-height:1.45;margin:0}' +
-      'h1{font-size:20pt;margin:0 0 4pt}h2{font-size:12pt;margin:14pt 0 6pt;color:#2f5f4a}p{margin:0 0 6pt}' +
-      '.head{border-bottom:2px solid #2f5f4a;padding-bottom:10pt;margin-bottom:10pt}.muted,.sub{color:#555;font-size:9.5pt}' +
-      'table{width:100%;border-collapse:collapse;margin:6pt 0}th,td{border:1px solid #cfd8d2;padding:5pt 6pt;text-align:left;font-size:9.5pt;vertical-align:top}th{background:#edf4ef}' +
-      '.totals{background:#f6faf7;border:1px solid #d6e4da;padding:10pt;border-radius:6pt;margin:10pt 0}.kpi{font-size:14pt;font-weight:700}' +
-      '.footer{margin-top:16pt;padding-top:8pt;border-top:1px solid #d6d6d6;color:#555;font-size:9pt}' +
-      '@media print{.no-print{display:none}}.no-print{margin:0 0 12pt 0}' +
+      '@page{size:A4;margin:18mm 16mm 20mm;@bottom-center{content:"Página " counter(page) " de " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#888}}' +
+      'body{font-family:"Segoe UI",Arial,Helvetica,sans-serif;color:' + textDark + ';font-size:10.5pt;line-height:1.5;margin:0}' +
+      'h1{font-size:22pt;font-weight:700;margin:0 0 2pt;letter-spacing:-.02em;color:' + brand + '}' +
+      'h2{font-size:12pt;font-weight:600;margin:16pt 0 6pt;color:' + brand + ';border-bottom:1px solid ' + brandBorder + ';padding-bottom:3pt}' +
+      'p{margin:0 0 5pt}.sub{color:' + textMuted + ';font-size:9pt}' +
+      '.head{border-bottom:2.5pt solid ' + brand + ';padding-bottom:12pt;margin-bottom:14pt}' +
+      '.head .prof{font-size:13pt;color:' + textDark + '}' +
+      '.head .role{color:' + textMuted + ';font-size:9.5pt}' +
+      '.head .meta{margin-top:6pt;font-size:9.5pt}' +
+      '.totals{background:' + bgLight + ';border:1.5pt solid ' + brandBorder + ';padding:12pt 14pt;border-radius:6pt;margin:12pt 0}' +
+      '.kpi{font-size:17pt;font-weight:800;color:' + brand + ';margin-bottom:4pt}' +
+      '.kpi-sub{font-size:9.5pt;color:' + textMuted + '}' +
+      '.meta-box{margin-top:4pt;padding:8pt 10pt;background:#fff;border:1pt solid ' + brandBorder + ';border-radius:4pt;font-size:9pt}' +
+      '.meta-box .row{margin:2pt 0}' +
+      '.meal{margin-bottom:14pt}' +
+      '.meal h2{font-size:11.5pt;color:' + brand + '}' +
+      '.meal p.muted{color:' + textMuted + ';font-size:9pt;font-style:italic}' +
+      'table{width:100%;border-collapse:collapse;margin:6pt 0}' +
+      'th,td{border:1pt solid ' + brandBorder + ';padding:5pt 7pt;text-align:left;font-size:9pt;vertical-align:top}' +
+      'th{background:' + brandLight + ';color:' + brand + ';font-weight:700;text-transform:uppercase;font-size:8pt;letter-spacing:.04em}' +
+      'tr:nth-child(even) td{background:#fbfdfe}' +
+      '.meal-total{margin-top:4pt}' +
+      '.footer{margin-top:20pt;padding-top:10pt;border-top:1.5pt solid ' + brandBorder + ';color:' + textMuted + ';font-size:8.5pt;line-height:1.5}' +
+      '.footer .disclaimer{font-style:italic}' +
+      '@media print{.no-print{display:none}}' +
       '</style></head><body>' +
-      '<div class="no-print"><button onclick="window.print()" style="padding:10px 16px;font-size:14px">Salvar / Imprimir PDF</button></div>' +
-      '<div class="head"><h1>' + esc(plan.name) + '</h1>' +
-      '<p><strong>' + esc(c.professionalName) + '</strong>' + (c.professionalRole ? ' · ' + esc(c.professionalRole) : '') + '</p>' +
-      '<p>Paciente: <strong>' + esc(patient ? patient.name : "—") + '</strong> · Emitido em ' + esc(dateBR(todayISO())) + '</p></div>' +
-      '<div class="totals"><div class="kpi">' + n(t.kcal, 0) + ' kcal / dia</div>' +
-      '<p>Proteínas ' + n(t.p, 1) + ' g · Carboidratos ' + n(t.c, 1) + ' g · Gorduras ' + n(t.fat, 1) + ' g</p>' +
-      (target.kcal ? '<p class="sub">Meta: ' + n(target.kcal, 0) + ' kcal · P ' + n(target.p, 0) + ' g · C ' + n(target.c, 0) + ' g · G ' + n(target.f, 0) + ' g</p>' : '') +
-      '</div>' + meals +
-      '<div class="footer">Documento gerado por ' + esc(c.professionalName) + ' como apoio ao acompanhamento nutricional. Material educativo/de apoio — não substitui avaliação profissional individualizada.</div>' +
+      '<div class="head">' +
+      '<h1>' + esc(plan.name) + '</h1>' +
+      '<p class="prof"><strong>' + esc(c.professionalName) + '</strong>' + (c.professionalRole ? ' <span class="role">· ' + esc(c.professionalRole) + '</span>' : '') + '</p>' +
+      '<p class="meta">Paciente: <strong>' + esc(patient ? patient.name : "—") + '</strong> · Emitido em ' + esc(dateBR(todayISO())) + '</p>' +
+      '</div>' +
+      '<div class="totals">' +
+      '<div class="kpi">' + n(t.kcal, 0) + ' kcal / dia</div>' +
+      '<div class="kpi-sub">Proteínas <strong>' + n(t.p, 1) + ' g</strong> · Carboidratos <strong>' + n(t.c, 1) + ' g</strong> · Gorduras <strong>' + n(t.fat, 1) + ' g</strong></div>' +
+      (target.kcal ? '<div class="kpi-sub" style="margin-top:3pt">Meta: <strong>' + n(target.kcal, 0) + ' kcal</strong> · P <strong>' + n(target.p, 0) + ' g</strong> · C <strong>' + n(target.c, 0) + ' g</strong> · G <strong>' + n(target.f, 0) + ' g</strong></div>' : '') +
+      '</div>' +
+      meals +
+      '<div class="footer">' +
+      '<p><strong>Prescrita por:</strong> ' + esc(c.professionalName) + (c.professionalRole ? ' — ' + esc(c.professionalRole) : '') + '</p>' +
+      '<p class="disclaimer">Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada. Quantidades e valores podem ser ajustados conforme a evolução do paciente.</p>' +
+      '</div>' +
       '</body></html>';
   }
   function printPlanPDF(plan) {
