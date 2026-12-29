@@ -1247,3 +1247,42 @@ input[type="date"], input[type="time"], input[type="tel"], select, textarea {
 @media (prefers-reduced-transparency: reduce) {
   .scene .photo { animation: none; }
 }
+
+/* ==========================================================================
+   v15 — reordenar exercícios com o toque (alça de arrastar)
+   Só a alça captura o gesto (touch-action:none); o resto da tela rola normal.
+   ========================================================================== */
+.ex-reorder-hint { margin: -2px 0 8px; }
+.treino-ex-list { position: relative; }
+.ex-drag-handle {
+  flex: none; width: 44px; min-width: 44px; height: 52px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: .9rem; cursor: grab;
+  background: rgba(17, 17, 17, .05); color: var(--dim, #666);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  touch-action: none; /* o dedo na alça arrasta, não rola a página */
+  -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+.ex-drag-handle svg { width: 14px; height: 22px; fill: currentColor; pointer-events: none; }
+.ex-drag-handle:active { cursor: grabbing; background: #111; color: #fff; transform: scale(.96); }
+.ex-drag-handle:focus-visible { outline: 2px solid #111; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .ex-drag-handle:hover { background: rgba(17, 17, 17, .1); color: #111; }
+}
+.treino-ex-card.is-dragging {
+  position: relative; z-index: 6; will-change: transform;
+  transition: box-shadow 160ms ease; /* transform segue o dedo sem atraso */
+  box-shadow: inset 0 0 0 1px rgba(17, 17, 17, .22), 0 1.1rem 2.2rem rgba(17, 17, 17, .22);
+  background: rgba(255, 255, 255, .92);
+}
+.treino-ex-card.is-shifted { transition: transform 180ms var(--ease-fluid, ease); will-change: transform; }
+.treino-ex-list.is-reordering .treino-ex-card:not(.is-dragging) { transition: transform 180ms var(--ease-fluid, ease); }
+body.ex-reordering { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+body.ex-reordering .treino-ex-card:hover { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .treino-ex-card.is-shifted,
+  .treino-ex-list.is-reordering .treino-ex-card:not(.is-dragging),
+  .ex-drag-handle { transition: none !important; }
+}
