@@ -961,3 +961,35 @@ input:focus, select:focus, textarea:focus { box-shadow: inset 0 0 0 1.5px rgba(1
     background: #f7f7f5;
   }
 }
+
+/* ---------- grupos musculares: redesign preto/branco vidro (29/12/2026) ---------- */
+.illustration-backdrop { fill: rgba(255,255,255,.82); stroke: rgba(17,17,17,.14); }
+.illustration-ring { fill: none; stroke: rgba(17,17,17,.10); stroke-width: 1; stroke-dasharray: 2 3; }
+.figure-head { fill: #d9d9d6; stroke: #222; stroke-width: 1.4; }
+.figure-body { fill: #e7e7e3; stroke: #222; stroke-width: 1.4; stroke-linejoin: round; }
+.figure-detail { fill: none; stroke: rgba(17,17,17,.28); stroke-width: 1.1; stroke-linecap: round; }
+.muscle-highlight { fill: #111; opacity: 1; }
+.muscle-secondary { fill: #8f8f8c; opacity: .9; }
+.muscle-line { fill: none; stroke: rgba(255,255,255,.75); stroke-width: 1.1; stroke-linecap: round; }
+.muscle-stroke { stroke: #111; }
+.exercise-illustration { width: 56px; height: 56px; filter: drop-shadow(0 .35rem .8rem rgba(17,17,17,.14)); }
+.treino-grupos { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.treino-chip-card {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-height: 118px; padding: 10px 6px 8px; border-radius: 1.4rem; white-space: normal;
+  background: linear-gradient(180deg, rgba(255,255,255,.92), rgba(255,255,255,.68));
+  box-shadow: inset 0 0 0 1px var(--hair), 0 .6rem 1.4rem rgba(17,17,17,.08);
+  transition: transform 140ms var(--ease-out), box-shadow 160ms ease;
+}
+.treino-chip-card .exercise-illustration { width: 68px; height: 68px; }
+.treino-chip-card:hover { transform: translateY(-2px); }
+.treino-chip-card:active { transform: scale(.97); }
+.treino-chip-name { font-weight: 650; color: var(--ice); font-size: .86rem; line-height: 1.15; }
+.treino-chip-count { font-size: .7rem; color: var(--dim); }
+.treino-chip-mini { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 4px; }
+.treino-chip-mini .exercise-illustration { width: 34px; height: 34px; filter: none; }
+@media (max-width: 480px) {
+  .treino-grupos { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .treino-chip-card { min-height: 106px; }
+  .treino-chip-card .exercise-illustration { width: 58px; height: 58px; }
+}
