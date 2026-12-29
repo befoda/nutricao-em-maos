@@ -993,3 +993,257 @@ input:focus, select:focus, textarea:focus { box-shadow: inset 0 0 0 1.5px rgba(1
   .treino-chip-card { min-height: 106px; }
   .treino-chip-card .exercise-illustration { width: 58px; height: 58px; }
 }
+
+
+/* ==========================================================================
+   FLUIDO v14 — 29/12/2026: movimento + responsivo notebook/celular/tablet
+   Camada visual apenas, sobre o redesign branco/preto e os grupos
+   musculares. Nenhum seletor, layout ou comportamento removido; nenhuma
+   regra de função (data-act, estados, modais, treino, PDF) alterada.
+   Anima só transform/opacity (GPU), durações curtas, e tudo desliga em
+   prefers-reduced-motion. Entrada escalonada vem de js/motion.js
+   (classe .motion-rise) e só dispara em troca de tela.
+   ========================================================================== */
+
+:root {
+  --motion-fast: 140ms;
+  --motion-med: 240ms;
+  --motion-slow: 420ms;
+  --ease-spring: cubic-bezier(.34, 1.4, .64, 1);
+  --ease-fluid: cubic-bezier(.22, 1, .36, 1);
+}
+
+html { scroll-behavior: smooth; }
+body { overscroll-behavior-y: none; }
+
+/* ---------- entrada de tela (motion.js) ---------- */
+@keyframes motion-rise {
+  from { opacity: 0; transform: translateY(14px) scale(.995); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.motion-rise {
+  animation: motion-rise var(--motion-slow) var(--ease-fluid) both;
+  animation-delay: var(--motion-delay, 0ms);
+  will-change: transform, opacity;
+}
+
+/* ---------- cena: deriva lenta, quase imperceptível ---------- */
+@keyframes scene-drift {
+  from { transform: scale(1.03) translate3d(0, 0, 0); }
+  to   { transform: scale(1.07) translate3d(-1.2%, -1%, 0); }
+}
+.scene .photo { animation: scene-drift 36s ease-in-out infinite alternate; will-change: transform; }
+
+/* ---------- navegação: pílula viva ---------- */
+.bottom-nav { transition: box-shadow var(--motion-med) ease; }
+.nav-item {
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease,
+              transform var(--motion-fast) var(--ease-spring), box-shadow var(--motion-med) ease;
+}
+.nav-item svg { transition: transform var(--motion-med) var(--ease-spring); }
+.nav-item[aria-current="page"] svg { transform: translateY(-1px) scale(1.08); }
+.nav-item:active { transform: scale(.93); }
+
+/* ---------- botões e controles: resposta imediata, sem exagero ---------- */
+.btn, .icon-btn, .shortcut, .tab, .check-chip, .status-btn, .segmented button, .treino-chip {
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease,
+              box-shadow var(--motion-med) ease, transform var(--motion-fast) var(--ease-spring);
+}
+/* suaviza o scale(.94) !important da camada antiga: firme, não borracha */
+.btn:active, .icon-btn:active, .tab:active, .shortcut:active,
+.check-chip:active, .status-btn:active, .segmented button:active {
+  transform: scale(.965) !important;
+}
+.btn svg, .shortcut svg, .menu-card > svg { transition: transform var(--motion-med) var(--ease-spring); }
+input[type="search"], input[type="text"], input[type="number"], input[type="email"],
+input[type="date"], input[type="time"], input[type="tel"], select, textarea {
+  transition: box-shadow var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+.dash-ask { transition: box-shadow var(--motion-med) ease, transform var(--motion-med) var(--ease-fluid); }
+.dash-ask:focus-within { transform: translateY(-1px); }
+.dash-results { animation: motion-rise var(--motion-med) var(--ease-fluid) both; }
+.quick-row, .list-item, .food-row, .shopping-item { transition: background-color var(--motion-fast) ease, opacity var(--motion-med) ease; }
+.shopping-item.done { opacity: .62; }
+.shopping-item input[type="checkbox"] { transition: transform var(--motion-fast) var(--ease-spring); }
+.shopping-item input[type="checkbox"]:active { transform: scale(1.18); }
+
+/* ---------- cards: elevação só onde há mouse de verdade ---------- */
+.card, .stat, .menu-card, .dash-panel, .theme-option, .treino-ex-card, .treino-chip-card {
+  transition: transform var(--motion-med) var(--ease-fluid), box-shadow var(--motion-med) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .stat:hover, .menu-card:hover, .theme-option:hover { transform: translateY(-3px); }
+  .card:hover, .dash-panel:hover { transform: translateY(-2px); }
+  .treino-ex-card:hover { transform: translateY(-2px); box-shadow: var(--lit), var(--glass-shadow); }
+  .treino-chip-card:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--hair), 0 1rem 2rem rgba(17, 17, 17, .14); }
+  .treino-chip-card:hover .exercise-illustration { transform: scale(1.06); }
+  .btn:hover svg, .shortcut:hover svg { transform: translateY(-1px); }
+  .menu-card:hover > svg { transform: translateX(3px); }
+  .nav-item:not([aria-current="page"]):hover { background: rgba(17, 17, 17, .06); color: var(--ice); }
+  .nav-item:not([aria-current="page"]):hover svg { transform: translateY(-2px); }
+  .list-item:hover, .food-row:hover { background: rgba(17, 17, 17, .03); }
+}
+.menu-card:active, .stat:active { transform: scale(.985); }
+.exercise-illustration { transition: transform var(--motion-med) var(--ease-spring); }
+.avatar, .menu-card .menu-icon, .ghost-empty .empty-icon, .treino-empty .empty-icon {
+  transition: transform var(--motion-med) var(--ease-spring);
+}
+@media (hover: hover) and (pointer: fine) {
+  .menu-card:hover .menu-icon, .list-item:hover .avatar { transform: scale(1.06) rotate(-2deg); }
+}
+
+/* ---------- progresso e gráfico ---------- */
+@keyframes progress-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.progress > span {
+  transform-origin: left center;
+  animation: progress-grow 700ms var(--ease-fluid) both;
+  transition: width var(--motion-slow) var(--ease-fluid);
+}
+.chart-wrap svg { animation: motion-rise var(--motion-slow) var(--ease-fluid) both; }
+
+/* ---------- modal e toast: mola curta ---------- */
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(28px) scale(.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.modal-backdrop { animation: fade-in var(--motion-med) ease both; }
+.modal { animation: modal-in 320ms var(--ease-fluid) both; }
+.toast { animation: toast-in 300ms var(--ease-spring) both; }
+.ex-modal-item { transition: background-color var(--motion-fast) ease, transform var(--motion-fast) var(--ease-spring); }
+.ex-modal-item:active { transform: scale(.98); }
+
+/* ---------- rolagem macia nas faixas horizontais ---------- */
+.tabs, .segmented, .ex-modal-groups .treino-grupos, .chart-wrap {
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+}
+.modal-body, .ex-modal-body, .doc-preview { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+/* ---------- base anti-overflow (os três tamanhos) ---------- */
+.view, .dash-col, .item-main, .food-main, .exercise-details { min-width: 0; }
+.view img, .view svg { max-width: 100%; }
+.item-title, .food-name, .ex-title { overflow-wrap: anywhere; }
+.grid-2 > *, .grid-3 > *, .stat-grid > *, .macro-strip > * { min-width: 0; }
+
+/* ==========================================================================
+   CELULAR (até 600px) — uma mão, polegar, nada cortado
+   ========================================================================== */
+@media (max-width: 600px) {
+  .view { padding: 12px 14px calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 26px); }
+  .topbar { padding-left: 14px; padding-right: 14px; }
+  .hero-greeting { padding-top: 10px; margin-bottom: 12px; }
+  .hero-greeting h1 { font-size: clamp(2.1rem, 10.5vw, 2.9rem); }
+  .dash-ask { padding-left: 14px; }
+  .dash-ask input[type="search"] { font-size: 1rem; } /* >=16px: iOS não dá zoom */
+  input[type="search"], input[type="text"], input[type="number"], input[type="email"],
+  input[type="date"], input[type="time"], input[type="tel"], select, textarea { font-size: 16px; }
+  .stat-grid { gap: 8px; }
+  .stat { padding: 12px 13px; min-height: 92px; }
+  .stat .stat-value { font-size: 1.8rem; }
+  .dash-panel { padding: 15px; }
+  .dash-kcal { font-size: 1.95rem; }
+  .macro-box { padding: 8px; }
+  .macro-box .macro-val { font-size: .92rem; }
+  .card { padding: 14px; }
+  .section { margin-bottom: 18px; }
+  .bottom-nav { left: 10px; right: 10px; }
+  .nav-item { font-size: .7rem; }
+  .modal { max-height: 94dvh; }
+  .modal-head, .modal-body { padding-left: 15px; padding-right: 15px; }
+  .toast-root { left: 14px; right: 14px; }
+  .toast { width: auto; max-width: 100%; text-align: center; }
+  /* formulário em 2 colunas só se couber de verdade */
+  .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}
+@media (max-width: 420px) {
+  .grid-2 { grid-template-columns: 1fr; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* KPI continua 2 */
+  .macro-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .hero-actions .btn, .dash-shortcuts .shortcut { flex: 1 1 auto; justify-content: center; }
+  .food-actions .icon-btn { min-width: 38px; min-height: 38px; }
+}
+/* celular deitado: nav e hero enxutos, conteúdo respira */
+@media (max-height: 480px) and (orientation: landscape) and (max-width: 899px) {
+  :root { --nav-h: 62px; }
+  .hero-greeting h1 { font-size: 2rem; margin: 2px 0 8px; }
+  .hero-greeting { padding-top: 4px; }
+  .nav-item { min-height: 48px; }
+  .modal { max-height: 96dvh; }
+}
+
+/* ==========================================================================
+   TABLET (601–899px retrato / paisagem curta) — nem celular esticado,
+   nem notebook apertado: 2 colunas onde ajuda, nav embaixo centrada
+   ========================================================================== */
+@media (min-width: 601px) and (max-width: 899px) {
+  .view { padding: 18px 26px calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 34px); }
+  .topbar { padding-left: 26px; padding-right: 26px; }
+  .hero-greeting { padding-top: 20px; }
+  .hero-greeting h1 { font-size: clamp(2.9rem, 6.5vw, 3.6rem); }
+  .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .dash-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; gap: 14px; }
+  .menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bottom-nav { max-width: 680px; }
+  .modal-backdrop { align-items: center; padding: 24px; }
+  .modal { border-radius: var(--r-lg); max-height: 90dvh; max-width: 660px; }
+  .treino-grupos { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  .theme-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}
+
+/* ==========================================================================
+   NOTEBOOK (900px+) — trilho lateral já existe; aqui ele ganha fluidez
+   e o conteúdo para de esticar em tela larga
+   ========================================================================== */
+@media (min-width: 900px) {
+  .bottom-nav { transition: box-shadow var(--motion-med) ease, transform var(--motion-med) var(--ease-fluid); }
+  .nav-item { transition: background-color var(--motion-med) ease, color var(--motion-med) ease,
+                           transform var(--motion-fast) var(--ease-spring), box-shadow var(--motion-med) ease; }
+  .view { padding-bottom: 64px; }
+  .dash-panel { padding: 20px; }
+  .stat { min-height: 108px; }
+}
+@media (min-width: 900px) and (max-width: 1180px) {
+  /* notebook pequeno / tablet paisagem: trilho mais fino, grade viva */
+  .bottom-nav { width: 80px; left: 14px; top: 14px; bottom: 14px; }
+  .topbar { padding-left: calc(108px + 1.5rem); padding-right: 24px; }
+  .view { padding-left: calc(108px + 1.5rem); padding-right: 24px; }
+  .hero-greeting h1 { font-size: 3.4rem; }
+  .dash-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+}
+@media (min-width: 1280px) {
+  .view, .topbar { max-width: 1380px; }
+  .hero-greeting h1 { font-size: 4.2rem; }
+  .stat .stat-value { font-size: 2.3rem; }
+}
+
+/* ---------- toque: alvo mínimo confortável ---------- */
+@media (pointer: coarse) {
+  .btn-sm, .shortcut, .tab, .check-chip, .status-btn, .segmented button { min-height: 44px; }
+  .food-actions .icon-btn { min-width: 44px; min-height: 44px; }
+  .shopping-item { min-height: 52px; }
+}
+
+/* ---------- desempenho: vidro mais leve no celular ---------- */
+@media (max-width: 760px) {
+  .glass, .card, .stat, .ghost-empty, .theme-option, .menu-card, .doc-preview {
+    -webkit-backdrop-filter: blur(10px) saturate(1.1);
+    backdrop-filter: blur(10px) saturate(1.1);
+  }
+  .scene .grain { display: none; }
+}
+
+/* ---------- acessibilidade: movimento desligado de verdade ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .scene .photo, .motion-rise, .modal, .toast, .dash-results,
+  .progress > span, .chart-wrap svg { animation: none !important; }
+  .card, .stat, .menu-card, .dash-panel, .btn, .nav-item, .dash-ask { transition: none !important; transform: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .scene .photo { animation: none; }
+}
