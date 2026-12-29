@@ -2273,8 +2273,11 @@
       const live = el.dataset.live;
       if (live === "dash-quick") {
         ui.dashQuick = el.value;
-        const box = document.getElementById("dash-quick-results");
-        if (box) box.innerHTML = dashQuickHTML(ui.dashQuick);
+        clearTimeout(ui._dashTimer);
+        ui._dashTimer = setTimeout(function () {
+          const box = document.getElementById("dash-quick-results");
+          if (box) box.innerHTML = dashQuickHTML(ui.dashQuick);
+        }, 90);
       } else if (live === "patient-search") {
         ui.patientSearch = el.value;
         const q = norm(ui.patientSearch);
