@@ -1,5 +1,5 @@
-const CACHE = "nutrios-v13";
-const VERSION = "nutrios-v13";
+const CACHE = "nutrios-v14";
+const VERSION = "nutrios-v14";
 const ASSETS = [
   "./",
   "./index.html",
@@ -11,6 +11,7 @@ const ASSETS = [
   "./js/exercicios-delavier.js?v=" + VERSION,
   "./js/treino-simples.js?v=" + VERSION,
   "./js/app.js?v=" + VERSION,
+  "./js/motion.js?v=" + VERSION,
   "./manifest.webmanifest?v=" + VERSION,
   "./icons/icon.svg",
   "./icons/icon-192.png",
