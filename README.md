@@ -4,8 +4,8 @@
 
 Aplicativo web para organizar a rotina de uma nutricionista: consultas, pacientes, fichas com alergias, planos alimentares, evolução, notas, pacotes, pagamentos e lista de compras.
 
-- **100% local**: tudo fica no `localStorage` do navegador deste aparelho.
-- **Sem servidor, login, banco de dados online, API paga ou bibliotecas externas.**
+- **Local + conta opcional (sync)**: funciona offline no aparelho (`localStorage`) e, se você entrar na conta, sincroniza na nuvem (Supabase) para ver os mesmos pacientes no tablet e no celular.
+- **Privado por conta**: cada login só acessa os próprios dados (RLS no banco).
 - Funciona offline depois do primeiro carregamento quando servido por HTTP/HTTPS (PWA).
 - Visual dark glass com foto de fundo, luz de destaque e tipografia Albert Sans; rail lateral no desktop e dock flutuante no celular. 5 temas configuráveis.
 

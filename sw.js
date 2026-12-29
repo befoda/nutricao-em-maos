@@ -1,10 +1,11 @@
-const CACHE = "nutri-em-maos-v2";
+const CACHE = "nutri-em-maos-v3";
 const ASSETS = [
   "./",
   "./index.html",
   "./css/styles.css",
   "./js/config.js",
   "./js/data.js",
+  "./js/cloud.js",
   "./js/app.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",

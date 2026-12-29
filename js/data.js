@@ -305,6 +305,7 @@
 
     return {
       version: 1,
+      _seed: true,
       config: {},
       patients: patients,
       appointments: appointments,

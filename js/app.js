@@ -163,26 +163,98 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
+  function normalizeState(parsed) {
+    if (!parsed || !Array.isArray(parsed.patients)) return null;
+    ["appointments", "plans", "notes", "evolutions", "packages", "payments"].forEach(function (k) {
+      if (!Array.isArray(parsed[k])) parsed[k] = [];
+    });
+    if (!parsed.config || typeof parsed.config !== "object") parsed.config = {};
+    if (!parsed.shoppingChecked || typeof parsed.shoppingChecked !== "object") parsed.shoppingChecked = {};
+    return parsed;
+  }
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.patients)) {
-          ["appointments", "plans", "notes", "evolutions", "packages", "payments"].forEach(function (k) {
-            if (!Array.isArray(parsed[k])) parsed[k] = [];
-          });
-          if (!parsed.config || typeof parsed.config !== "object") parsed.config = {};
-          if (!parsed.shoppingChecked || typeof parsed.shoppingChecked !== "object") parsed.shoppingChecked = {};
-          return parsed;
-        }
+        const parsed = normalizeState(JSON.parse(raw));
+        if (parsed) return parsed;
       }
     } catch (e) { console.warn("Não foi possível ler o localStorage:", e); }
     return D.sampleState();
   }
   function saveState() {
+    state.updatedAt = new Date().toISOString();
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch (e) { toast("Não foi possível salvar neste navegador: " + e.message, true); }
+    scheduleCloudPush();
+  }
+
+  let cloudTimer = null;
+  let cloudSyncing = false;
+  function cloudStatus() { return window.__cloudStatus || { mode: "local" }; }
+  function setCloudStatus(patch) {
+    window.__cloudStatus = Object.assign({ mode: "local", lastSync: "", error: "" }, window.__cloudStatus || {}, patch || {});
+    const el = document.getElementById("cloud-status");
+    if (el) el.innerHTML = cloudStatusHTML();
+  }
+  function cloudStatusHTML() {
+    const st = window.__cloudStatus || { mode: "local" };
+    if (st.mode === "syncing") return '<span class="badge badge-warn">Sincronizando…</span>';
+    if (st.mode === "online") return '<span class="badge badge-ok">Sincronizado</span>' + (st.lastSync ? '<span class="small muted"> · ' + esc(st.lastSync) + '</span>' : '');
+    if (st.mode === "error") return '<span class="badge badge-danger">Sem sincronizar</span>' + (st.error ? '<div class="small muted" style="margin-top:4px">' + esc(st.error) + '</div>' : '');
+    if (st.mode === "signedout") return '<span class="badge">Conta desconectada</span>';
+    return '<span class="badge">Somente neste aparelho</span>';
+  }
+  function scheduleCloudPush() {
+    const cloud = window.NutriCloud;
+    if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn()) return;
+    clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(function () { pushToCloud(); }, 900);
+  }
+  async function pushToCloud() {
+    const cloud = window.NutriCloud;
+    if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn() || cloudSyncing) return;
+    cloudSyncing = true;
+    setCloudStatus({ mode: "syncing", error: "" });
+    try {
+      await cloud.pushState(state);
+      const t = new Date();
+      setCloudStatus({ mode: "online", lastSync: String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"), error: "" });
+    } catch (e) {
+      setCloudStatus({ mode: "error", error: e.message || "Falha ao sincronizar." });
+    } finally { cloudSyncing = false; }
+  }
+  async function syncFromCloud(opts) {
+    const cloud = window.NutriCloud;
+    if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn()) return;
+    opts = opts || {};
+    setCloudStatus({ mode: "syncing", error: "" });
+    try {
+      const remote = await cloud.pullState();
+      if (remote && remote.state) {
+        const remoteState = normalizeState(remote.state);
+        if (remoteState) {
+          const localUpdated = Date.parse(state.updatedAt || "") || 0;
+          const remoteUpdated = Date.parse(remoteState.updatedAt || remote.updated_at || "") || 0;
+          const localHasData = (state.patients || []).length || (state.appointments || []).length || (state.plans || []).length;
+          if (!localHasData || remoteUpdated >= localUpdated) {
+            state = remoteState;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+            render();
+          } else {
+            await cloud.pushState(state);
+          }
+        }
+      } else {
+        await cloud.pushState(state);
+      }
+      const t = new Date();
+      setCloudStatus({ mode: "online", lastSync: String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"), error: "" });
+      if (opts.toast) toast("Conta conectada. Seus dados vão sincronizar.");
+    } catch (e) {
+      setCloudStatus({ mode: "error", error: e.message || "Falha ao sincronizar." });
+      if (opts.toast) toast("Entrou, mas não deu para sincronizar: " + (e.message || "erro"), true);
+    }
   }
   function applyTheme() {
     const theme = cfg().defaultTheme;
@@ -1076,6 +1148,28 @@
   }
   function viewSettings() {
     const c = cfg();
+    const cloud = window.NutriCloud;
+    const logged = cloud && cloud.isLoggedIn();
+    const user = logged ? cloud.user() : null;
+    const accountBlock = (cloud && cloud.hasConfig()) ? (
+      '<div class="card stack">' +
+        '<div class="info-box">' + icon("shield") + '<div><strong>Conta e sincronização</strong><div class="small muted">Entre com a mesma conta no tablet e no celular para ver os mesmos pacientes. Cada conta só acessa os próprios dados.</div></div></div>' +
+        (logged
+          ? '<div><div class="small muted">Conectado como</div><div class="strong" style="margin-top:2px">' + esc(user && user.email ? user.email : "sua conta") + '</div></div>' +
+            '<div id="cloud-status">' + cloudStatusHTML() + '</div>' +
+            '<div class="row"><button type="button" class="btn btn-secondary" data-act="sync-now">' + icon("swap") + ' Sincronizar agora</button>' +
+            '<button type="button" class="btn btn-ghost" data-act="cloud-logout">Sair da conta</button></div>'
+          : '<div id="cloud-status">' + cloudStatusHTML() + '</div>' +
+            '<form data-form="cloud-auth" class="stack" style="gap:10px">' +
+              fieldHTML("email", "E-mail", "", { type: "email", error: "Informe seu e-mail.", placeholder: "voce@exemplo.com" }) +
+              fieldHTML("password", "Senha", "", { type: "password", error: "Informe sua senha (mín. 6 caracteres).", placeholder: "Mínimo 6 caracteres" }) +
+              '<div class="row"><button type="submit" class="btn" data-cloud-mode="login">Entrar</button>' +
+              '<button type="submit" class="btn btn-secondary" data-cloud-mode="signup">Criar conta</button></div>' +
+              '<div class="small muted">Primeiro acesso? Toque em “Criar conta”. Depois use o mesmo e-mail e senha no outro aparelho.</div>' +
+            '</form>') +
+      '</div>'
+    ) : '<div class="card"><div class="info-box">' + icon("info") + '<div>Sincronização em nuvem não configurada neste app.</div></div></div>';
+
     return '<div class="section stack">' +
       '<form data-form="settings">' +
         '<div class="card"><h3 style="margin-bottom:14px">Identidade do app</h3>' +
@@ -1089,6 +1183,9 @@
             }).join("") + '</div></div>' +
           '<button type="submit" class="btn btn-block">' + icon("check") + ' Salvar configurações</button>' +
         '</div></form>' +
+      '<div class="card"><h3 style="margin-bottom:6px">Conta e sincronização</h3>' +
+        '<p class="small muted" style="margin-bottom:14px">Mesma conta no tablet e no celular = mesmos pacientes. Privado por conta.</p>' +
+        accountBlock + '</div>' +
       '<div class="card"><h3 style="margin-bottom:6px">Backup e restauração</h3>' +
         '<p class="small muted" style="margin-bottom:14px">Exporte todos os dados em JSON para guardar ou transferir de aparelho. Importar substitui os dados atuais.</p>' +
         '<div class="row"><button type="button" class="btn btn-secondary" data-act="export-backup">' + icon("download") + ' Exportar backup</button>' +
@@ -1099,7 +1196,7 @@
         '<div class="row"><button type="button" class="btn btn-soft" data-act="restore-sample">' + icon("spark") + ' Restaurar dados de exemplo</button>' +
         '<button type="button" class="btn btn-danger" data-act="wipe-all">' + icon("trash") + ' Apagar todos os dados</button></div></div>' +
       '<div class="card card-tint"><div class="row" style="align-items:flex-start">' + icon("shield") +
-        '<div><strong>Privacidade</strong><div class="small muted" style="margin-top:4px">Os dados ficam só neste aparelho/navegador. O app é uma ferramenta de apoio e não substitui o julgamento profissional.</div>' +
+        '<div><strong>Privacidade</strong><div class="small muted" style="margin-top:4px">Os dados ficam salvos neste aparelho e, se você entrar na conta, sincronizam na sua conta privada. O app é uma ferramenta de apoio e não substitui o julgamento profissional.</div>' +
         '<button type="button" class="btn btn-sm btn-ghost" style="margin-top:8px;padding-left:0" data-act="go-sub" data-tab="mais" data-sub="privacy">Ler aviso completo</button></div></div></div>' +
       '</div>';
   }
@@ -2048,6 +2145,15 @@
         ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null;
         saveState(); render(); toast("Todos os dados foram apagados.");
       }, { danger: true, requireType: "APAGAR", okLabel: "Apagar tudo" });
+    },
+    "sync-now": function () { syncFromCloud({ toast: true }); },
+    "cloud-logout": function () {
+      confirmAction("Sair da conta", "Seus dados continuam neste aparelho. A sincronização para até você entrar de novo.", async function () {
+        const cloud = window.NutriCloud;
+        if (cloud) await cloud.signOut();
+        setCloudStatus({ mode: "signedout", error: "", lastSync: "" });
+        render(); toast("Conta desconectada.");
+      }, { okLabel: "Sair" });
     }
   };
 
@@ -2244,11 +2350,54 @@
         giftSignature: form.elements.giftSignature.value.trim()
       });
       closeModal(); saveState(); render(); toast("Configurações salvas.");
+    } else if (kind === "cloud-auth") {
+      if (!validateRequired(form, ["email", "password"])) return;
+      const cloud = window.NutriCloud;
+      if (!cloud || !cloud.hasConfig()) { toast("Nuvem não configurada.", true); return; }
+      const email = form.elements.email.value.trim();
+      const password = form.elements.password.value;
+      if (password.length < 6) { markInvalid(form, "password"); return; }
+      const submitter = form._submitter;
+      const mode = submitter && submitter.dataset.cloudMode === "signup" ? "signup" : "login";
+      if (submitter) { submitter.disabled = true; submitter.textContent = "Aguarde..."; }
+      (async function () {
+        try {
+          if (mode === "signup") {
+            const r = await cloud.signUp(email, password);
+            if (r && !r.access_token && r.user && !r.session) {
+              toast("Conta criada. Confirme seu e-mail e depois entre."); 
+              if (submitter) { submitter.disabled = false; submitter.textContent = "Criar conta"; }
+              return;
+            }
+          } else {
+            await cloud.signIn(email, password);
+          }
+          await syncFromCloud({ toast: true });
+          render();
+        } catch (e) {
+          toast((e && e.message) || "Não foi possível entrar.", true);
+          if (submitter) { submitter.disabled = false; submitter.textContent = mode === "signup" ? "Criar conta" : "Entrar"; }
+        }
+      })();
     }
   }
 
   function init() {
     state = loadState();
+    if (window.NutriCloud && window.NutriCloud.hasConfig() && window.NutriCloud.isLoggedIn()) {
+      setCloudStatus({ mode: "syncing" });
+      syncFromCloud();
+    } else if (window.NutriCloud && window.NutriCloud.hasConfig()) {
+      setCloudStatus({ mode: "signedout" });
+    }
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud();
+    });
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("online", function () {
+        if (window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud();
+      });
+    }
     document.addEventListener("click", function (e) {
       if (e.target.matches("[data-backdrop]") && e.target === e.currentTarget) { closeModal(e.target); return; }
       const el = e.target.closest("[data-act]");
@@ -2300,6 +2449,7 @@
       const form = e.target;
       if (!form.dataset || !form.dataset.form) return;
       e.preventDefault();
+      form._submitter = e.submitter || null;
       handleForm(form);
     });
     document.addEventListener("keydown", function (e) {

@@ -4,6 +4,8 @@ window.APP_CONFIG = {
   giftSignature: "Feito com carinho por Bernardo",
   appName: "Nutrição em mãos",
   defaultTheme: "salvia",
+  supabaseUrl: "https://qcdooflbskqfhtrdxrcl.supabase.co",
+  supabaseAnonKey: "sb_publishable_BOx9kCG0TvRXzwYfqAhwkg_j93J_Qtk",
   themes: [
     { id: "salvia", label: "Sálvia", primary: "#4A6F5B", accent: "#C98A5B" },
     { id: "terracota", label: "Terracota", primary: "#9E563F", accent: "#D3A25B" },
