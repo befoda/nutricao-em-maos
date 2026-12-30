@@ -1593,36 +1593,62 @@
       ui.habitSyncing = false;
     }
   }
+  function habitScaleHTML(name, label, hint, labels, selected) {
+    let opts = "";
+    for (let v = 1; v <= 5; v++) {
+      opts += '<label class="habit-scale-opt"><input type="radio" name="' + name + '" value="' + v + '"' +
+        (v === selected ? " checked" : "") + '><span class="habit-scale-num num">' + v + '</span>' +
+        '<span class="habit-scale-lab">' + esc(labels[v - 1]) + '</span></label>';
+    }
+    return '<div class="field habit-field" data-field="' + name + '">' +
+      '<div class="habit-q"><span class="habit-q-label">' + esc(label) + '</span>' +
+      '<span class="habit-q-hint">' + esc(hint) + '</span></div>' +
+      '<div class="habit-scale" role="radiogroup" aria-label="' + esc(label) + '">' + opts + '</div>' +
+      '<div class="field-error">Escolha de 1 a 5.</div></div>';
+  }
   function patientHabitHTML(invite) {
     const logged = !!(window.NutriCloud && window.NutriCloud.isLoggedIn());
     const first = String(invite.patientName || "Paciente").split(" ")[0];
+    const initial = esc((first || "P").slice(0, 1).toUpperCase());
+    const head = '<div class="habit-head"><div class="habit-avatar" aria-hidden="true">' + initial + '</div>' +
+      '<div class="habit-head-txt"><div class="eyebrow">nutriOS · hábitos</div>' +
+      '<div class="habit-head-sub">Acompanhamento com ' + esc(invite.professionalName) + '</div></div>' +
+      '<span class="habit-time">' + icon("calendar") + '1 min</span></div>';
+    const privacy = '<div class="habit-privacy">' + icon("shield") +
+      '<span>Suas respostas vão só para ' + esc(invite.professionalName) + '. Ninguém mais vê.</span></div>';
     if (!logged) {
-      return '<div class="section patient-habits"><div class="card stack">' +
-        '<div><div class="eyebrow">nutriOS · hábitos</div><h2 style="margin:6px 0">Olá, ' + esc(first) + '</h2>' +
-        '<p class="small muted" style="margin:0">Crie sua conta ou entre para preencher seu acompanhamento e enviar para ' + esc(invite.professionalName) + '. É o mesmo processo de conta do app: e-mail e senha.</p></div>' +
+      return '<div class="section patient-habits"><div class="card stack habit-card">' + head +
+        '<div><h2 style="margin:6px 0">Olá, ' + esc(first) + '</h2>' +
+        '<p class="small muted" style="margin:0">Crie sua conta ou entre para preencher seu acompanhamento do dia. É rápido: e-mail e senha, uma vez só.</p></div>' +
+        '<ul class="habit-perks"><li>' + icon("check") + 'Preenche em menos de um minuto</li>' +
+        '<li>' + icon("chart") + esc(invite.professionalName) + ' acompanha sua evolução</li>' +
+        '<li>' + icon("heart") + 'Sem julgamento: dia difícil também conta</li></ul>' +
         '<form data-form="patient-habit-auth" class="stack" style="gap:10px">' +
-        fieldHTML("email", "Seu e-mail", "", { type: "email", error: "Informe seu e-mail.", placeholder: "voce@exemplo.com" }) +
-        fieldHTML("password", "Senha", "", { type: "password", error: "Informe sua senha (mín. 6 caracteres).", placeholder: "Mínimo 6 caracteres" }) +
-        '<div class="row"><button type="submit" class="btn" data-patient-auth-mode="signup">Criar conta</button>' +
-        '<button type="submit" class="btn btn-secondary" data-patient-auth-mode="login">Já tenho conta</button></div>' +
-        '<div class="small muted">Se o Supabase pedir confirmação por e-mail, confirme e volte a este mesmo link para entrar.</div></form></div></div>';
+        fieldHTML("email", "Seu e-mail", "", { type: "email", error: "Informe seu e-mail.", placeholder: "voce@exemplo.com", autocomplete: "email" }) +
+        fieldHTML("password", "Senha", "", { type: "password", error: "Informe sua senha (mín. 6 caracteres).", placeholder: "Mínimo 6 caracteres", autocomplete: "current-password" }) +
+        '<button type="submit" class="btn btn-block" data-patient-auth-mode="signup">Criar conta e começar</button>' +
+        '<button type="submit" class="btn btn-secondary btn-block" data-patient-auth-mode="login">Já tenho conta</button>' +
+        '<div class="small muted">Se pedirmos confirmação por e-mail, confirme e volte a este mesmo link para entrar.</div></form>' +
+        privacy + '</div></div>';
     }
-    return '<div class="section patient-habits"><div class="card stack">' +
-      '<div><div class="eyebrow">nutriOS · hábitos</div><h2 style="margin:6px 0">Como foi seu dia, ' + esc(first) + '?</h2>' +
-      '<p class="small muted" style="margin:0">Preencha em menos de um minuto e envie para ' + esc(invite.professionalName) + ' acompanhar.</p></div>' +
-      '<form data-form="patient-habit-checkin" class="stack" style="gap:10px">' +
-      fieldHTML("date", "Data", todayISO(), { type: "date" }) +
+    return '<div class="section patient-habits"><div class="card stack habit-card">' + head +
+      '<div><h2 style="margin:6px 0">Como foi seu dia, ' + esc(first) + '?</h2>' +
+      '<p class="small muted" style="margin:0">Toque nas opções, sem pensar muito. Vale o dia real, não o dia perfeito.</p></div>' +
+      '<form data-form="patient-habit-checkin" class="stack habit-form" style="gap:10px">' +
+      fieldHTML("date", "Dia", todayISO(), { type: "date" }) +
+      habitScaleHTML("adherence", "Seguiu o plano?", "1 = nada · 5 = tudo", ["Nada", "Pouco", "Metade", "Quase", "Tudo"], 4) +
+      habitScaleHTML("hunger", "Como estava a fome?", "1 = sem fome · 5 = muita", ["Sem", "Pouca", "Normal", "Bastante", "Muita"], 3) +
       '<div class="grid-2">' +
-      fieldHTML("adherence", "Adesão ao plano (1–5)", 4, { type: "number", min: 1, max: 5, step: 1 }) +
-      fieldHTML("hunger", "Fome (1–5)", 3, { type: "number", min: 1, max: 5, step: 1 }) +
-      fieldHTML("water", "Água (litros)", "", { type: "number", min: 0, max: 10, step: "0.1" }) +
-      fieldHTML("sleep", "Sono (horas)", "", { type: "number", min: 0, max: 24, step: "0.5" }) +
+      fieldHTML("water", "Água (litros)", "", { type: "number", min: 0, max: 10, step: "0.1", placeholder: "Ex.: 2,0", inputmode: "decimal" }) +
+      fieldHTML("sleep", "Sono (horas)", "", { type: "number", min: 0, max: 24, step: "0.5", placeholder: "Ex.: 7,5", inputmode: "decimal" }) +
       '</div>' +
-      '<label class="shopping-item"><input type="checkbox" name="trained"><span class="shopping-name">Treinei hoje</span></label>' +
-      fieldHTML("note", "Quer contar alguma coisa?", "", { type: "textarea", placeholder: "Ex.: troquei o jantar, viajei, senti fome à noite..." }) +
-      '<button type="submit" class="btn btn-block">Enviar para acompanhamento</button>' +
-      '<div id="patient-habit-result" class="small muted">Suas respostas vão só para o profissional que te mandou este link.</div>' +
-      '</form></div></div>';
+      '<label class="habit-trained"><input type="checkbox" name="trained">' +
+      '<span class="habit-trained-box">' + icon("check") + '</span>' +
+      '<span class="habit-trained-txt"><strong>Treinei hoje</strong><small>Qualquer treino conta</small></span></label>' +
+      fieldHTML("note", "Quer contar alguma coisa? (opcional)", "", { type: "textarea", placeholder: "Ex.: troquei o jantar, viajei, senti fome à noite..." }) +
+      '<div class="habit-submit"><button type="submit" class="btn btn-block">Enviar para acompanhamento</button>' +
+      '<div id="patient-habit-result" class="small muted habit-result">Depois de enviar, ' + esc(invite.professionalName) + ' já vê no acompanhamento.</div></div>' +
+      '</form>' + privacy + '</div></div>';
   }
   function renderPatientHabits(invite) {
     document.getElementById("topbar").innerHTML = '<div class="topbar-row"><div class="topbar-title"><span class="eyebrow">nutriOS</span><strong>Acompanhamento de hábitos</strong></div></div>';
@@ -4066,7 +4092,7 @@
           });
           const result = document.getElementById("patient-habit-result");
           const zapText = encodeURIComponent("Olá! Acabei de preencher meu acompanhamento de hábitos de " + dateBR(form.elements.date.value) + " no nutriOS.");
-          if (result) result.innerHTML = '<strong>Enviado.</strong> Obrigado! ' +
+          if (result) result.classList.add("habit-result-ok"), result.innerHTML = '<strong>Recebido. Obrigado, dia registrado!</strong> ' +
             (invite.professionalPhone ? '<a href="https://wa.me/' + esc(invite.professionalPhone) + '?text=' + zapText + '" target="_blank" rel="noopener noreferrer">Avisar no WhatsApp</a>' : 'Seu profissional já pode ver no acompanhamento.');
           toast("Hábitos enviados.");
         } catch (e) {
