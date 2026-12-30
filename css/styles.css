@@ -2079,3 +2079,73 @@ html[data-theme="noite-laranja"] .status-pendente, html[data-theme="wise"] .stat
 }
 html[data-theme] .food-source-tabs .btn[aria-pressed="true"] { background: var(--ac-strong, var(--ac)); color: var(--on-ac, #fff); }
 .shopping-item input[type="checkbox"], .ex-modal-item input[type="radio"] { accent-color: var(--ac-strong, var(--ac)); }
+
+/* ============================================================
+   v39 — correções do teste real (contraste, status, UX)
+   Causa do "branco sobre branco": a regra de vidro trocava o
+   fundo dos botões escuros por vidro claro e o texto branco
+   ficava. Idem .stat.alert (fundo preto virava vidro claro).
+   ============================================================ */
+html { scroll-padding-top: 88px; }
+.section, .card, .dash-panel { scroll-margin-top: 88px; }
+
+/* Botão comum sob vidro: texto sempre legível sobre o vidro claro */
+html[data-glass="on"] .btn:not(.btn-secondary):not(.btn-soft):not(.btn-danger) { color: var(--ice, #101418); }
+html[data-theme="noite-laranja"][data-glass="on"] .btn:not(.btn-secondary):not(.btn-soft):not(.btn-danger),
+html[data-theme="pulsetrack"][data-glass="on"] .btn:not(.btn-secondary):not(.btn-soft):not(.btn-danger),
+html[data-theme="fusion"][data-glass="on"] .btn:not(.btn-secondary):not(.btn-soft):not(.btn-danger) { color: var(--ice, #f5f1e8); }
+
+/* Botões de destaque (Montar dieta / hero) mantêm fundo forte + texto claro */
+.dash-ask .btn, .hero-actions .btn,
+html[data-glass="on"] .dash-ask .btn, html[data-glass="on"] .hero-actions .btn {
+  background: var(--ac-strong, #101418) !important;
+  color: var(--on-ac, #ffffff) !important;
+  border-color: transparent !important;
+}
+.dash-ask .btn:hover, .hero-actions .btn:hover { filter: brightness(1.12); }
+
+/* Card de alerta (Total a receber) legível com vidro ligado ou desligado */
+.stat.alert, html[data-glass="on"] .stat.alert {
+  background: var(--ac-strong, #101418) !important;
+  color: var(--on-ac, #ffffff) !important;
+  border-color: transparent !important;
+}
+.stat.alert .stat-label, .stat.alert .stat-value, .stat.alert .stat-note,
+html[data-glass="on"] .stat.alert .stat-label,
+html[data-glass="on"] .stat.alert .stat-value,
+html[data-glass="on"] .stat.alert .stat-note { color: var(--on-ac, #ffffff) !important; }
+.stat.alert .stat-note, html[data-glass="on"] .stat.alert .stat-note { opacity: .82; }
+/* Dentro do painel preto do dashboard o tile continua claro/rosa */
+.dash .stat-grid .stat.alert, html[data-glass="on"] .dash .stat-grid .stat.alert {
+  background: var(--pink-bg, #f6ddd6) !important;
+  color: var(--ice, #101418) !important;
+}
+.dash .stat-grid .stat.alert .stat-label,
+.dash .stat-grid .stat.alert .stat-value,
+.dash .stat-grid .stat.alert .stat-note { color: var(--ice, #101418) !important; }
+
+/* Consulta atrasada */
+.status-atrasada { background: var(--red-bg, #f8d7d2); color: var(--red, #b3261e); font-weight: 700; }
+
+/* Meta estourada / plano em alerta */
+.target-over { color: var(--red, #b3261e); }
+.card-danger { outline: 2px solid var(--red, #b3261e); outline-offset: -2px; }
+
+/* Botão desabilitado (pacote encerrado/vencido) */
+.btn[disabled], .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; pointer-events: none; }
+
+/* Data/hora editáveis e legíveis em qualquer tema */
+input[type="date"], input[type="time"] { min-height: 44px; cursor: text; color-scheme: light; }
+html[data-theme="noite-laranja"] input[type="date"], html[data-theme="noite-laranja"] input[type="time"],
+html[data-theme="pulsetrack"] input[type="date"], html[data-theme="pulsetrack"] input[type="time"],
+html[data-theme="fusion"] input[type="date"], html[data-theme="fusion"] input[type="time"] { color-scheme: dark; }
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .75; }
+
+/* Placeholder do primeiro carregamento (substituído no 1º render) */
+.app-skeleton { padding: 28px 18px; display: grid; gap: 14px; }
+.app-skeleton .sk-line { height: 18px; border-radius: 9px; background: var(--surface-2, rgba(0,0,0,.08)); animation: sk-pulse 1.2s ease-in-out infinite alternate; }
+.app-skeleton .sk-line.big { height: 96px; border-radius: 18px; }
+.app-skeleton .sk-line.short { width: 46%; }
+@keyframes sk-pulse { from { opacity: .45; } to { opacity: .9; } }
+@media (prefers-reduced-motion: reduce) { .app-skeleton .sk-line { animation: none; } }
