@@ -368,6 +368,110 @@ function muscleIllustration(exercise, big) {
     '<text class="anat-label" x="34" y="127" text-anchor="middle">FRENTE</text><text class="anat-label" x="86" y="127" text-anchor="middle">COSTAS</text></svg>';
 }
 
+// Ilustração de execução (v35): posição inicial -> final, por padrão de movimento.
+function executionPatternFor(exercise) {
+  const t = (((exercise && exercise.name) || '') + ' ' + ((exercise && exercise.grupo) || '')).toLowerCase();
+  if (/crucifixo/.test(t)) return 'fly';
+  if (/desenvolvimento deitado|supino/.test(t)) return 'benchPress';
+  if (/puxada vertical/.test(t)) return 'pulldown';
+  if (/pullover/.test(t)) return 'pullover';
+  if (/levantamento terra/.test(t)) return 'deadlift';
+  if (/puxada horizontal|barra em t/.test(t)) return 'row';
+  if (/posterior dos ombros|elevação lateral, tronco inclinado/.test(t)) return 'rearDelt';
+  if (/elevação lateral/.test(t)) return 'lateralRaise';
+  if (/elevação .*frontal|elevação alternada frontal/.test(t)) return 'frontRaise';
+  if (/elevação dos ombros/.test(t)) return 'shrug';
+  if (/desenvolvimento/.test(t)) return 'shoulderPress';
+  if (/tríceps com polia|triceps com polia/.test(t)) return 'pushdown';
+  if (/entre dois bancos/.test(t)) return 'dip';
+  if (/tronco inclinado para a frente/.test(t) && /extensão/.test(t)) return 'kickback';
+  if (/sentado.*haltere pelas duas|sentado com barra|extensão vertical/.test(t)) return 'overheadExt';
+  if (/extensão dos antebraços|extensão alternada/.test(t)) return 'skullcrusher';
+  if (/flexão.*antebraços|flexão alternada|flexão com halteres|bíceps|biceps/.test(t)) return 'curl';
+  if (/agachamento/.test(t)) return 'squat';
+  if (/prensa|hack/.test(t)) return 'legPress';
+  if (/flexão dos joelhos/.test(t)) return 'legCurl';
+  if (/flexão plantar, sentado|sóleos|soleos/.test(t)) return 'calfSeat';
+  if (/flexão plantar/.test(t)) return 'calfStand';
+  if (/abdução|abdutores/.test(t)) return 'abduction';
+  if (/adutores/.test(t)) return 'adduction';
+  if (/extensão do quadril/.test(t)) return 'hipExt';
+  if (/good morning|flexão do tronco para frente/.test(t)) return 'goodMorning';
+  if (/rotação do tronco/.test(t)) return 'rotation';
+  if (/elevação do tronco|abdominal|crunch/.test(t)) return 'crunch';
+  if (/extensão dos punhos/.test(t)) return 'wristExt';
+  if (/punhos/.test(t)) return 'wristCurl';
+  const g = (exercise && exercise.grupo) || '';
+  return { 'Peitoral': 'benchPress', 'Costas': 'row', 'Ombros': 'lateralRaise', 'Bíceps': 'curl', 'Tríceps': 'pushdown', 'Pernas': 'squat', 'Panturrilha': 'calfStand', 'Glúteos': 'hipExt', 'Abdominais': 'crunch', 'Antebraços': 'wristCurl' }[g] || 'curl';
+}
+// Pose: [cabeça, ombro, quadril, cotovelo, mão, joelho, pé]
+const EXEC_POSES = {
+  benchPress: { equip: 'benchBar', cue: 'Desça a barra até o peito com cotovelos a ~45° e empurre até estender.', a: [[30,56],[39,58],[63,60],[40,47],[40,35],[79,68],[81,88]], b: [[30,56],[39,58],[63,60],[32,63],[42,51],[79,68],[81,88]] },
+  fly: { equip: 'benchDb', cue: 'Abra os braços em arco com cotovelo levemente flexionado e feche sobre o peito.', a: [[30,56],[39,58],[63,60],[40,47],[40,35],[79,68],[81,88]], b: [[30,56],[39,58],[63,60],[29,53],[22,62],[79,68],[81,88]] },
+  pulldown: { equip: 'cableHigh', cue: 'Puxe a barra até a altura do queixo, peito aberto, sem balançar o tronco.', a: [[50,24],[50,34],[50,58],[40,23],[45,12],[63,62],[63,88]], b: [[50,24],[50,34],[50,58],[37,43],[49,35],[63,62],[63,88]] },
+  row: { equip: 'db', cue: 'Tronco inclinado e coluna neutra: puxe levando o cotovelo para trás.', a: [[30,34],[38,40],[58,50],[37,55],[36,68],[62,70],[64,90]], b: [[30,34],[38,40],[58,50],[57,43],[49,55],[62,70],[64,90]] },
+  deadlift: { equip: 'bar', cue: 'Quadril para trás, barra perto das pernas; suba empurrando o chão.', a: [[28,38],[37,44],[57,52],[38,62],[39,79],[59,72],[61,90]], b: [[52,20],[52,30],[52,54],[52,44],[52,60],[53,72],[53,90]] },
+  pullover: { equip: 'cableHigh', cue: 'Braços quase estendidos: traga a barra em arco até as coxas.', a: [[44,22],[48,32],[54,56],[40,24],[30,17],[56,72],[57,90]], b: [[44,22],[48,32],[54,56],[46,48],[43,63],[56,72],[57,90]] },
+  shoulderPress: { equip: 'db', cue: 'Empurre acima da cabeça até estender, sem arquear a lombar.', a: [[52,22],[52,32],[52,56],[39,45],[38,33],[53,72],[53,90]], b: [[52,22],[52,32],[52,56],[51,21],[51,10],[53,72],[53,90]] },
+  lateralRaise: { equip: 'db', cue: 'Eleve até a altura dos ombros, cotovelo levemente flexionado.', a: [[52,22],[52,32],[52,56],[47,46],[45,61],[53,72],[53,90]], b: [[52,22],[52,32],[52,56],[38,33],[25,31],[53,72],[53,90]] },
+  frontRaise: { equip: 'db', cue: 'Eleve à frente até a altura dos ombros, sem embalo.', a: [[52,22],[52,32],[52,56],[48,47],[47,62],[53,72],[53,90]], b: [[52,22],[52,32],[52,56],[40,36],[29,33],[53,72],[53,90]] },
+  rearDelt: { equip: 'db', cue: 'Tronco inclinado: abra os braços para os lados apertando as omoplatas.', a: [[30,34],[38,40],[58,50],[37,55],[36,68],[62,70],[64,90]], b: [[30,34],[38,40],[58,50],[30,42],[20,47],[62,70],[64,90]] },
+  shrug: { equip: 'db', cue: 'Eleve os ombros em direção às orelhas e desça devagar.', a: [[52,24],[52,35],[52,57],[48,48],[47,63],[53,73],[53,90]], b: [[52,22],[52,29],[52,57],[48,43],[47,57],[53,73],[53,90]] },
+  curl: { equip: 'db', cue: 'Cotovelo fixo ao lado do tronco: flexione sem balançar.', a: [[52,22],[52,32],[52,56],[49,47],[48,62],[53,72],[53,90]], b: [[52,22],[52,32],[52,56],[49,47],[41,36],[53,72],[53,90]] },
+  pushdown: { equip: 'cableHigh', cue: 'Cotovelo colado ao tronco: estenda até travar embaixo.', a: [[52,22],[52,32],[52,56],[47,44],[41,35],[53,72],[53,90]], b: [[52,22],[52,32],[52,56],[47,45],[47,62],[53,72],[53,90]] },
+  skullcrusher: { equip: 'benchBar', cue: 'Cotovelos apontando para cima: desça até perto da testa e estenda.', a: [[30,56],[39,58],[63,60],[39,47],[39,35],[79,68],[81,88]], b: [[30,56],[39,58],[63,60],[39,48],[28,42],[79,68],[81,88]] },
+  overheadExt: { equip: 'db', cue: 'Cotovelos fechados ao lado da cabeça: desça atrás e estenda.', a: [[52,24],[52,34],[52,58],[45,24],[46,12],[53,73],[53,90]], b: [[52,24],[52,34],[52,58],[45,25],[35,31],[53,73],[53,90]] },
+  kickback: { equip: 'db', cue: 'Braço paralelo ao tronco: estenda o antebraço para trás.', a: [[30,34],[38,40],[58,50],[45,48],[40,60],[62,70],[64,90]], b: [[30,34],[38,40],[58,50],[45,48],[61,46],[62,70],[64,90]] },
+  dip: { equip: 'dip', cue: 'Desça flexionando os cotovelos até ~90° e empurre de volta.', a: [[50,16],[50,26],[50,50],[46,40],[45,54],[52,68],[44,82]], b: [[50,26],[50,36],[50,60],[38,44],[45,54],[52,76],[44,88]] },
+  squat: { equip: 'barBack', cue: 'Quadril para trás e para baixo, joelhos na direção dos pés; suba empurrando o chão.', a: [[52,20],[52,30],[52,54],[44,40],[45,52],[53,72],[53,90]], b: [[40,30],[44,40],[62,58],[37,50],[38,62],[48,72],[50,90]] },
+  legPress: { equip: 'machine', cue: 'Empurre a plataforma até quase estender, sem travar os joelhos.', a: [[28,34],[34,44],[48,60],[40,56],[44,66],[58,48],[76,42]], b: [[28,34],[34,44],[48,60],[40,56],[44,66],[66,52],[82,46]] },
+  legCurl: { equip: 'bench', cue: 'Flexione os joelhos levando os calcanhares aos glúteos.', a: [[24,52],[32,56],[56,58],[36,66],[34,76],[74,60],[90,62]], b: [[24,52],[32,56],[56,58],[36,66],[34,76],[74,60],[62,42]] },
+  hipExt: { equip: 'none', cue: 'Eleve a perna para trás apertando o glúteo, sem arquear a lombar.', a: [[30,44],[38,50],[56,52],[40,66],[38,80],[58,72],[58,90]], b: [[30,44],[38,50],[56,52],[40,66],[38,80],[74,46],[90,40]] },
+  calfStand: { equip: 'step', cue: 'Suba na ponta dos pés o mais alto que der e desça devagar.', a: [[52,20],[52,30],[52,54],[48,44],[47,59],[53,72],[53,88]], b: [[52,16],[52,26],[52,50],[48,40],[47,55],[53,68],[50,84]] },
+  calfSeat: { equip: 'bench', cue: 'Eleve os calcanhares com os joelhos flexionados e pause no topo.', a: [[46,24],[46,34],[48,56],[42,48],[44,58],[64,60],[64,86]], b: [[46,24],[46,34],[48,56],[42,48],[44,58],[64,60],[60,82]] },
+  abduction: { equip: 'cableLow', cue: 'Afaste a perna para o lado sem inclinar o tronco.', a: [[52,20],[52,30],[52,54],[48,44],[47,59],[53,72],[53,90]], b: [[52,20],[52,30],[52,54],[48,44],[47,59],[68,66],[84,74]] },
+  adduction: { equip: 'cableLow', cue: 'Traga a perna para dentro cruzando a linha do corpo.', a: [[52,20],[52,30],[52,54],[48,44],[47,59],[70,68],[86,78]], b: [[52,20],[52,30],[52,54],[48,44],[47,59],[50,72],[46,90]] },
+  crunch: { equip: 'none', cue: 'Enrole o tronco tirando as omoplatas do chão, sem puxar o pescoço.', a: [[26,72],[34,74],[56,76],[38,66],[32,60],[72,62],[74,84]], b: [[32,58],[40,64],[56,76],[42,56],[37,49],[72,62],[74,84]] },
+  goodMorning: { equip: 'barBack', cue: 'Quadril para trás com coluna neutra até sentir o posterior; volte apertando o glúteo.', a: [[52,20],[52,30],[52,54],[44,40],[45,52],[53,72],[53,90]], b: [[28,36],[37,42],[58,52],[40,54],[41,67],[60,72],[61,90]] },
+  rotation: { equip: 'stick', cue: 'Gire o tronco de um lado ao outro com o quadril firme.', a: [[52,20],[52,30],[52,54],[40,34],[30,30],[47,72],[46,90]], b: [[52,20],[52,30],[52,54],[64,34],[74,30],[57,72],[58,90]] },
+  wristCurl: { equip: 'benchBar', cue: 'Antebraço apoiado: flexione só o punho, devagar.', a: [[44,30],[46,40],[50,62],[40,56],[34,66],[56,74],[57,90]], b: [[44,30],[46,40],[50,62],[40,56],[34,52],[56,74],[57,90]] },
+  wristExt: { equip: 'benchBar', cue: 'Antebraço apoiado: estenda só o punho, devagar.', a: [[44,30],[46,40],[50,62],[40,56],[34,52],[56,74],[57,90]], b: [[44,30],[46,40],[50,62],[40,56],[34,66],[56,74],[57,90]] }
+};
+function execFigure(pose, equip, ox) {
+  const P = pose.map(function (p) { return [p[0] + ox, p[1]]; });
+  const head = P[0], S = P[1], H = P[2], E = P[3], W = P[4], K = P[5], A = P[6];
+  function line(a, b, cls) { return '<line class="' + cls + '" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>'; }
+  let s = '';
+  if (equip === 'bench' || equip === 'benchBar' || equip === 'benchDb') s += '<rect class="exec-equip-fill" x="' + (ox + 16) + '" y="64" width="58" height="5" rx="2"/><line class="exec-equip" x1="' + (ox + 22) + '" y1="69" x2="' + (ox + 22) + '" y2="90"/><line class="exec-equip" x1="' + (ox + 68) + '" y1="69" x2="' + (ox + 68) + '" y2="90"/>';
+  if (equip === 'dip') s += '<rect class="exec-equip-fill" x="' + (ox + 30) + '" y="54" width="10" height="36" rx="2"/><rect class="exec-equip-fill" x="' + (ox + 62) + '" y="54" width="10" height="36" rx="2"/>';
+  if (equip === 'machine') s += '<rect class="exec-equip-fill" x="' + (ox + 78) + '" y="26" width="7" height="48" rx="3" transform="rotate(14 ' + (ox + 81) + ' 50)"/><rect class="exec-equip-fill" x="' + (ox + 18) + '" y="58" width="34" height="6" rx="3"/>';
+  if (equip === 'step') s += '<rect class="exec-equip-fill" x="' + (ox + 38) + '" y="88" width="30" height="5" rx="2"/>';
+  if (equip === 'cableHigh') s += '<circle class="exec-pulley" cx="' + (ox + 52) + '" cy="7" r="3.4"/><line class="exec-cable" x1="' + (ox + 52) + '" y1="7" x2="' + W[0] + '" y2="' + W[1] + '"/>';
+  if (equip === 'cableLow') s += '<circle class="exec-pulley" cx="' + (ox + 90) + '" cy="86" r="3.4"/><line class="exec-cable" x1="' + (ox + 90) + '" y1="86" x2="' + A[0] + '" y2="' + A[1] + '"/>';
+  // membros distantes (mais claros)
+  const off = function (p) { return [p[0] + 5, p[1] + 1]; };
+  s += line(off(S), off(E), 'exec-limb-far') + line(off(E), off(W), 'exec-limb-far') + line(off(H), off(K), 'exec-limb-far') + line(off(K), off(A), 'exec-limb-far');
+  s += line(S, H, 'exec-torso') + line(H, K, 'exec-limb') + line(K, A, 'exec-limb') + line(S, E, 'exec-limb') + line(E, W, 'exec-limb');
+  s += '<circle class="exec-head" cx="' + head[0] + '" cy="' + head[1] + '" r="6"/>';
+  if (equip === 'bar' || equip === 'benchBar') s += '<line class="exec-bar" x1="' + (W[0] - 13) + '" y1="' + W[1] + '" x2="' + (W[0] + 13) + '" y2="' + W[1] + '"/><rect class="exec-plate" x="' + (W[0] - 16) + '" y="' + (W[1] - 7) + '" width="4" height="14" rx="1.6"/><rect class="exec-plate" x="' + (W[0] + 12) + '" y="' + (W[1] - 7) + '" width="4" height="14" rx="1.6"/>';
+  if (equip === 'barBack') s += '<line class="exec-bar" x1="' + (S[0] - 14) + '" y1="' + (S[1] - 2) + '" x2="' + (S[0] + 14) + '" y2="' + (S[1] - 2) + '"/><rect class="exec-plate" x="' + (S[0] - 17) + '" y="' + (S[1] - 9) + '" width="4" height="14" rx="1.6"/><rect class="exec-plate" x="' + (S[0] + 13) + '" y="' + (S[1] - 9) + '" width="4" height="14" rx="1.6"/>';
+  if (equip === 'db' || equip === 'benchDb') s += '<line class="exec-bar" x1="' + (W[0] - 6) + '" y1="' + W[1] + '" x2="' + (W[0] + 6) + '" y2="' + W[1] + '"/><rect class="exec-plate" x="' + (W[0] - 8.5) + '" y="' + (W[1] - 5) + '" width="3.4" height="10" rx="1.4"/><rect class="exec-plate" x="' + (W[0] + 5.1) + '" y="' + (W[1] - 5) + '" width="3.4" height="10" rx="1.4"/>';
+  if (equip === 'stick') s += '<line class="exec-bar" x1="' + (S[0] - 24) + '" y1="' + (S[1] - 3) + '" x2="' + (S[0] + 24) + '" y2="' + (S[1] - 3) + '"/>';
+  return s;
+}
+function executionIllustration(exercise) {
+  const key = executionPatternFor(exercise);
+  const d = EXEC_POSES[key] || EXEC_POSES.curl;
+  return '<svg class="execution-illustration" viewBox="0 0 212 108" role="img" aria-label="Como executar: posição inicial e final">' +
+    '<rect class="illustration-backdrop" x="1" y="1" width="210" height="106" rx="18"/>' +
+    '<line class="exec-ground" x1="8" y1="93" x2="96" y2="93"/><line class="exec-ground" x1="116" y1="93" x2="204" y2="93"/>' +
+    execFigure(d.a, d.equip, 0) + execFigure(d.b, d.equip, 108) +
+    '<path class="exec-arrow" d="M99 50 L110 50 M105 44 L111 50 L105 56"/>' +
+    '<text class="anat-label" x="52" y="104" text-anchor="middle">INÍCIO</text><text class="anat-label" x="160" y="104" text-anchor="middle">FIM</text></svg>';
+}
+function executionCue(exercise) { const d = EXEC_POSES[executionPatternFor(exercise)]; return d ? d.cue : ''; }
+
+
 function viewTreino() {
   const state = app.getState();
   const ui = app.getUI();
@@ -585,7 +689,8 @@ function openEditExerciseModal(wId, sId, eId) {
   const s = sId ? asObjects(w.sessions).find(function (x) { return x.id === sId; }) : null; if (!s) return;
   const ex = asObjects(s.exercises).find(function (x) { return x.id === eId; }); if (!ex) return;
   const f = findExercise(ex);
-  const body = '<div class="exercise-editor-intro">' + muscleIllustration(f, true) + '<div><strong>' + app.esc(ex.name || (f ? f.name : 'Exercício')) + '</strong><div class="small muted">' + app.esc(f ? f.grupo : '') + '</div></div></div>' +
+  const body = '<div class="exercise-editor-intro">' + muscleIllustration(f, true) + '<div><strong>' + app.esc(ex.name || (f ? f.name : 'Exercício')) + '</strong><div class="small muted">' + app.esc(f ? f.grupo : '') + (f && f.musculos ? ' · ' + app.esc(f.musculos) : '') + '</div></div></div>' +
+    '<div class="execution-box">' + executionIllustration(f || ex) + '<div class="small"><strong>Como executar:</strong> ' + app.esc(executionCue(f || ex)) + '</div></div>' +
     '<form id="form-edit-ex" data-form="edit-ex" data-w="' + app.esc(wId) + '" data-s="' + app.esc(sId) + '" data-e="' + app.esc(eId) + '">' +
     app.fieldHTML("name", "Nome", ex.name || (f ? f.name : "")) +
     '<div class="grid-2">' + app.fieldHTML("sets", "Séries", ex.sets || "3") + app.fieldHTML("reps", "Repetições", ex.reps || "10-12") + '</div>' +
@@ -598,5 +703,5 @@ function openEditExerciseModal(wId, sId, eId) {
 }
 
 bindExerciseReorder();
-return { muscleIllustration: muscleIllustration, viewTreino: viewTreino, openWorkoutExercisesModal: openWorkoutExercisesModal, openGroupExercisesForPatient: openGroupExercisesForPatient, openEditExerciseModal: openEditExerciseModal, refreshExerciseGroup: function (group) { if (refreshExerciseGroup) refreshExerciseGroup(group); } };
+return { muscleIllustration: muscleIllustration, executionIllustration: executionIllustration, executionCue: executionCue, viewTreino: viewTreino, openWorkoutExercisesModal: openWorkoutExercisesModal, openGroupExercisesForPatient: openGroupExercisesForPatient, openEditExerciseModal: openEditExerciseModal, refreshExerciseGroup: function (group) { if (refreshExerciseGroup) refreshExerciseGroup(group); } };
 }

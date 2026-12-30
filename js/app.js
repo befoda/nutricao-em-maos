@@ -3151,87 +3151,108 @@
     return lines.join("\n");
   }
 
+  // Tema do PDF segue o tema escolhido no site (v35).
+  function pdfTheme() {
+    const id = cfg().defaultTheme || "salvia";
+    const P = {
+      "salvia":        { label: "Inicial",       accent: "#111111", accent2: "#444444", dark: "#111111", soft: "#f1f1ef", border: "#dededb", text: "#171717", muted: "#5c5c58", headBg: "#111111", headText: "#ffffff" },
+      "finexy":        { label: "Finexy",        accent: "#f04e23", accent2: "#ff7a45", dark: "#221612", soft: "#fdf0ea", border: "#f3d9cf", text: "#241a16", muted: "#7a655c", headBg: "#221612", headText: "#ffffff" },
+      "noite-laranja": { label: "Noite Laranja", accent: "#ff7a1a", accent2: "#ffb25e", dark: "#111111", soft: "#fff3e8", border: "#f0ddc9", text: "#1c1712", muted: "#77675a", headBg: "#111111", headText: "#ffffff" },
+      "dropify":       { label: "Dropify",       accent: "#7c6cf0", accent2: "#b7aaff", dark: "#241d4d", soft: "#f0edfd", border: "#ddd6f7", text: "#201b38", muted: "#6d6790", headBg: "#241d4d", headText: "#ffffff" },
+      "wise":          { label: "Wise",          accent: "#c9b91f", accent2: "#f5e663", dark: "#17171d", soft: "#fbf9e3", border: "#eae4b8", text: "#1d1d17", muted: "#6f6c58", headBg: "#17171d", headText: "#f5e663" },
+      "skillset":      { label: "Skillset",      accent: "#3a3a3a", accent2: "#8a8a8a", dark: "#111111", soft: "#f2f2f2", border: "#dedede", text: "#171717", muted: "#5f5f5f", headBg: "#111111", headText: "#ffffff" },
+      "webdesign":     { label: "Web Design",    accent: "#000000", accent2: "#555555", dark: "#000000", soft: "#f4f4f4", border: "#e0e0e0", text: "#111111", muted: "#5a5a5a", headBg: "#000000", headText: "#ffffff" },
+      "anjey":         { label: "Anjey",         accent: "#3b2418", accent2: "#a79bcf", dark: "#3b2418", soft: "#faf3e7", border: "#e7dac4", text: "#2b1d13", muted: "#7d6c5c", headBg: "#3b2418", headText: "#fffaf0" },
+      "pulsetrack":    { label: "PulseTrack",    accent: "#65a30d", accent2: "#b7e33c", dark: "#1a2e05", soft: "#f2f9e2", border: "#ddecc0", text: "#1c2610", muted: "#63744e", headBg: "#1a2e05", headText: "#d9ff70" },
+      "fusion":        { label: "Fusion",        accent: "#ff6a1a", accent2: "#ffb25e", dark: "#111111", soft: "#fff2ea", border: "#f3ddcd", text: "#1e1712", muted: "#7a675a", headBg: "#111111", headText: "#ffffff" }
+    };
+    return P[id] || P.salvia;
+  }
+  function pdfTicks(pct, color, total) {
+    total = total || 24;
+    const on = Math.max(0, Math.min(total, Math.round((pct || 0) / 100 * total)));
+    let s = '<span class="ticks">';
+    for (let i = 0; i < total; i++) s += '<i style="background:' + (i < on ? color : "#e6e6e3") + '"></i>';
+    return s + '</span>';
+  }
+  function pdfExecCSS(th) {
+    return '.exec-ground{stroke:#ddd;stroke-width:1.4;stroke-linecap:round}' +
+      '.exec-torso{stroke:#222;stroke-width:7;stroke-linecap:round}.exec-limb{stroke:#222;stroke-width:5.4;stroke-linecap:round}' +
+      '.exec-limb-far{stroke:#bbb;stroke-width:4.6;stroke-linecap:round;opacity:.8}.exec-head{fill:#222}' +
+      '.exec-equip{stroke:#999;stroke-width:2.6;stroke-linecap:round}.exec-equip-fill{fill:#999;opacity:.55}' +
+      '.exec-cable{stroke:#999;stroke-width:1.6;stroke-dasharray:3 2.4}.exec-pulley{fill:none;stroke:#999;stroke-width:2}' +
+      '.exec-bar{stroke:#222;stroke-width:2.6;stroke-linecap:round}.exec-plate{fill:' + th.accent + '}' +
+      '.exec-arrow{fill:none;stroke:' + th.accent + ';stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}';
+  }
+
   function planPrintHTML(plan) {
     const c = cfg(), patient = getPatient(plan.patientId), t = planTotals(plan), target = plan.target || {};
-    const brand = "#2f5f4a";
-    const brandLight = "#edf4ef";
-    const brandBorder = "#d6e4da";
-    const textDark = "#1a1a1a";
-    const textMuted = "#555";
-    const bgLight = "#f6faf7";
-
+    const th = pdfTheme();
+    const pctKcal = target.kcal ? Math.round(t.kcal / target.kcal * 100) : null;
+    const macroCard = function (label, val, goal, unit) {
+      const pct = goal ? Math.round(val / goal * 100) : null;
+      return '<div class="kpi-card"><div class="kpi-label">' + label + '</div><div class="kpi-val">' + n(val, unit === "kcal" ? 0 : 1) + '<span> ' + unit + '</span></div>' +
+        (goal ? '<div class="kpi-goal">meta ' + n(goal, 0) + ' ' + unit + ' · ' + pct + '%</div>' + pdfTicks(pct, pct > 105 ? "#d81f3e" : th.accent) : '') + '</div>';
+    };
     let meals = "";
-    (plan.meals || []).forEach(function (m) {
+    (plan.meals || []).forEach(function (m, mi) {
       const mt = mealTotals(m);
-      meals += '<section class="meal" style="page-break-inside:avoid;"><h2>' + esc(m.name) + '</h2>';
+      const share = t.kcal ? Math.round(mt.kcal / t.kcal * 100) : 0;
+      meals += '<section class="meal"><div class="meal-head"><div class="meal-num">' + (mi + 1) + '</div><div class="meal-title"><h2>' + esc(m.name) + '</h2>' +
+        '<div class="meal-sub">' + (m.items || []).length + ' itens · ' + share + '% do dia</div></div>' +
+        '<div class="meal-kcal">' + n(mt.kcal, 0) + '<span> kcal</span></div></div>';
       if (!(m.items || []).length) {
-        meals += '<p class="muted" style="font-style:italic">Sem alimentos cadastrados nesta refeição.</p>';
+        meals += '<p class="muted">Sem alimentos cadastrados nesta refeição.</p>';
       } else {
-        meals += '<table><thead><tr><th style="width:34%">Alimento</th><th style="width:14%">Quantidade</th><th style="width:20%">Medida caseira</th><th style="width:10%">Kcal</th><th style="width:7%">P</th><th style="width:7%">C</th><th style="width:8%">G</th></tr></thead><tbody>';
+        meals += '<table><thead><tr><th style="width:30%">Alimento</th><th style="width:13%">Quantidade</th><th style="width:21%">Medida caseira</th><th class="r" style="width:11%">Kcal</th><th class="r" style="width:8%">P (g)</th><th class="r" style="width:8%">C (g)</th><th class="r" style="width:9%">G (g)</th></tr></thead><tbody>';
         (m.items || []).forEach(function (it) {
           const f = FOOD_MAP[it.foodId]; if (!f) return;
           const mm = itemMacros(it);
-          meals += '<tr>' +
-            '<td>' + esc(f.name) + (it.flagged ? ' <strong style="color:#b0403f">[ALÉRGENO]</strong>' : '') + '</td>' +
-            '<td>' + n(it.grams, 0) + ' g</td>' +
-            '<td>' + esc(bestMeasure(f, it.grams)) + '</td>' +
-            '<td style="text-align:right">' + n(mm.kcal, 0) + '</td>' +
-            '<td style="text-align:right">' + n(mm.p, 1) + '</td>' +
-            '<td style="text-align:right">' + n(mm.c, 1) + '</td>' +
-            '<td style="text-align:right">' + n(mm.fat, 1) + '</td>' +
-            '</tr>';
+          meals += '<tr><td class="food">' + esc(f.name) + (it.flagged ? ' <span class="allergen">ALÉRGENO</span>' : '') + '</td>' +
+            '<td>' + n(it.grams, 0) + ' g</td><td class="muted">' + esc(bestMeasure(f, it.grams)) + '</td>' +
+            '<td class="r strong">' + n(mm.kcal, 0) + '</td><td class="r">' + n(mm.p, 1) + '</td><td class="r">' + n(mm.c, 1) + '</td><td class="r">' + n(mm.fat, 1) + '</td></tr>';
         });
-        meals += '</tbody></table>' +
-          '<div class="meal-total" style="margin-top:4pt;padding:6pt 8pt;background:' + brandLight + ';border:1px solid ' + brandBorder + ';border-radius:4pt;color:' + brand + ';font-weight:600;font-size:9.5pt">' +
-          'Total da refeição: <strong>' + n(mt.kcal, 0) + ' kcal</strong> · P <strong>' + n(mt.p, 1) + ' g</strong> · C <strong>' + n(mt.c, 1) + ' g</strong> · G <strong>' + n(mt.fat, 1) + ' g</strong>' +
-          '</div>';
+        meals += '</tbody></table><div class="meal-total"><span>Total da refeição</span><strong>' + n(mt.kcal, 0) + ' kcal · P ' + n(mt.p, 1) + ' g · C ' + n(mt.c, 1) + ' g · G ' + n(mt.fat, 1) + ' g</strong></div>';
       }
       meals += '</section>';
     });
 
     return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>' + esc(plan.name) + '</title><style>' +
-      '@page{size:A4;margin:18mm 16mm 20mm;@bottom-center{content:"Página " counter(page) " de " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#888}}' +
-      'body{font-family:"Segoe UI",Arial,Helvetica,sans-serif;color:' + textDark + ';font-size:10.5pt;line-height:1.5;margin:0}' +
-      'h1{font-size:22pt;font-weight:700;margin:0 0 2pt;letter-spacing:-.02em;color:' + brand + '}' +
-      'h2{font-size:12pt;font-weight:600;margin:16pt 0 6pt;color:' + brand + ';border-bottom:1px solid ' + brandBorder + ';padding-bottom:3pt}' +
-      'p{margin:0 0 5pt}.sub{color:' + textMuted + ';font-size:9pt}' +
-      '.head{border-bottom:2.5pt solid ' + brand + ';padding-bottom:12pt;margin-bottom:14pt}' +
-      '.head .prof{font-size:13pt;color:' + textDark + '}' +
-      '.head .role{color:' + textMuted + ';font-size:9.5pt}' +
-      '.head .meta{margin-top:6pt;font-size:9.5pt}' +
-      '.totals{background:' + bgLight + ';border:1.5pt solid ' + brandBorder + ';padding:12pt 14pt;border-radius:6pt;margin:12pt 0}' +
-      '.kpi{font-size:17pt;font-weight:800;color:' + brand + ';margin-bottom:4pt}' +
-      '.kpi-sub{font-size:9.5pt;color:' + textMuted + '}' +
-      '.meta-box{margin-top:4pt;padding:8pt 10pt;background:#fff;border:1pt solid ' + brandBorder + ';border-radius:4pt;font-size:9pt}' +
-      '.meta-box .row{margin:2pt 0}' +
-      '.meal{margin-bottom:14pt}' +
-      '.meal h2{font-size:11.5pt;color:' + brand + '}' +
-      '.meal p.muted{color:' + textMuted + ';font-size:9pt;font-style:italic}' +
-      'table{width:100%;border-collapse:collapse;margin:6pt 0}' +
-      'th,td{border:1pt solid ' + brandBorder + ';padding:5pt 7pt;text-align:left;font-size:9pt;vertical-align:top}' +
-      'th{background:' + brandLight + ';color:' + brand + ';font-weight:700;text-transform:uppercase;font-size:8pt;letter-spacing:.04em}' +
-      'tr:nth-child(even) td{background:#fbfdfe}' +
-      '.meal-total{margin-top:4pt}' +
-      '.footer{margin-top:20pt;padding-top:10pt;border-top:1.5pt solid ' + brandBorder + ';color:' + textMuted + ';font-size:8.5pt;line-height:1.5}' +
-      '.footer .disclaimer{font-style:italic}' +
+      '@page{size:A4;margin:14mm 14mm 16mm;@bottom-center{content:"nutriOS · Página " counter(page) " de " counter(pages);font-family:Arial,sans-serif;font-size:8pt;color:#999}}' +
+      '*{box-sizing:border-box}body{font-family:"Segoe UI",Arial,Helvetica,sans-serif;color:' + th.text + ';font-size:10.5pt;line-height:1.45;margin:0}' +
+      '.cover{background:' + th.headBg + ';color:' + th.headText + ';border-radius:14pt;padding:20pt 22pt 18pt;margin-bottom:14pt}' +
+      '.brand{font-size:10pt;font-weight:800;letter-spacing:.14em;text-transform:uppercase;opacity:.75}' +
+      '.cover h1{font-size:25pt;font-weight:800;margin:4pt 0 8pt;letter-spacing:-.02em;line-height:1.1}' +
+      '.cover .meta{display:flex;gap:18pt;flex-wrap:wrap;font-size:9.5pt;opacity:.92}.cover .meta b{font-weight:700}' +
+      '.accent-bar{height:5pt;border-radius:3pt;background:linear-gradient(90deg,' + th.accent + ',' + th.accent2 + ');margin-top:14pt}' +
+      '.kpis{display:flex;gap:10pt;margin-bottom:14pt}.kpi-card{flex:1;background:' + th.soft + ';border:1pt solid ' + th.border + ';border-radius:12pt;padding:11pt 12pt}' +
+      '.kpi-label{font-size:8pt;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:' + th.muted + '}' +
+      '.kpi-val{font-size:19pt;font-weight:800;letter-spacing:-.02em;margin:2pt 0}.kpi-val span{font-size:10pt;font-weight:600;color:' + th.muted + '}' +
+      '.kpi-goal{font-size:8.5pt;color:' + th.muted + ';margin-bottom:5pt}' +
+      '.ticks{display:flex;gap:1.6pt}.ticks i{flex:1;height:7pt;border-radius:2pt;display:block}' +
+      '.meal{border:1pt solid ' + th.border + ';border-radius:12pt;padding:13pt 15pt 11pt;margin-bottom:11pt;page-break-inside:avoid;background:#fff}' +
+      '.meal-head{display:flex;align-items:center;gap:11pt;margin-bottom:8pt}' +
+      '.meal-num{width:26pt;height:26pt;border-radius:50%;background:' + th.accent + ';color:#fff;font-weight:800;font-size:12pt;display:flex;align-items:center;justify-content:center;flex:0 0 auto}' +
+      '.meal-title{flex:1}.meal-title h2{font-size:13.5pt;margin:0;letter-spacing:-.01em}.meal-sub{font-size:8.5pt;color:' + th.muted + '}' +
+      '.meal-kcal{font-size:16pt;font-weight:800;color:' + th.accent + '}.meal-kcal span{font-size:9pt;color:' + th.muted + ';font-weight:600}' +
+      'table{width:100%;border-collapse:collapse}th,td{padding:5pt 6pt;text-align:left;font-size:9.3pt;vertical-align:top}' +
+      'th{font-size:7.8pt;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:' + th.muted + ';border-bottom:1.6pt solid ' + th.border + '}' +
+      'td{border-bottom:.7pt solid ' + th.border + '}tr:last-child td{border-bottom:none}' +
+      '.r{text-align:right}.strong{font-weight:700}.food{font-weight:600}.muted{color:' + th.muted + '}' +
+      '.allergen{background:#fde8ec;color:#b3122f;font-size:7.5pt;font-weight:800;border-radius:4pt;padding:1pt 4pt;letter-spacing:.05em}' +
+      '.meal-total{display:flex;justify-content:space-between;gap:12pt;background:' + th.soft + ';border-radius:8pt;padding:7pt 10pt;margin-top:8pt;font-size:9.3pt;color:' + th.muted + '}.meal-total strong{color:' + th.text + '}' +
+      '.footer{margin-top:14pt;padding-top:10pt;border-top:1.4pt solid ' + th.border + ';color:' + th.muted + ';font-size:8.5pt}' +
       '@media print{.no-print{display:none}}' +
       '</style></head><body>' +
-      '<div class="head">' +
-      '<h1>' + esc(plan.name) + '</h1>' +
-      '<p class="prof"><strong>' + esc(c.professionalName) + '</strong>' + (c.professionalRole ? ' <span class="role">· ' + esc(c.professionalRole) + '</span>' : '') + '</p>' +
-      '<p class="meta">Paciente: <strong>' + esc(patient ? patient.name : "—") + '</strong> · Emitido em ' + esc(dateBR(todayISO())) + '</p>' +
-      '</div>' +
-      '<div class="totals">' +
-      '<div class="kpi">' + n(t.kcal, 0) + ' kcal / dia</div>' +
-      '<div class="kpi-sub">Proteínas <strong>' + n(t.p, 1) + ' g</strong> · Carboidratos <strong>' + n(t.c, 1) + ' g</strong> · Gorduras <strong>' + n(t.fat, 1) + ' g</strong></div>' +
-      (target.kcal ? '<div class="kpi-sub" style="margin-top:3pt">Meta: <strong>' + n(target.kcal, 0) + ' kcal</strong> · P <strong>' + n(target.p, 0) + ' g</strong> · C <strong>' + n(target.c, 0) + ' g</strong> · G <strong>' + n(target.f, 0) + ' g</strong></div>' : '') +
-      '</div>' +
+      '<div class="cover"><div class="brand">nutriOS · Plano alimentar</div><h1>' + esc(plan.name) + '</h1>' +
+      '<div class="meta"><span>Paciente <b>' + esc(patient ? patient.name : "—") + '</b></span><span>Profissional <b>' + esc(c.professionalName) + '</b>' + (c.professionalRole ? ' · ' + esc(c.professionalRole) : '') + '</span><span>Emitido em <b>' + esc(dateBR(todayISO())) + '</b></span></div>' +
+      '<div class="accent-bar"></div></div>' +
+      '<div class="kpis">' + macroCard("Energia", t.kcal, target.kcal, "kcal") + macroCard("Proteínas", t.p, target.p, "g") + macroCard("Carboidratos", t.c, target.c, "g") + macroCard("Gorduras", t.fat, target.f, "g") + '</div>' +
+      (pctKcal !== null ? '<p style="font-size:9pt;color:' + th.muted + ';margin:-6pt 0 12pt">O plano entrega <strong style="color:' + th.text + '">' + pctKcal + '%</strong> da meta energética do dia.</p>' : '') +
       meals +
-      '<div class="footer">' +
-      '<p><strong>Prescrita por:</strong> ' + esc(c.professionalName) + (c.professionalRole ? ' — ' + esc(c.professionalRole) : '') + '</p>' +
-      '<p class="disclaimer">Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada. Quantidades e valores podem ser ajustados conforme a evolução do paciente.</p>' +
-      '</div>' +
+      '<div class="footer"><p><strong>Prescrita por:</strong> ' + esc(c.professionalName) + (c.professionalRole ? ' — ' + esc(c.professionalRole) : '') + '</p>' +
+      '<p><em>Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada. Quantidades e valores podem ser ajustados conforme a evolução do paciente.</em></p></div>' +
       '</body></html>';
   }
   function printPlanPDF(plan) {
@@ -3257,8 +3278,9 @@
     const w = (state.workouts || []).find(function (x) { return x.id === workoutId; });
     if (!w) return;
     const p = getPatient(w.patientId);
-    let body = '<div class="head"><div class="brand">nutriOS</div><h1>Plano de Treino</h1>' +
-      '<p class="meta">Paciente: <strong>' + esc(p ? p.name : '—') + '</strong> · Treino: <strong>' + esc(w.name) + '</strong> · Objetivo: ' + esc(w.goal || '—') + ' · Emitido em ' + esc(dateBR(todayISO())) + '</p>' +
+    const th = pdfTheme();
+    let body = '<div class="head"><div class="brand">nutriOS · Plano de treino</div><h1>' + esc(w.name) + '</h1>' +
+      '<p class="meta">Paciente <strong>' + esc(p ? p.name : '—') + '</strong> · Objetivo <strong>' + esc(w.goal || '—') + '</strong> · Emitido em <strong>' + esc(dateBR(todayISO())) + '</strong></p><div class="accent-bar"></div>' +
       '<p class="legend"><span class="dot primary"></span> músculo principal &nbsp; <span class="dot secondary"></span> músculos auxiliares</p></div>';
     (w.sessions || []).forEach(function (s, si) {
       body += '<h2>Sessão ' + (si + 1) + ': ' + esc(s.name) + '</h2>';
@@ -3267,12 +3289,15 @@
         var f = window.EXERCICIOS_DELAVIER && window.EXERCICIOS_DELAVIER.find(function (e) { return e.id === ex.delavierId; });
         if (!f && ex.customExerciseId) f = (state.customExercises || []).find(function (e) { return e.id === ex.customExerciseId; });
         var illus = (workoutModule && workoutModule.muscleIllustration) ? workoutModule.muscleIllustration(f || { grupo: '', musculos: '' }, true) : '';
+        var execIllus = (workoutModule && workoutModule.executionIllustration) ? workoutModule.executionIllustration(f || { name: ex.name, grupo: '' }) : '';
+        var cue = (workoutModule && workoutModule.executionCue) ? workoutModule.executionCue(f || { name: ex.name, grupo: '' }) : '';
         body += '<div class="ex"><div class="illus">' + illus + '</div><div class="info">' +
           '<div class="ex-name">' + (i + 1) + '. ' + esc(ex.name || (f ? f.name : 'Exercício')) + '</div>' +
           (f && f.musculos ? '<div class="muscles">' + esc(f.musculos) + '</div>' : '') +
           '<div class="presc"><strong>' + esc(ex.sets || '3') + ' séries × ' + esc(ex.reps || '10-12') + '</strong> · carga ' + esc(ex.load || '—') + ' · descanso ' + esc(ex.descanso || ex.rest || '60-90s') + '</div>' +
           (f && f.equipamento ? '<div class="note">Equipamento: ' + esc(f.equipamento) + '</div>' : '') +
           (ex.notes ? '<div class="note">' + esc(ex.notes) + '</div>' : '') +
+          (execIllus ? '<div class="exec">' + execIllus + (cue ? '<div class="cue"><strong>Como executar:</strong> ' + esc(cue) + '</div>' : '') + '</div>' : '') +
           '</div></div>';
       });
     });
@@ -3280,15 +3305,15 @@
     const html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Treino — ' + esc(w.name) + '</title><style>' +
       '@page{size:A4;margin:16mm 15mm 18mm;@bottom-center{content:"Página " counter(page) " de " counter(pages);font-family:Arial,sans-serif;font-size:8pt;color:#888}}' +
       'body{font-family:"Segoe UI",Arial,sans-serif;color:#171717;margin:0;font-size:10.5pt}' +
-      '.head{border-bottom:3pt solid #111;padding-bottom:10pt;margin-bottom:8pt}.brand{font-weight:800;letter-spacing:-.02em}h1{font-size:22pt;margin:2pt 0;letter-spacing:-.02em}' +
-      '.meta{color:#444;margin:0}.legend{color:#555;font-size:9pt;margin:6pt 0 0}.dot{display:inline-block;width:9pt;height:9pt;border-radius:50%;vertical-align:-1pt}.dot.primary{background:#d81f3e}.dot.secondary{background:#f3a6b4}' +
-      'h2{font-size:13pt;margin:16pt 0 8pt;border-bottom:1pt solid #ddd;padding-bottom:4pt}' +
-      '.ex{display:flex;gap:14pt;border:1pt solid #e3e3e3;border-radius:10pt;padding:10pt 12pt;margin:0 0 10pt;page-break-inside:avoid;background:#fff}' +
+      '.head{background:' + th.headBg + ';color:' + th.headText + ';border-radius:14pt;padding:18pt 20pt 15pt;margin-bottom:12pt}.brand{font-size:9.5pt;font-weight:800;letter-spacing:.14em;text-transform:uppercase;opacity:.75}h1{font-size:24pt;margin:4pt 0 7pt;letter-spacing:-.02em}.accent-bar{height:5pt;border-radius:3pt;background:linear-gradient(90deg,' + th.accent + ',' + th.accent2 + ');margin-top:12pt}' +
+      '.meta{margin:0;opacity:.92}.legend{color:' + th.muted + ';font-size:9pt;margin:2pt 0 10pt}.dot{display:inline-block;width:9pt;height:9pt;border-radius:50%;vertical-align:-1pt}.dot.primary{background:#d81f3e}.dot.secondary{background:#f3a6b4}' +
+      'h2{font-size:13.5pt;margin:16pt 0 8pt;color:' + th.accent + ';border-bottom:1.6pt solid ' + th.border + ';padding-bottom:4pt}' +
+      '.ex{display:flex;gap:14pt;border:1pt solid ' + th.border + ';border-radius:12pt;padding:11pt 13pt;margin:0 0 10pt;page-break-inside:avoid;background:#fff}.info{flex:1}.exec{margin-top:8pt;max-width:300pt}.exec svg{width:100%;height:auto;display:block}.cue{font-size:9pt;color:' + th.muted + ';margin-top:4pt}.cue strong{color:' + th.text + '}' + pdfExecCSS(th) +
       '.illus{flex:0 0 118pt}.illus svg{width:118pt;height:auto;display:block}' +
       '.illustration-backdrop{fill:#f4f4f2}.anat-body{fill:#e8e8e6;stroke:#c9c9c6}.anat-head{fill:#e8e8e6;stroke:#c9c9c6}' +
       '.anat-detail{fill:none;stroke:#c9c9c6;stroke-width:.7}.muscle-primary{fill:#d81f3e}.muscle-secondary{fill:#f3a6b4}' +
       '.muscle-fiber{fill:none;stroke:rgba(255,255,255,.75);stroke-width:.8;stroke-linecap:round}.anat-label{font-size:6.5px;fill:#888;letter-spacing:.12em;font-family:Arial}' +
-      '.ex-name{font-size:12.5pt;font-weight:700}.muscles{color:#b3122f;font-weight:600;margin:2pt 0 6pt}.presc{font-size:11pt}.note{color:#555;margin-top:4pt}' +
+      '.ex-name{font-size:12.5pt;font-weight:700}.muscles{color:' + th.accent + ';font-weight:600;margin:2pt 0 6pt}.presc{font-size:11pt}.note{color:#555;margin-top:4pt}' +
       '.footer{margin-top:16pt;border-top:1pt solid #ddd;padding-top:8pt;color:#666;font-size:8.5pt}' +
       '</style></head><body>' + body + '</body></html>';
     const win = window.open("", "_blank");
