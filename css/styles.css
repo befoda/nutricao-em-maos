@@ -2250,7 +2250,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
 @media (max-width: 640px) { .treino-grupos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .treino-grupos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ex-modal-groups .treino-grupos { display: flex; }
-@media (pointer: coarse) {
+@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px) {
   html[data-glass="on"] .treino-chip-card, html[data-glass="on"] .treino-ex-card,
   .treino-chip-card, .treino-ex-card {
     -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -2260,7 +2260,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
   .motion-rise { will-change: auto; }
   .scene .photo { animation: none; will-change: auto; }
 }
-@media (pointer: coarse) {
+@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px) {
   html[data-glass="on"] .card, html[data-glass="on"] .dash-panel,
   html[data-glass="on"] .stat, html[data-glass="on"] .menu-card {
     -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -2269,7 +2269,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
 
 /* v45 anti-ghosting tablet: backdrop-filter + camadas animadas deixam
    rastro/buracos ao rolar no Chrome Android. Em toque: tudo sólido. */
-@media (hover:none), (pointer:coarse){
+@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
   *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;will-change:auto!important}
   .scene .photo,.scene .halo,.scene .blob{display:none!important}
   .motion-rise,.dash-results,.chart-wrap svg,.progress>span{animation:none!important}
@@ -2284,7 +2284,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
    216 sombras grandes a cada frame de rolagem = fantasma/buraco.
    Em toque: cena vira cor sólida do tema, card sólido, sombra só
    hairline, sem filter/transição de pintura. Desktop intacto. */
-@media (hover:none), (pointer:coarse){
+@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
   html{scroll-behavior:auto!important;--card-a:#ffffff}
   html[data-theme="noite-laranja"]{--card-a:#262422}
   html[data-theme="wise"]{--card-a:#2a2a34}
@@ -2313,7 +2313,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
    Em toque: sem cena, topbar estática, sombra vira borda, fundo sólido
    sem gradiente, overflow clip, svh, sem animação/transição/transform
    de toque. Desktop/iPhone com mouse: intacto. */
-@media (hover:none), (pointer:coarse){
+@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
   html,body{overflow-x:clip!important}
   .scene{display:none!important}
   .app-shell{min-height:100svh!important}
@@ -2341,5 +2341,17 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
   .exercise-illustration,.execution-illustration{shape-rendering:optimizeSpeed}
 }
 
-/* v48 marker: Redmi perf failsafe also in external CSS */
-@media (hover:none),(pointer:coarse){.scene{display:none!important}body{background-image:none!important}*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;animation:none!important;transition:none!important}}
+/* v49 marker: Redmi perf failsafe also in external CSS */
+@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){.scene{display:none!important}body{background-image:none!important}*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;animation:none!important;transition:none!important}}
+
+/* v49: Redmi Pad 2 256GB = 8GB RAM, Helio G100 Ultra (2xA76+6xA55),
+   Mali-G57 MC2, tela 2560x1600 90Hz = 4,1 MP/frame. Gargalo e GPU/
+   pintura, nao RAM. Modo leve SO em tablet de toque >=600x600 CSS px
+   (Redmi retrato/paisagem). iPhone 14 (390px) e notebook (mouse, qualquer
+   largura) ficam FULL: vidro, cena, animacao e SVG completo intactos.
+   No leve volta so movimento composto barato: pilula e press. */
+@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
+  .nav-indicator{transition:transform .18s ease-out!important}
+  .btn:active,.chip:active,.nav-item:active{transform:scale(.98)!important}
+  .card,.stat,.dash-panel,.treino-ex-card,.item{contain:layout style}
+}
