@@ -272,6 +272,102 @@ function exerciseIllustration(group) {
     '</svg>';
 }
 
+// Ilustração anatômica detalhada por exercício (v34): frente + costas,
+// músculo primário forte, secundários claros, fibras desenhadas.
+function muscleRegionsFor(exercise) {
+  const t = ((exercise && exercise.musculos) || '').toLowerCase();
+  const parts = t.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  const found = [];
+  function add(key, level) { if (!found.some(function (x) { return x.key === key; })) found.push({ key: key, level: level }); }
+  parts.forEach(function (p, i) {
+    const lv = i === 0 ? 'primary' : 'secondary';
+    if (/peitoral/.test(p)) { if (/clavicular/.test(p)) add('pecUpper', lv); else if (/esternocostal/.test(p)) add('pecLower', lv); else { add('pecUpper', lv); add('pecLower', lv); } }
+    else if (/delt/.test(p)) { if (/posterior|espinal/.test(p)) add('deltPost', lv); else if (/lateral|acromial/.test(p)) add('deltLat', lv); else if (/anterior|clavicular/.test(p)) add('deltAnt', lv); else { add('deltAnt', lv); add('deltLat', lv); add('deltPost', lv); } if (/acromial e espinal/.test(p)) add('deltPost', lv); if (/clavicular e acromial/.test(p)) add('deltLat', lv); }
+    else if (/latíssimo|latissimo/.test(p)) add('lat', lv);
+    else if (/redondo maior/.test(p)) add('teresMajor', lv);
+    else if (/redondo menor|infra/.test(p)) add('cuff', lv);
+    else if (/romboid/.test(p)) add('rhomboid', lv);
+    else if (/trapézio superior|elevador/.test(p)) add('trapUpper', lv);
+    else if (/trapézio/.test(p)) { add('trapMid', lv); add('trapUpper', 'secondary'); }
+    else if (/eretores/.test(p)) add('erectors', lv);
+    else if (/tríceps|triceps/.test(p)) { if (/longa/.test(p)) add('triLong', lv); else if (/medial|curta/.test(p)) add('triMed', lv); else { add('triLong', lv); add('triLat', lv); } }
+    else if (/braquiorradial/.test(p)) add('brachioradialis', lv);
+    else if (/braquial/.test(p) && !/bíceps|biceps/.test(p)) add('brachialis', lv);
+    else if (/bíceps|biceps/.test(p)) { add('biceps', lv); if (/braquial/.test(p)) add('brachialis', 'secondary'); }
+    else if (/flexor|palmar/.test(p)) add('forearmFlex', lv);
+    else if (/extensor/.test(p)) add('forearmExt', lv);
+    else if (/quadríceps|quadriceps/.test(p)) { add('rectusFem', lv); add('vastusLat', lv); add('vastusMed', lv); }
+    else if (/isquiotibiais/.test(p)) add('hamstrings', lv);
+    else if (/adutores/.test(p)) add('adductors', lv);
+    else if (/glúteo médio|gluteo medio|tensor/.test(p)) add('gluteMed', lv);
+    else if (/glúteo|gluteo/.test(p)) add('gluteMax', lv);
+    else if (/gastrocn/.test(p)) add('gastroc', lv);
+    else if (/sóleo|soleo/.test(p)) add('soleus', lv);
+    else if (/reto abdominal/.test(p)) add('abs', lv);
+    else if (/oblíqu|obliqu/.test(p)) add('obliques', lv);
+    else if (/core/.test(p)) { add('abs', 'secondary'); add('obliques', 'secondary'); }
+  });
+  if (!found.length && exercise && exercise.grupo) {
+    const g = { 'Peitoral': ['pecUpper','pecLower'], 'Costas': ['lat'], 'Ombros': ['deltLat'], 'Bíceps': ['biceps'], 'Tríceps': ['triLong','triLat'], 'Pernas': ['rectusFem','vastusLat'], 'Panturrilha': ['gastroc'], 'Glúteos': ['gluteMax'], 'Abdominais': ['abs'], 'Antebraços': ['forearmFlex'] }[exercise.grupo] || [];
+    g.forEach(function (k) { add(k, 'primary'); });
+  }
+  return found;
+}
+function muscleIllustration(exercise, big) {
+  const regions = muscleRegionsFor(exercise);
+  // Corpos frente (cx=34) e costas (cx=86), viewBox 120x132.
+  function body(cx, back) {
+    return '<ellipse class="anat-head" cx="' + cx + '" cy="10" rx="4.9" ry="6.4"/>' +
+      '<path class="anat-body" d="M' + (cx-5) + ' 18 Q' + cx + ' 16 ' + (cx+5) + ' 18 L' + (cx+11) + ' 21 Q' + (cx+15) + ' 23 ' + (cx+15.5) + ' 29 L' + (cx+17) + ' 46 Q' + (cx+17.4) + ' 50 ' + (cx+14.8) + ' 50.4 Q' + (cx+12.6) + ' 50.6 ' + (cx+12.2) + ' 46 L' + (cx+11) + ' 34 L' + (cx+10) + ' 48 Q' + (cx+10) + ' 53 ' + (cx+7) + ' 55 L' + (cx+8) + ' 72 L' + (cx+9.5) + ' 108 Q' + (cx+9.6) + ' 112 ' + (cx+6.8) + ' 112 Q' + (cx+4.2) + ' 112 ' + (cx+4) + ' 108 L' + (cx+1.5) + ' 74 Q' + (cx+0.8) + ' 68 ' + cx + ' 68 Q' + (cx-0.8) + ' 68 ' + (cx-1.5) + ' 74 L' + (cx-4) + ' 108 Q' + (cx-4.2) + ' 112 ' + (cx-6.8) + ' 112 Q' + (cx-9.6) + ' 112 ' + (cx-9.5) + ' 108 L' + (cx-8) + ' 72 L' + (cx-7) + ' 55 Q' + (cx-10) + ' 53 ' + (cx-10) + ' 48 L' + (cx-11) + ' 34 L' + (cx-12.2) + ' 46 Q' + (cx-12.6) + ' 50.6 ' + (cx-14.8) + ' 50.4 Q' + (cx-17.4) + ' 50 ' + (cx-17) + ' 46 L' + (cx-15.5) + ' 29 Q' + (cx-15) + ' 23 ' + (cx-11) + ' 21Z"/>' +
+      (back ? '<path class="anat-detail" d="M' + cx + ' 19 L' + cx + ' 54 M' + (cx-8) + ' 24 Q' + (cx-4) + ' 28 ' + cx + ' 29 Q' + (cx+4) + ' 28 ' + (cx+8) + ' 24"/>' : '<path class="anat-detail" d="M' + cx + ' 31 L' + cx + ' 54 M' + (cx-7) + ' 55 Q' + cx + ' 58 ' + (cx+7) + ' 55"/>');
+  }
+  // Regiões: [lado, caminho relativo a cx=0, fibras]
+  const R = {
+    pecUpper: ['f', 'M-9.5 23 Q-5 21 -0.6 22 L-0.6 27.5 Q-5 28 -8.6 26.4 Q-9.8 24.6 -9.5 23Z M9.5 23 Q5 21 0.6 22 L0.6 27.5 Q5 28 8.6 26.4 Q9.8 24.6 9.5 23Z', 'M-8.5 24.5 Q-5 23.4 -1.5 23.8 M8.5 24.5 Q5 23.4 1.5 23.8'],
+    pecLower: ['f', 'M-8.6 27 Q-4.5 28.4 -0.6 28 L-0.6 33.5 Q-4.5 34.6 -7.8 32.6 Q-9 29.8 -8.6 27Z M8.6 27 Q4.5 28.4 0.6 28 L0.6 33.5 Q4.5 34.6 7.8 32.6 Q9 29.8 8.6 27Z', 'M-7.8 29.5 Q-4.5 31 -1.5 30.8 M7.8 29.5 Q4.5 31 1.5 30.8'],
+    deltAnt: ['f', 'M-10.5 20.5 Q-13.5 22 -13.6 27 Q-13.4 31 -10.8 31.4 Q-8.8 30 -8.6 25.5 Q-8.7 21.8 -10.5 20.5Z M10.5 20.5 Q13.5 22 13.6 27 Q13.4 31 10.8 31.4 Q8.8 30 8.6 25.5 Q8.7 21.8 10.5 20.5Z', 'M-11.8 23 Q-12.4 27 -11.4 30 M11.8 23 Q12.4 27 11.4 30'],
+    deltLat: ['f', 'M-13.8 22.5 Q-15.8 25 -15.4 30 Q-15 34 -12.4 34.4 Q-11 31 -11.2 26 Q-11.4 23 -13.8 22.5Z M13.8 22.5 Q15.8 25 15.4 30 Q15 34 12.4 34.4 Q11 31 11.2 26 Q11.4 23 13.8 22.5Z', 'M-14.2 25 Q-14.6 29 -13.4 33 M14.2 25 Q14.6 29 13.4 33'],
+    deltPost: ['b', 'M-10.5 20.5 Q-14 22 -14.2 27.5 Q-13.8 32 -10.8 32 Q-8.8 30 -8.8 25 Q-9 21.8 -10.5 20.5Z M10.5 20.5 Q14 22 14.2 27.5 Q13.8 32 10.8 32 Q8.8 30 8.8 25 Q9 21.8 10.5 20.5Z', 'M-12 23 Q-12.8 27 -11.6 31 M12 23 Q12.8 27 11.6 31'],
+    biceps: ['f', 'M-13.2 31 Q-15.4 32.5 -15 38 Q-14.6 43 -12.2 43.6 Q-10.6 42 -10.8 36 Q-11 32 -13.2 31Z M13.2 31 Q15.4 32.5 15 38 Q14.6 43 12.2 43.6 Q10.6 42 10.8 36 Q11 32 13.2 31Z', 'M-13.4 33.5 Q-13.8 38 -12.8 42 M13.4 33.5 Q13.8 38 12.8 42'],
+    brachialis: ['f', 'M-15 38.5 Q-13.8 38 -13.2 41 Q-13.4 44 -14.8 44.4 Q-15.6 41.5 -15 38.5Z M15 38.5 Q13.8 38 13.2 41 Q13.4 44 14.8 44.4 Q15.6 41.5 15 38.5Z', ''],
+    brachioradialis: ['f', 'M-14.6 43 Q-12.8 42.6 -12.4 46 L-13.6 52 Q-15.2 51.6 -15.4 47.5 Q-15.3 44.6 -14.6 43Z M14.6 43 Q12.8 42.6 12.4 46 L13.6 52 Q15.2 51.6 15.4 47.5 Q15.3 44.6 14.6 43Z', 'M-14 45 L-14.2 50 M14 45 L14.2 50'],
+    forearmFlex: ['f', 'M-13.8 44 Q-11.8 44 -11.6 48 L-12.6 53 Q-14.4 52.6 -14.6 48.5 Q-14.5 45.6 -13.8 44Z M13.8 44 Q11.8 44 11.6 48 L12.6 53 Q14.4 52.6 14.6 48.5 Q14.5 45.6 13.8 44Z', 'M-13 46 L-13.2 51 M13 46 L13.2 51'],
+    forearmExt: ['b', 'M-13.8 44 Q-11.8 44 -11.6 48 L-12.6 53 Q-14.4 52.6 -14.6 48.5 Q-14.5 45.6 -13.8 44Z M13.8 44 Q11.8 44 11.6 48 L12.6 53 Q14.4 52.6 14.6 48.5 Q14.5 45.6 13.8 44Z', 'M-13 46 L-13.2 51 M13 46 L13.2 51'],
+    triLong: ['b', 'M-12.8 30.5 Q-10.6 30.4 -10.4 36 L-11 43 Q-13 43.4 -13.8 39 Q-14 33 -12.8 30.5Z M12.8 30.5 Q10.6 30.4 10.4 36 L11 43 Q13 43.4 13.8 39 Q14 33 12.8 30.5Z', 'M-11.8 33 Q-11.6 38 -12 42 M11.8 33 Q11.6 38 12 42'],
+    triLat: ['b', 'M-14.8 31.5 Q-13.4 31.2 -13.2 36 L-13.8 42 Q-15.4 41.6 -15.6 37 Q-15.6 33 -14.8 31.5Z M14.8 31.5 Q13.4 31.2 13.2 36 L13.8 42 Q15.4 41.6 15.6 37 Q15.6 33 14.8 31.5Z', 'M-14.4 34 Q-14.4 38 -14.2 41 M14.4 34 Q14.4 38 14.2 41'],
+    triMed: ['b', 'M-13.4 40 Q-11.8 39.6 -11.4 42.4 Q-12 45 -13.6 44.8 Q-14.4 42.4 -13.4 40Z M13.4 40 Q11.8 39.6 11.4 42.4 Q12 45 13.6 44.8 Q14.4 42.4 13.4 40Z', ''],
+    lat: ['b', 'M-9.8 29 Q-5 27.6 -1.2 30.5 L-2.2 47 Q-6.5 45 -9.2 39 Q-10.4 33 -9.8 29Z M9.8 29 Q5 27.6 1.2 30.5 L2.2 47 Q6.5 45 9.2 39 Q10.4 33 9.8 29Z', 'M-8 33 Q-6 38 -4.6 44 M8 33 Q6 38 4.6 44'],
+    teresMajor: ['b', 'M-9.6 26.5 Q-6.5 25.6 -4.4 28 Q-6 30.4 -9 30 Q-10.2 28.4 -9.6 26.5Z M9.6 26.5 Q6.5 25.6 4.4 28 Q6 30.4 9 30 Q10.2 28.4 9.6 26.5Z', ''],
+    cuff: ['b', 'M-8.8 24.5 Q-5.5 23.8 -3.8 26 Q-5.2 28 -8.2 27.6 Q-9.4 26.2 -8.8 24.5Z M8.8 24.5 Q5.5 23.8 3.8 26 Q5.2 28 8.2 27.6 Q9.4 26.2 8.8 24.5Z', ''],
+    rhomboid: ['b', 'M-4.6 26 Q-1 25 -0.4 28 L-0.4 35 Q-3 34.6 -4.8 32 Q-5.4 28.6 -4.6 26Z M4.6 26 Q1 25 0.4 28 L0.4 35 Q3 34.6 4.8 32 Q5.4 28.6 4.6 26Z', 'M-3.8 28 L-1.2 33 M3.8 28 L1.2 33'],
+    trapUpper: ['b', 'M-7.5 19.5 Q0 17.4 7.5 19.5 L5.5 24.5 Q0 22.6 -5.5 24.5Z', 'M-5 20.6 Q0 19.2 5 20.6'],
+    trapMid: ['b', 'M-8.5 24 Q0 21.8 8.5 24 L4 33 Q0 31.4 -4 33Z', 'M-6 26 Q0 24.4 6 26'],
+    erectors: ['b', 'M-3.4 38 Q-0.8 37.4 -0.5 42 L-0.8 54 Q-3 54 -3.8 49 Q-4 42 -3.4 38Z M3.4 38 Q0.8 37.4 0.5 42 L0.8 54 Q3 54 3.8 49 Q4 42 3.4 38Z', 'M-2 41 L-2 52 M2 41 L2 52'],
+    abs: ['f', 'M-4.8 36 h4.2 v4.4 h-4.2Z M0.6 36 h4.2 v4.4 h-4.2Z M-4.8 41.4 h4.2 v4.4 h-4.2Z M0.6 41.4 h4.2 v4.4 h-4.2Z M-4.8 46.8 h4.2 v4.4 h-4.2Z M0.6 46.8 h4.2 v4.4 h-4.2Z', ''],
+    obliques: ['f', 'M-9.4 35 Q-6.8 37 -6.2 44 L-6.8 52 L-9.6 51 Q-10.4 42 -9.4 35Z M9.4 35 Q6.8 37 6.2 44 L6.8 52 L9.6 51 Q10.4 42 9.4 35Z', 'M-8.6 39 L-7.2 49 M8.6 39 L7.2 49'],
+    rectusFem: ['f', 'M-5.6 57 Q-2.8 56 -1.6 59 L-2.2 74 Q-4.4 75.4 -5.8 72.6 Q-6.6 64 -5.6 57Z M5.6 57 Q2.8 56 1.6 59 L2.2 74 Q4.4 75.4 5.8 72.6 Q6.6 64 5.6 57Z', 'M-3.8 60 L-3.6 72 M3.8 60 L3.6 72'],
+    vastusLat: ['f', 'M-9 57.5 Q-6.4 56.4 -5.8 60 L-6.4 73 Q-8.8 73.4 -9.4 69 Q-9.6 62 -9 57.5Z M9 57.5 Q6.4 56.4 5.8 60 L6.4 73 Q8.8 73.4 9.4 69 Q9.6 62 9 57.5Z', 'M-7.8 60 L-7.6 71 M7.8 60 L7.6 71'],
+    vastusMed: ['f', 'M-2.4 70 Q-0.8 69.6 -0.6 73 Q-1.2 76.4 -3 75.8 Q-3.8 73 -2.4 70Z M2.4 70 Q0.8 69.6 0.6 73 Q1.2 76.4 3 75.8 Q3.8 73 2.4 70Z', ''],
+    adductors: ['f', 'M-2.2 57 Q-0.6 57.4 -0.5 63 L-1.4 72 Q-3 71 -3 64 Q-2.9 59 -2.2 57Z M2.2 57 Q0.6 57.4 0.5 63 L1.4 72 Q3 71 3 64 Q2.9 59 2.2 57Z', 'M-1.6 60 L-1.8 70 M1.6 60 L1.8 70'],
+    hamstrings: ['b', 'M-8.6 58 Q-4.5 56.6 -1.8 59 L-2.4 74 Q-6 75 -8.2 71.6 Q-9.4 64 -8.6 58Z M8.6 58 Q4.5 56.6 1.8 59 L2.4 74 Q6 75 8.2 71.6 Q9.4 64 8.6 58Z', 'M-5.4 60 L-5 72 M5.4 60 L5 72'],
+    gluteMax: ['b', 'M-9.2 48 Q-4.8 45.8 -0.7 47.4 L-0.7 57 Q-4.8 59.2 -8.2 56.4 Q-10 52 -9.2 48Z M9.2 48 Q4.8 45.8 0.7 47.4 L0.7 57 Q4.8 59.2 8.2 56.4 Q10 52 9.2 48Z', 'M-8 53.5 Q-4.6 55.6 -1.6 54.8 M8 53.5 Q4.6 55.6 1.6 54.8'],
+    gluteMed: ['b', 'M-10 47.5 Q-7.4 45.8 -5.8 48 L-6.6 54 Q-9.4 54.4 -10.2 51 Q-10.4 49 -10 47.5Z M10 47.5 Q7.4 45.8 5.8 48 L6.6 54 Q9.4 54.4 10.2 51 Q10.4 49 10 47.5Z', ''],
+    gastroc: ['b', 'M-8.4 78 Q-4.8 76.4 -2.6 79.6 Q-3 86 -5 90.6 Q-7.6 90 -8.4 85 Q-8.8 81 -8.4 78Z M8.4 78 Q4.8 76.4 2.6 79.6 Q3 86 5 90.6 Q7.6 90 8.4 85 Q8.8 81 8.4 78Z', 'M-5.6 80 L-5.4 89 M5.6 80 L5.4 89'],
+    soleus: ['b', 'M-7.6 90 Q-4.8 89 -3.4 92 L-4.2 100 Q-6.8 99.6 -7.6 95.6 Q-8 92.6 -7.6 90Z M7.6 90 Q4.8 89 3.4 92 L4.2 100 Q6.8 99.6 7.6 95.6 Q8 92.6 7.6 90Z', 'M-5.4 92 L-5.2 99 M5.4 92 L5.2 99']
+  };
+  let shapes = '';
+  regions.forEach(function (r) {
+    const def = R[r.key]; if (!def) return;
+    const cx = def[0] === 'b' ? 86 : 34;
+    shapes += '<g transform="translate(' + cx + ' 6) scale(1.32 0.96)"><path class="muscle-' + r.level + '" d="' + def[1] + '"/>' + (def[2] ? '<path class="muscle-fiber" d="' + def[2] + '"/>' : '') + '</g>';
+  });
+  const label = exercise ? (exercise.name || exercise.grupo || 'Exercício') : 'Exercício';
+  return '<svg class="exercise-illustration anat' + (big ? ' anat-big' : '') + '" viewBox="0 0 120 132" role="img" aria-label="Músculos trabalhados: ' + app.esc((exercise && exercise.musculos) || label) + '">' +
+    '<rect class="illustration-backdrop" x="1" y="1" width="118" height="130" rx="20"/>' +
+     '<g transform="translate(34 6) scale(1.32 0.96) translate(-34 0)">' + body(34, false) + '</g><g transform="translate(86 6) scale(1.32 0.96) translate(-86 0)">' + body(86, true) + '</g>' + shapes +
+    '<text class="anat-label" x="34" y="127" text-anchor="middle">FRENTE</text><text class="anat-label" x="86" y="127" text-anchor="middle">COSTAS</text></svg>';
+}
+
 function viewTreino() {
   const state = app.getState();
   const ui = app.getUI();
@@ -333,9 +429,9 @@ function viewTreino() {
           (s.exercises.length ? '<div class="list treino-ex-list" data-reorder-list data-w="' + app.esc(w.id) + '" data-s="' + app.esc(s.id) + '">' + s.exercises.map(function (ex, exIndex) {
             var f = findExercise(ex);
             var meta = '';
-            if (f) meta = '<span class="chip" style="font-size:.7rem">' + app.esc(f.grupo) + '</span>';
+            if (f) meta = '<span class="chip" style="font-size:.7rem">' + app.esc(f.grupo) + '</span>' + (f.musculos ? '<div class="ex-muscles">' + app.esc(f.musculos) + '</div>' : '');
             var exName = ex.name || (f ? f.name : 'Exercício');
-            return '<div class="treino-ex-card" data-ex-id="' + app.esc(ex.id) + '" style="padding:10px 12px"><div class="exercise-main">' + dragHandleHTML(w.id, s.id, ex, exIndex + 1, s.exercises.length, exName) + exerciseIllustration(f ? f.grupo : '') + '<div class="exercise-details"><div class="ex-head"><div class="item-title">' + app.esc(exName) + '</div>' + meta + '</div>' +
+            return '<div class="treino-ex-card" data-ex-id="' + app.esc(ex.id) + '" style="padding:10px 12px"><div class="exercise-main">' + dragHandleHTML(w.id, s.id, ex, exIndex + 1, s.exercises.length, exName) + muscleIllustration(f) + '<div class="exercise-details"><div class="ex-head"><div class="item-title">' + app.esc(exName) + '</div>' + meta + '</div>' +
               '<div class="ex-sub">' + app.esc(ex.sets || '3') + ' x ' + app.esc(ex.reps || '10-12') + ' · carga ' + app.esc(ex.load || '—') + ' · descanso ' + app.esc(ex.descanso || ex.rest || '60-90s') + (ex.notes ? ' · ' + app.esc(ex.notes) : '') + '</div></div></div>' +
               '<div class="ex-actions"><button type="button" class="btn btn-sm btn-soft" data-act="edit-exercise" data-w="' + app.esc(w.id) + '" data-s="' + app.esc(s.id) + '" data-e="' + app.esc(ex.id) + '">Editar</button>' +
               '<button type="button" class="btn btn-sm btn-ghost" data-act="del-exercise" data-w="' + app.esc(w.id) + '" data-s="' + app.esc(s.id) + '" data-e="' + app.esc(ex.id) + '">Remover</button></div></div>';
@@ -382,7 +478,7 @@ function openWorkoutExercisesModal(workoutId, initialGroup) {
       var ja = false, jaEx = null;
       asObjects(w.sessions).forEach(function (s) { asObjects(s.exercises).forEach(function (ex) { var exercise = findExercise(ex); if (exercise && exercise.id === e.id) { ja = true; jaEx = ex; } }); });
       return '<div class="ex-modal-item" data-act="treino-add-ex" data-id="' + app.esc(e.id) + '" data-w="' + app.esc(w.id) + '">' +
-        exerciseIllustration(e.grupo) +
+        muscleIllustration(e) +
         '<div style="flex:1"><div class="exi-name">' + app.esc(e.name) + (ja ? ' <span class="badge badge-ok">adicionado</span>' : '') + '</div>' +
         '<span class="exi-mus">' + app.esc(e.musculos || 'Grupo ' + e.grupo) + '</span>' +
         '<div class="tiny" style="margin-top:2px;color:var(--dim)">' + app.esc(e.equipamento || 'Sem equipamento') + ' · ' + app.esc(e.series || 3) + 'x' + app.esc(e.reps || '10-12') + ' · descanso ' + app.esc(e.descanso || '60-90s') + '</div></div>' +
@@ -489,7 +585,7 @@ function openEditExerciseModal(wId, sId, eId) {
   const s = sId ? asObjects(w.sessions).find(function (x) { return x.id === sId; }) : null; if (!s) return;
   const ex = asObjects(s.exercises).find(function (x) { return x.id === eId; }); if (!ex) return;
   const f = findExercise(ex);
-  const body = '<div class="exercise-editor-intro">' + exerciseIllustration(f ? f.grupo : '') + '<div><strong>' + app.esc(ex.name || (f ? f.name : 'Exercício')) + '</strong><div class="small muted">' + app.esc(f ? f.grupo : '') + '</div></div></div>' +
+  const body = '<div class="exercise-editor-intro">' + muscleIllustration(f, true) + '<div><strong>' + app.esc(ex.name || (f ? f.name : 'Exercício')) + '</strong><div class="small muted">' + app.esc(f ? f.grupo : '') + '</div></div></div>' +
     '<form id="form-edit-ex" data-form="edit-ex" data-w="' + app.esc(wId) + '" data-s="' + app.esc(sId) + '" data-e="' + app.esc(eId) + '">' +
     app.fieldHTML("name", "Nome", ex.name || (f ? f.name : "")) +
     '<div class="grid-2">' + app.fieldHTML("sets", "Séries", ex.sets || "3") + app.fieldHTML("reps", "Repetições", ex.reps || "10-12") + '</div>' +
@@ -502,5 +598,5 @@ function openEditExerciseModal(wId, sId, eId) {
 }
 
 bindExerciseReorder();
-return { viewTreino: viewTreino, openWorkoutExercisesModal: openWorkoutExercisesModal, openGroupExercisesForPatient: openGroupExercisesForPatient, openEditExerciseModal: openEditExerciseModal, refreshExerciseGroup: function (group) { if (refreshExerciseGroup) refreshExerciseGroup(group); } };
+return { muscleIllustration: muscleIllustration, viewTreino: viewTreino, openWorkoutExercisesModal: openWorkoutExercisesModal, openGroupExercisesForPatient: openGroupExercisesForPatient, openEditExerciseModal: openEditExerciseModal, refreshExerciseGroup: function (group) { if (refreshExerciseGroup) refreshExerciseGroup(group); } };
 }

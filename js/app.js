@@ -3257,48 +3257,46 @@
     const w = (state.workouts || []).find(function (x) { return x.id === workoutId; });
     if (!w) return;
     const p = getPatient(w.patientId);
-    const grupos = exerciciosPorGrupo();
-    let html = '<div class="pdf-wrap">' +
-      '<div class="pdf-head">' +
-      '<h1>Plano de Treino</h1>' +
-      '<p class="sub">nutriOS · Educação Física</p>' +
-      '</div>' +
-      '<div class="pdf-info"><strong>Paciente:</strong> ' + esc(p ? p.name : '—') + ' &nbsp;|&nbsp; <strong>Treino:</strong> ' + esc(w.name) + ' &nbsp;|&nbsp; <strong>Objetivo:</strong> ' + esc(w.goal || '—') + '</div>' +
-      '<h2>Sessões e Exercícios</h2>';
+    let body = '<div class="head"><div class="brand">nutriOS</div><h1>Plano de Treino</h1>' +
+      '<p class="meta">Paciente: <strong>' + esc(p ? p.name : '—') + '</strong> · Treino: <strong>' + esc(w.name) + '</strong> · Objetivo: ' + esc(w.goal || '—') + ' · Emitido em ' + esc(dateBR(todayISO())) + '</p>' +
+      '<p class="legend"><span class="dot primary"></span> músculo principal &nbsp; <span class="dot secondary"></span> músculos auxiliares</p></div>';
     (w.sessions || []).forEach(function (s, si) {
-      html += '<h3>Sessão ' + (si + 1) + ': ' + esc(s.name) + '</h3>' +
-        '<table><tr><th>Exercício</th><th>Séries</th><th>Repetições</th><th>Carga</th><th>Descanso</th><th>Grupo Muscular</th><th>Observações</th></tr>';
-      if ((s.exercises || []).length === 0) html += '<tr><td colspan="7" class="pdf-note">Sem exercícios cadastrados nesta sessão.</td></tr>';
-      (s.exercises || []).forEach(function (ex) {
+      body += '<h2>Sessão ' + (si + 1) + ': ' + esc(s.name) + '</h2>';
+      if (!(s.exercises || []).length) body += '<p class="note">Sem exercícios cadastrados nesta sessão.</p>';
+      (s.exercises || []).forEach(function (ex, i) {
         var f = window.EXERCICIOS_DELAVIER && window.EXERCICIOS_DELAVIER.find(function (e) { return e.id === ex.delavierId; });
-        html += '<tr>' +
-          '<td>' + esc(ex.name || (f ? f.name : 'Exercício')) + '</td>' +
-          '<td>' + esc(ex.sets || '3') + '</td>' +
-          '<td>' + esc(ex.reps || '10-12') + '</td>' +
-          '<td>' + esc(ex.load || '—') + '</td>' +
-          '<td>' + esc(ex.rest || '60-90s') + '</td>' +
-          '<td>' + esc(f ? f.grupo : '—') + '</td>' +
-          '<td>' + esc(ex.notes || '—') + '</td>' +
-          '</tr>';
+        if (!f && ex.customExerciseId) f = (state.customExercises || []).find(function (e) { return e.id === ex.customExerciseId; });
+        var illus = (workoutModule && workoutModule.muscleIllustration) ? workoutModule.muscleIllustration(f || { grupo: '', musculos: '' }, true) : '';
+        body += '<div class="ex"><div class="illus">' + illus + '</div><div class="info">' +
+          '<div class="ex-name">' + (i + 1) + '. ' + esc(ex.name || (f ? f.name : 'Exercício')) + '</div>' +
+          (f && f.musculos ? '<div class="muscles">' + esc(f.musculos) + '</div>' : '') +
+          '<div class="presc"><strong>' + esc(ex.sets || '3') + ' séries × ' + esc(ex.reps || '10-12') + '</strong> · carga ' + esc(ex.load || '—') + ' · descanso ' + esc(ex.descanso || ex.rest || '60-90s') + '</div>' +
+          (f && f.equipamento ? '<div class="note">Equipamento: ' + esc(f.equipamento) + '</div>' : '') +
+          (ex.notes ? '<div class="note">' + esc(ex.notes) + '</div>' : '') +
+          '</div></div>';
       });
-      html += '</table>';
     });
-    html += '<div class="footer">Gerado pelo app nutriOS — ferramenta de apoio ao profissional de Educação Física e Nutrição. Não substitui avaliação individualizada.</div>' +
-      '</div>';
+    body += '<div class="footer">Gerado pelo nutriOS — ferramenta de apoio ao profissional de Educação Física e Nutrição. Ilustrações esquemáticas dos músculos solicitados; não substituem avaliação individualizada.</div>';
+    const html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Treino — ' + esc(w.name) + '</title><style>' +
+      '@page{size:A4;margin:16mm 15mm 18mm;@bottom-center{content:"Página " counter(page) " de " counter(pages);font-family:Arial,sans-serif;font-size:8pt;color:#888}}' +
+      'body{font-family:"Segoe UI",Arial,sans-serif;color:#171717;margin:0;font-size:10.5pt}' +
+      '.head{border-bottom:3pt solid #111;padding-bottom:10pt;margin-bottom:8pt}.brand{font-weight:800;letter-spacing:-.02em}h1{font-size:22pt;margin:2pt 0;letter-spacing:-.02em}' +
+      '.meta{color:#444;margin:0}.legend{color:#555;font-size:9pt;margin:6pt 0 0}.dot{display:inline-block;width:9pt;height:9pt;border-radius:50%;vertical-align:-1pt}.dot.primary{background:#d81f3e}.dot.secondary{background:#f3a6b4}' +
+      'h2{font-size:13pt;margin:16pt 0 8pt;border-bottom:1pt solid #ddd;padding-bottom:4pt}' +
+      '.ex{display:flex;gap:14pt;border:1pt solid #e3e3e3;border-radius:10pt;padding:10pt 12pt;margin:0 0 10pt;page-break-inside:avoid;background:#fff}' +
+      '.illus{flex:0 0 118pt}.illus svg{width:118pt;height:auto;display:block}' +
+      '.illustration-backdrop{fill:#f4f4f2}.anat-body{fill:#e8e8e6;stroke:#c9c9c6}.anat-head{fill:#e8e8e6;stroke:#c9c9c6}' +
+      '.anat-detail{fill:none;stroke:#c9c9c6;stroke-width:.7}.muscle-primary{fill:#d81f3e}.muscle-secondary{fill:#f3a6b4}' +
+      '.muscle-fiber{fill:none;stroke:rgba(255,255,255,.75);stroke-width:.8;stroke-linecap:round}.anat-label{font-size:6.5px;fill:#888;letter-spacing:.12em;font-family:Arial}' +
+      '.ex-name{font-size:12.5pt;font-weight:700}.muscles{color:#b3122f;font-weight:600;margin:2pt 0 6pt}.presc{font-size:11pt}.note{color:#555;margin-top:4pt}' +
+      '.footer{margin-top:16pt;border-top:1pt solid #ddd;padding-top:8pt;color:#666;font-size:8.5pt}' +
+      '</style></head><body>' + body + '</body></html>';
     const win = window.open("", "_blank");
-    if (win) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      win.focus();
-      setTimeout(function () { try { win.print(); } catch (e) {} }, 350);
-      return;
-    }
+    if (win) { win.document.open(); win.document.write(html); win.document.close(); win.focus(); setTimeout(function () { try { win.print(); } catch (e) {} }, 350); return; }
     const iframe = document.createElement("iframe");
-    iframe.style.position = "fixed"; iframe.style.right = "0"; iframe.style.bottom = "0"; iframe.style.width = "0"; iframe.style.height = "0"; iframe.style.border = "0";
+    iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
     document.body.appendChild(iframe);
-    const doc = iframe.contentWindow.document;
-    doc.open(); doc.write(html); doc.close();
+    const doc = iframe.contentWindow.document; doc.open(); doc.write(html); doc.close();
     setTimeout(function () { try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { toast("Não foi possível abrir o PDF. Tente permitir pop-ups.", true); } setTimeout(function(){ iframe.remove(); }, 1000); }, 400);
   }
   function openExportModal(planId) {
