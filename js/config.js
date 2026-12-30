@@ -4,6 +4,7 @@ window.APP_CONFIG = {
   giftSignature: "Feito com carinho por Bernardo",
   appName: "nutriOS",
   defaultTheme: "salvia",
+  translucent: true,
   supabaseUrl: "https://qcdooflbskqfhtrdxrcl.supabase.co",
   supabaseAnonKey: "sb_publishable_BOx9kCG0TvRXzwYfqAhwkg_j93J_Qtk",
   themes: [

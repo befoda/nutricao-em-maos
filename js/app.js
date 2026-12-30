@@ -90,6 +90,7 @@
       giftSignature: CFG.giftSignature || "",
       professionalPhone: CFG.professionalPhone || "",
       defaultTheme: CFG.defaultTheme || "salvia",
+      translucent: CFG.translucent !== false,
       appName: CFG.appName || "nutriOS"
     }, state.config || {});
   }
@@ -298,6 +299,7 @@
     const theme = cfg().defaultTheme;
     const valid = CFG.themes.some(function (t) { return t.id === theme; });
     document.documentElement.setAttribute("data-theme", valid ? theme : "salvia");
+    document.documentElement.setAttribute("data-glass", cfg().translucent ? "on" : "off");
     document.title = cfg().appName;
   }
 
@@ -1445,27 +1447,34 @@
     if (ui.sub === "checkins") return viewCheckins();
 
     const c = cfg();
-    const items = [
-      { sub: "evolucao", title: "Evolução", desc: "Peso, cintura, massa magra e gráfico de progresso", ico: "chart" },
-      { sub: "notes", title: "Notas de consulta", desc: "Registros por paciente e data, com anonimização para IA", ico: "note" },
-      { sub: "retornos", title: "Retornos", desc: "Próximos retornos, atrasados e os da semana", ico: "calendar" },
-      { sub: "packages", title: "Pacotes de consultas", desc: "Sessões compradas, usadas, restantes e vencimentos", ico: "box" },
-      { sub: "payments", title: "Pagamentos", desc: "Controle manual de valores, vencimentos e recebimentos", ico: "wallet" },
-      { sub: "shopping", title: "Lista de compras", desc: "Gerada automaticamente a partir do plano alimentar", ico: "cart" },
-      { sub: "foodbank", title: "Alimentos e receitas", desc: "Cadastre alimentos (g, ml, scoop), micronutrientes e receitas próprias", ico: "box" },
-      { sub: "templates", title: "Modelos de plano", desc: "Salve um plano como modelo e aplique a outro paciente em segundos", ico: "copy" },
-      { sub: "checkins", title: "Adesão e hábitos", desc: "Check-in diário: adesão, água, sono, fome e treino", ico: "heart" },
-      { sub: "settings", title: "Configurações e dados", desc: "Nome, assinatura, tema, backup e privacidade", ico: "sliders" }
+    const groups = [
+      { title: "Acompanhar", items: [
+        { sub: "evolucao", title: "Evolução", ico: "chart" },
+        { sub: "checkins", title: "Adesão e hábitos", ico: "heart" },
+        { sub: "retornos", title: "Retornos", ico: "calendar" }
+      ]},
+      { title: "Trabalho", items: [
+        { sub: "notes", title: "Notas de consulta", ico: "note" },
+        { sub: "packages", title: "Pacotes", ico: "box" },
+        { sub: "payments", title: "Pagamentos", ico: "wallet" }
+      ]},
+      { title: "Ferramentas", items: [
+        { sub: "shopping", title: "Lista de compras", ico: "cart" },
+        { sub: "foodbank", title: "Alimentos e receitas", ico: "box" },
+        { sub: "templates", title: "Modelos de plano", ico: "copy" }
+      ]},
+      { title: "Sistema", items: [
+        { sub: "settings", title: "Configurações e dados", ico: "sliders" },
+        { sub: "privacy", title: "Privacidade", ico: "shield" }
+      ]}
     ];
-    return '<div class="section"><div class="section-head"><div><h2>Olá, ' + esc(c.professionalName) + '</h2>' +
-      '<div class="section-sub">Tudo o que você precisa além do plano alimentar</div></div></div>' +
-      '<div class="menu-grid">' + items.map(function (it) {
-        return '<button type="button" class="menu-card" data-act="go-sub" data-tab="mais" data-sub="' + it.sub + '">' +
-          '<span class="menu-icon">' + icon(it.ico) + '</span><span class="menu-text"><strong>' + esc(it.title) + '</strong><small>' + esc(it.desc) + '</small></span>' + icon("chevron") + '</button>';
-      }).join("") + '</div></div>' +
-      '<div class="card card-tint"><div class="row-between"><div><strong>Privacidade primeiro</strong>' +
-      '<div class="small muted">Os dados ficam só neste aparelho/navegador. Nada é enviado automaticamente.</div></div>' +
-      '<button type="button" class="btn btn-sm btn-secondary" data-act="go-sub" data-tab="mais" data-sub="privacy">Ler mais</button></div></div>';
+    return '<div class="section mais-simple"><div class="mais-head"><div><h2>Mais</h2><div class="section-sub">Atalhos do consultório</div></div>' +
+      '<button type="button" class="glass-toggle" data-act="toggle-glass" role="switch" aria-checked="' + !!c.translucent + '"><span class="glass-toggle-txt"><strong>Translúcido</strong><small>' + (c.translucent ? "Ligado" : "Desligado") + '</small></span><span class="switch" aria-hidden="true"><span></span></span></button></div>' +
+      '<div class="mais-groups">' + groups.map(function (g) {
+        return '<section class="mais-group"><h3>' + esc(g.title) + '</h3><div class="mais-list">' + g.items.map(function (it) {
+          return '<button type="button" class="mais-row" data-act="go-sub" data-tab="mais" data-sub="' + it.sub + '"><span class="menu-icon">' + icon(it.ico) + '</span><strong>' + esc(it.title) + '</strong>' + icon("chevron") + '</button>';
+        }).join("") + '</div></section>';
+      }).join("") + '</div></div>';
   }
 
   function planTemplateTotals(tpl) {
@@ -1957,6 +1966,7 @@
                 '<span class="swatch" style="background:' + esc(t.primary) + '"></span><span>' + esc(t.label) + '</span>' +
                 (t.kind === "dash" ? '<span class="theme-dash-badge">Novo</span>' : '') + '</button>';
             }).join("") + '</div><div class="small muted" style="margin-top:8px">Tema inicial preservado. Os novos temas seguem as referências de dashboard que você mandou. A escolha vale na hora e fica salva neste aparelho.</div></div>' +
+          '<button type="button" class="glass-toggle glass-toggle-wide" data-act="toggle-glass" role="switch" aria-checked="' + !!c.translucent + '"><span class="glass-toggle-txt"><strong>Tema translúcido</strong><small>Vidro fosco em todos os temas · ' + (c.translucent ? "ligado" : "desligado") + '</small></span><span class="switch" aria-hidden="true"><span></span></span></button>' +
           '<button type="submit" class="btn btn-block">' + icon("check") + ' Salvar configurações</button>' +
         '</div></form>' +
       '<div class="card"><h3 style="margin-bottom:6px">Conta e sincronização</h3>' +
@@ -3832,6 +3842,10 @@
     "choose-theme": function (el) {
       state.config = Object.assign({}, state.config, { defaultTheme: el.dataset.theme });
       saveState(); render(); toast("Tema atualizado.");
+    },
+    "toggle-glass": function () {
+      state.config = Object.assign({}, state.config, { translucent: !cfg().translucent });
+      saveState(); render(); toast(cfg().translucent ? "Translúcido ligado." : "Translúcido desligado.");
     },
     "export-backup": function () { exportBackup(); },
     "decrypt-import": function () { runEncryptedImport(); },
