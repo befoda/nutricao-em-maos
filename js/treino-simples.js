@@ -266,7 +266,7 @@ function dragHandleHTML(workoutId, sessionId, exercise, position, total, name) {
     '<circle cx="5" cy="19" r="1.8"/><circle cx="11" cy="19" r="1.8"/></svg></button>';
 }
 
-var TOUCH_LITE = !!(window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches); /* v47 Redmi: SVG leve em toque */
+var TOUCH_LITE = !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse) and (min-width: 600px) and (min-height: 600px)').matches); /* v47 Redmi: SVG leve em toque */
 function exerciseIllustration(group) {
   // Redesign 29/12/2026: corpo frente/costas, músculo em preto sobre vidro claro.
   const highlight = {

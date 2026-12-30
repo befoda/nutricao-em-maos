@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   try {
-    if (window.matchMedia && (window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.matchMedia("(hover: none), (pointer: coarse)").matches)) return; /* v46: tablet sem reflow forçado */
+    if (window.matchMedia && (window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.matchMedia("(hover: none) and (pointer: coarse) and (min-width: 600px) and (min-height: 600px)").matches)) return; /* v46: tablet sem reflow forçado */
     var view = document.getElementById("view");
     if (!view || typeof MutationObserver !== "function") return;
 
