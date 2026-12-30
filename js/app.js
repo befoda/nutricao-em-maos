@@ -1829,7 +1829,9 @@
     }
     if (!q) return '<div class="small muted">Digite um alimento para buscar nesta fonte. O termo da busca será enviado ao serviço selecionado.</div>';
     if (ui.foodRemoteLoading && ui.foodRemoteQuery === q) return '<div class="small muted">Buscando na fonte selecionada…</div>';
-    if (ui.foodRemoteError && ui.foodRemoteQuery === q) return '<div class="alert-box"><div>' + esc(ui.foodRemoteError) + '</div></div>';
+    if (ui.foodRemoteError && ui.foodRemoteQuery === q) return '<div class="alert-box"><div>' + esc(ui.foodRemoteError) +
+      ' <button type="button" class="btn btn-sm btn-soft" data-act="retry-food-source">Tentar de novo</button></div></div>' +
+      '<div class="small muted" style="margin:10px 0 6px">Enquanto isso, resultados do teu banco local:</div>' + foodResultsHTML(q);
     if (ui.foodRemoteQuery !== q) return '<div class="small muted">Preparando busca…</div>';
     if (!ui.foodRemoteResults.length) return '<div class="small muted">Nenhum alimento com composição suficiente foi encontrado.</div>';
     return '<div class="list food-remote-results">' + ui.foodRemoteResults.map(function (f, index) {
@@ -1857,7 +1859,8 @@
     const energyKj = nutrientNumber(nutrients.energy_100g);
     const fallbackKcal = energyKj / 4.184;
     const p = nutrientNumber(nutrients.proteins_100g), c = nutrientNumber(nutrients.carbohydrates_100g), fat = nutrientNumber(nutrients.fat_100g);
-    if (!product.code || !product.product_name || !isFinite(p) || !isFinite(c) || !isFinite(fat) || (!isFinite(kcal) && !isFinite(fallbackKcal))) return null;
+    const productName = product.product_name_pt || product.product_name || product.product_name_en;
+    if (!product.code || !productName || !isFinite(p) || !isFinite(c) || !isFinite(fat) || (!isFinite(kcal) && !isFinite(fallbackKcal))) return null;
     const allergenText = norm((product.allergens_tags || []).join(" "));
     const allergenMap = [
       ["leite", ["milk", "leite", "lactose"]], ["ovo", ["egg", "ovo"]],
@@ -1871,8 +1874,8 @@
     }).map(function (entry) { return entry[0]; });
     return normalizeRemoteFood({
       id: "food_off_" + String(product.code || "").replace(/[^a-zA-Z0-9_-]/g, ""),
-      name: product.product_name,
-      brand: product.brands || "",
+      name: productName,
+      brand: Array.isArray(product.brands) ? product.brands.join(", ") : (product.brands || ""),
       category: "Open Food Facts",
       dataSource: "Open Food Facts",
       sourceId: String(product.code || ""),
@@ -1881,35 +1884,76 @@
       p: p, c: c, fat: fat, allergens: allergens
     });
   }
+  // Open Food Facts: o endpoint antigo cgi/search.pl devolve 503 com frequência.
+  // Busca textual vai para o Search-a-licious; 429/5xx e falha de rede têm
+  // retry com backoff, e o legado entra só como último recurso (1 tentativa).
+  function offFetchJSON(url, attempts) {
+    attempts = attempts || 3;
+    function attempt(left) {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(function () { controller.abort(); }, 9000) : null;
+      return fetch(url, { headers: { Accept: "application/json" }, signal: controller ? controller.signal : undefined })
+        .then(function (response) {
+          if (timer) clearTimeout(timer);
+          if (response.ok) return response.json();
+          const retryable = [429, 502, 503, 504].indexOf(response.status) >= 0;
+          if (retryable && left > 1) {
+            const retryAfter = Number(response.headers && response.headers.get && response.headers.get("Retry-After"));
+            const wait = isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 4000) : (attempts - left + 1) * 700;
+            return new Promise(function (resolve) { setTimeout(resolve, wait); }).then(function () { return attempt(left - 1); });
+          }
+          const err = new Error("Open Food Facts indisponível agora (" + response.status + ").");
+          err.status = response.status;
+          throw err;
+        })
+        .catch(function (error) {
+          if (timer) clearTimeout(timer);
+          if (error && error.status) throw error;
+          if (left > 1) {
+            return new Promise(function (resolve) { setTimeout(resolve, (attempts - left + 1) * 700); })
+              .then(function () { return attempt(left - 1); });
+          }
+          throw new Error("Sem conexão com o Open Food Facts. Confira a internet e tente de novo.");
+        });
+    }
+    return attempt(attempts);
+  }
   function searchOpenFoodFacts(query) {
-    const params = new URLSearchParams({
-      search_terms: query, search_simple: "1", action: "process",
-      fields: "code,product_name,brands,categories,quantity,nutriments,allergens_tags",
-      page_size: "20", json: "1"
-    });
-    return fetch("https://world.openfoodfacts.org/cgi/search.pl?" + params.toString(), { headers: { Accept: "application/json" } })
-      .then(function (response) {
-        if (!response.ok) throw new Error("Open Food Facts respondeu com erro (" + response.status + ").");
-        return response.json();
-      }).then(function (data) {
-        return (data.products || []).map(mapOffProduct).filter(Boolean);
+    const fields = "code,product_name,product_name_pt,product_name_en,brands,categories,quantity,nutriments,allergens_tags";
+    const params = new URLSearchParams({ q: query, langs: "pt,en", page_size: "20", fields: fields });
+    return offFetchJSON("https://search.openfoodfacts.org/search?" + params.toString())
+      .then(function (data) {
+        return ((data && (data.hits || data.products)) || []).map(mapOffProduct).filter(Boolean);
+      })
+      .catch(function (primaryError) {
+        const legacy = new URLSearchParams({
+          search_terms: query, search_simple: "1", action: "process",
+          fields: fields, page_size: "20", json: "1"
+        });
+        return offFetchJSON("https://world.openfoodfacts.org/cgi/search.pl?" + legacy.toString(), 1)
+          .then(function (data) {
+            return ((data && data.products) || []).map(mapOffProduct).filter(Boolean);
+          })
+          .catch(function () { throw primaryError; });
       });
   }
   function lookupBarcode(code) {
     const clean = String(code || "").replace(/\D/g, "");
     if (clean.length < 8 || clean.length > 14) { toast("Código inválido: digite o EAN com 8 a 14 números.", true); return; }
     toast("Buscando código " + clean + " no Open Food Facts…");
-    const fields = "code,product_name,brands,categories,quantity,nutriments,allergens_tags";
-    fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(clean) + ".json?fields=" + fields,
-      { headers: { Accept: "application/json" } })
-      .then(function (r) { if (!r.ok) throw new Error("Open Food Facts respondeu com erro (" + r.status + ")."); return r.json(); })
+    const fields = "code,product_name,product_name_pt,product_name_en,brands,categories,quantity,nutriments,allergens_tags";
+    offFetchJSON("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(clean) + ".json?fields=" + fields)
       .then(function (data) {
         const food = data && data.product ? mapOffProduct(Object.assign({ code: clean }, data.product)) : null;
         if (!food) { toast("Produto não encontrado ou sem macros no Open Food Facts. Cadastre como alimento próprio conferindo o rótulo.", true); return; }
         ui.foodRemoteResults = [food];
         persistRemoteFood(0);
       })
-      .catch(function (e) { toast(e.message || "Não foi possível consultar o código de barras.", true); });
+      .catch(function (e) {
+        toast(e && e.status === 404
+          ? "Produto não encontrado no Open Food Facts. Cadastre como alimento próprio conferindo o rótulo."
+          : (e.message || "Não foi possível consultar o código de barras."), true);
+      });
   }
   function openBarcodeModal() {
     const body = '<form id="form-barcode" data-form="barcode">' +
@@ -3100,6 +3144,7 @@
       if ((ui.foodSource === "off" || ui.foodSource === "usda") && ui.foodSearch.trim().length >= 2) searchFoodSource(ui.foodSearch);
     },
     "choose-remote-food": function (el) { persistRemoteFood(el.dataset.index); },
+    "retry-food-source": function () { if (ui.foodSearch.trim().length >= 2) searchFoodSource(ui.foodSearch); },
     "toggle-allergen": function (el) {
       const on = el.getAttribute("aria-pressed") === "true";
       el.setAttribute("aria-pressed", String(!on));
