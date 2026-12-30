@@ -1670,3 +1670,138 @@ html[data-theme="noite-laranja"] .figure-body, html[data-theme="wise"] .figure-b
   html[data-theme="wise"] .card, html[data-theme="skillset"] .card, html[data-theme="webdesign"] .card,
   html[data-theme="anjey"] .card, html[data-theme="pulsetrack"] .card, html[data-theme="fusion"] .card { background:var(--card-a); }
 }
+
+/* ==========================================================================
+   v32 — TRANSLÚCIDO EM TODOS OS TEMAS + MAIS SIMPLES (29/12/2026)
+   Referência CoachPro: fundo em gradiente suave, painéis de vidro fosco,
+   borda clara e sombra leve. Liga/desliga em Mais e Configurações; a
+   escolha fica salva em state.config.translucent (padrão: ligado).
+   ========================================================================== */
+html[data-theme="salvia"] { --scene-a:#f7f7f4; --scene-b:#dfe8e2; --card-a:rgba(255,255,255,.72); --card-b:rgba(255,255,255,.48); --nav-bg:rgba(250,250,248,.62); --input-bg:rgba(255,255,255,.72); --drop:rgba(17,17,17,.12); }
+
+/* interruptor */
+.glass-toggle { display:flex; align-items:center; gap:12px; min-height:52px; padding:8px 10px 8px 14px; border-radius:999px; background:var(--input-bg,rgba(255,255,255,.8)); color:var(--ice); box-shadow:inset 0 0 0 1px var(--hair),0 10px 24px var(--drop,rgba(0,0,0,.1)); text-align:left; }
+.glass-toggle-wide { width:100%; justify-content:space-between; border-radius:20px; margin:12px 0; padding:14px 16px; }
+.glass-toggle-txt { display:flex; flex-direction:column; line-height:1.15; }
+.glass-toggle-txt strong { font-size:.92rem; }
+.glass-toggle-txt small { color:var(--dim); font-size:.76rem; margin-top:2px; }
+.glass-toggle .switch { width:52px; height:30px; flex:none; border-radius:999px; padding:3px; background:rgba(127,127,127,.28); box-shadow:inset 0 0 0 1px var(--hair); transition:background .2s ease; }
+.glass-toggle .switch span { display:block; width:24px; height:24px; border-radius:50%; background:#fff; box-shadow:0 3px 8px rgba(0,0,0,.22); transition:transform .2s ease; }
+.glass-toggle[aria-checked="true"] .switch { background:var(--ac); }
+.glass-toggle[aria-checked="true"] .switch span { transform:translateX(22px); }
+.glass-toggle:focus-visible { outline:3px solid rgba(var(--rgb),.55); outline-offset:3px; }
+
+/* Mais simples: grupos compactos, sem cards enormes nem descrições longas */
+.mais-simple { max-width:980px; }
+.mais-head { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
+.mais-head h2 { font-size:1.65rem; letter-spacing:-.03em; }
+.mais-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px 28px; }
+.mais-group h3 { font-size:.78rem; font-weight:800; letter-spacing:.09em; text-transform:uppercase; color:var(--dim); margin:0 4px 8px; }
+.mais-list { display:grid; gap:8px; }
+.mais-row { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:9px 12px; border-radius:18px; background:var(--glass-bg); color:var(--ice); box-shadow:inset 0 0 0 1px var(--hair),0 10px 24px var(--drop,rgba(0,0,0,.08)); text-align:left; transition:transform .14s ease,box-shadow .16s ease; }
+.mais-row:hover { box-shadow:var(--lit),0 14px 30px var(--drop,rgba(0,0,0,.1)); }
+.mais-row:active { transform:scale(.985); }
+.mais-row strong { flex:1; min-width:0; font-size:.96rem; font-weight:650; }
+.mais-row > svg { width:18px; height:18px; color:var(--dim); flex:none; }
+.mais-row .menu-icon { width:38px; height:38px; border-radius:12px; flex:none; display:grid; place-items:center; background:rgba(var(--rgb),.14); color:var(--ac); box-shadow:inset 0 0 0 1px rgba(var(--rgb),.28); }
+.mais-row .menu-icon svg { width:20px; height:20px; }
+@media (max-width:700px) {
+  .mais-head { align-items:flex-start; }
+  .mais-groups { grid-template-columns:1fr; gap:18px; }
+  .glass-toggle { padding-left:12px; }
+  .glass-toggle-txt small { display:none; }
+}
+
+/* ligado: vidro fosco sobre gradiente do tema */
+html[data-glass="on"] {
+  --card-a:rgba(255,255,255,.58); --card-b:rgba(255,255,255,.34);
+  --nav-bg:rgba(255,255,255,.5); --input-bg:rgba(255,255,255,.58);
+  --surface:rgba(255,255,255,.5); --surface-2:rgba(255,255,255,.36);
+  --glass-bg:linear-gradient(145deg,rgba(255,255,255,.66),rgba(255,255,255,.3) 55%,rgba(var(--rgb),.1));
+  --glass-shadow:inset 0 0 0 1px rgba(255,255,255,.62),inset 0 1px 0 rgba(255,255,255,.9),0 20px 44px var(--drop,rgba(0,0,0,.12));
+}
+html[data-glass="on"][data-theme="noite-laranja"], html[data-glass="on"][data-theme="wise"] {
+  --card-a:rgba(42,42,48,.58); --card-b:rgba(22,22,28,.42);
+  --nav-bg:rgba(28,28,34,.58); --input-bg:rgba(28,28,34,.62);
+  --surface:rgba(38,38,46,.55); --surface-2:rgba(28,28,34,.45);
+  --glass-bg:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 55%,rgba(var(--rgb),.12)),rgba(24,24,30,.42);
+  --glass-shadow:inset 0 0 0 1px rgba(255,255,255,.16),inset 0 1px 0 rgba(255,255,255,.22),0 22px 48px rgba(0,0,0,.42);
+}
+html[data-glass="on"] body { background:transparent; }
+html[data-glass="on"] .scene {
+  background:
+    radial-gradient(58rem 34rem at 8% -8%,rgba(var(--rgb),.34),transparent 64%),
+    radial-gradient(52rem 36rem at 104% 8%,rgba(45,180,190,.28),transparent 66%),
+    radial-gradient(46rem 32rem at 78% 108%,rgba(150,130,255,.24),transparent 68%),
+    linear-gradient(155deg,var(--scene-a,#f7f7f4),var(--scene-b,#dfe8e2));
+}
+html[data-glass="on"][data-theme="noite-laranja"] .scene, html[data-glass="on"][data-theme="wise"] .scene {
+  background:
+    radial-gradient(58rem 34rem at 8% -8%,rgba(var(--rgb),.3),transparent 64%),
+    radial-gradient(52rem 36rem at 104% 8%,rgba(45,180,190,.2),transparent 66%),
+    radial-gradient(46rem 32rem at 78% 108%,rgba(150,130,255,.18),transparent 68%),
+    linear-gradient(155deg,var(--scene-a),var(--scene-b));
+}
+html[data-glass="on"] .scene .photo { opacity:.14; }
+html[data-glass="on"] .glass, html[data-glass="on"] .card, html[data-glass="on"] .stat,
+html[data-glass="on"] .ghost-empty, html[data-glass="on"] .modal, html[data-glass="on"] .theme-option,
+html[data-glass="on"] .menu-card, html[data-glass="on"] .mais-row, html[data-glass="on"] .doc-preview,
+html[data-glass="on"] .bottom-nav, html[data-glass="on"] .topbar, html[data-glass="on"] .glass-toggle {
+  background:var(--glass-bg);
+  -webkit-backdrop-filter:blur(20px) saturate(1.55);
+  backdrop-filter:blur(20px) saturate(1.55);
+  box-shadow:var(--glass-shadow);
+}
+html[data-glass="on"] .topbar, html[data-glass="on"] .bottom-nav { background:var(--nav-bg); }
+html[data-glass="on"] input, html[data-glass="on"] select, html[data-glass="on"] textarea,
+html[data-glass="on"] .btn:not(.btn-secondary):not(.btn-soft):not(.btn-danger),
+html[data-glass="on"] .icon-btn, html[data-glass="on"] .shortcut, html[data-glass="on"] .tab:not([aria-selected="true"]) {
+  background:var(--input-bg);
+  -webkit-backdrop-filter:blur(14px) saturate(1.35);
+  backdrop-filter:blur(14px) saturate(1.35);
+}
+html[data-glass="on"] .dash .stat-grid {
+  background:linear-gradient(145deg,rgba(20,20,24,.82),rgba(20,20,24,.58));
+  -webkit-backdrop-filter:blur(20px) saturate(1.4); backdrop-filter:blur(20px) saturate(1.4);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 24px 52px var(--drop,rgba(0,0,0,.18));
+}
+html[data-glass="on"] .dash .stat-grid .stat { background:rgba(255,255,255,.78); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+html[data-glass="on"][data-theme="noite-laranja"] .dash .stat-grid .stat,
+html[data-glass="on"][data-theme="wise"] .dash .stat-grid .stat { background:rgba(255,255,255,.1); color:var(--ice); }
+@media (max-width:700px) {
+  html[data-glass="on"] .glass, html[data-glass="on"] .card, html[data-glass="on"] .stat,
+  html[data-glass="on"] .modal, html[data-glass="on"] .mais-row, html[data-glass="on"] .bottom-nav {
+    -webkit-backdrop-filter:blur(14px) saturate(1.4); backdrop-filter:blur(14px) saturate(1.4);
+  }
+}
+
+/* desligado: superfícies sólidas, sem blur, em qualquer tema */
+html[data-glass="off"] {
+  --card-a:#ffffff; --card-b:#f7f7f5; --nav-bg:#ffffff; --input-bg:#ffffff;
+  --surface:#ffffff; --surface-2:#f4f4f2;
+  --glass-bg:linear-gradient(180deg,#ffffff,#f7f7f5);
+  --glass-shadow:inset 0 0 0 1px var(--hair),0 14px 34px var(--drop,rgba(0,0,0,.1));
+}
+html[data-glass="off"][data-theme="noite-laranja"] { --card-a:#262422; --card-b:#1b1a19; --nav-bg:#1b1a19; --input-bg:#171615; --surface:#22201f; --surface-2:#1b1a19; --glass-bg:linear-gradient(180deg,#262422,#1b1a19); }
+html[data-glass="off"][data-theme="wise"] { --card-a:#2a2a34; --card-b:#20202a; --nav-bg:#20202a; --input-bg:#1b1b23; --surface:#262631; --surface-2:#20202a; --glass-bg:linear-gradient(180deg,#2a2a34,#20202a); }
+html[data-glass="off"] .scene { background:linear-gradient(160deg,var(--scene-a,#f2f2f0),var(--scene-b,#dededb)); }
+html[data-glass="off"] .scene .photo { opacity:.04; }
+html[data-glass="off"] .glass, html[data-glass="off"] .card, html[data-glass="off"] .stat,
+html[data-glass="off"] .ghost-empty, html[data-glass="off"] .modal, html[data-glass="off"] .theme-option,
+html[data-glass="off"] .menu-card, html[data-glass="off"] .mais-row, html[data-glass="off"] .doc-preview,
+html[data-glass="off"] .bottom-nav, html[data-glass="off"] .topbar, html[data-glass="off"] .glass-toggle,
+html[data-glass="off"] input, html[data-glass="off"] select, html[data-glass="off"] textarea {
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+}
+html[data-glass="off"] .glass, html[data-glass="off"] .card, html[data-glass="off"] .stat,
+html[data-glass="off"] .ghost-empty, html[data-glass="off"] .modal, html[data-glass="off"] .theme-option,
+html[data-glass="off"] .menu-card, html[data-glass="off"] .mais-row, html[data-glass="off"] .doc-preview { background:var(--glass-bg); box-shadow:var(--glass-shadow); }
+html[data-glass="off"] .topbar, html[data-glass="off"] .bottom-nav, html[data-glass="off"] .glass-toggle { background:var(--nav-bg); }
+html[data-glass="off"] input, html[data-glass="off"] select, html[data-glass="off"] textarea { background:var(--input-bg); }
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-glass="on"] .glass, html[data-glass="on"] .card, html[data-glass="on"] .stat,
+  html[data-glass="on"] .modal, html[data-glass="on"] .mais-row, html[data-glass="on"] .bottom-nav,
+  html[data-glass="on"] .topbar { background:var(--card-a); -webkit-backdrop-filter:none; backdrop-filter:none; }
+}
+@media (prefers-reduced-motion: reduce) { .glass-toggle .switch, .glass-toggle .switch span, .mais-row { transition:none; } }
