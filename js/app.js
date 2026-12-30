@@ -50,6 +50,47 @@
     return ((parts[0] || "")[0] || "?") + ((parts.length > 1 ? parts[parts.length - 1][0] : "") || "");
   }
   function uid(prefix) { return D.uid(prefix); }
+  // v43: helpers restaurados — a v42 apagou este bloco junto com cobrança/pacotes
+  // e o app quebrava ao carregar (numOr/todayISO/dateBR não existiam).
+  function numOr(v, fallback) { const x = Number(v); return isFinite(x) ? x : (fallback || 0); }
+  function weightText(v) { return Number(v) > 0 ? n(v, 1) + " kg" : "—"; }
+  function snapshotState(reason) {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) localStorage.setItem(STORAGE_KEY + "_snapshot", JSON.stringify({ at: new Date().toISOString(), reason: reason || "", raw: raw }));
+    } catch (e) {}
+  }
+  function todayISO() { return D.isoDate(new Date()); }
+  function parseISO(iso) {
+    const p = String(iso || "").split("-");
+    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0);
+  }
+  function dateBR(iso) {
+    if (!iso) return "—";
+    const d = parseISO(iso);
+    if (isNaN(d.getTime())) return iso;
+    return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
+  }
+  function dateShort(iso) {
+    if (!iso) return "—";
+    const d = parseISO(iso);
+    if (isNaN(d.getTime())) return iso;
+    return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
+  }
+  function dateLong(iso) {
+    const d = parseISO(iso);
+    if (isNaN(d.getTime())) return dateBR(iso);
+    return d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+  }
+  function daysBetween(isoA, isoB) {
+    return Math.round((parseISO(isoA) - parseISO(isoB)) / 86400000);
+  }
+  function dateOffset(days) {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() + days);
+    return D.isoDate(d);
+  }
   const DIARY_CATEGORIES = ["Observação", "Consulta", "Alimentação", "Treino", "Humor e energia", "Sintoma", "Outro"];
   function diaryEntries(p) {
     if (!p) return [];
@@ -250,25 +291,61 @@
     parsed.plans.forEach(function (pl) { if (pl.target) pl.target = normalizedTarget(pl.target); });
     return parsed;
   }
+  // v43: se o estado salvo não puder ser lido, tenta recuperar da cópia de
+  // segurança (snapshot/quarentena) antes de cair no exemplo, e nunca deixa
+  // o exemplo sobrescrever o dado original sem cópia guardada.
+  let loadFellBack = false;
+  let loadFailedRaw = null;
+  function tryParseState(raw) {
+    if (!raw) return null;
+    try { return normalizeState(JSON.parse(raw)); } catch (e) { return null; }
+  }
+  function quarantineRaw(raw) {
+    try { localStorage.setItem(STORAGE_KEY + "_corrompido_" + todayISO(), raw); return true; }
+    catch (e) {
+      try { localStorage.setItem(STORAGE_KEY + "_corrompido", raw); return true; }
+      catch (e2) { return false; }
+    }
+  }
   function loadState() {
     let raw = null;
-    try {
-      raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = normalizeState(JSON.parse(raw));
-        if (parsed) return parsed;
-        throw new Error("estrutura inválida");
+    try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+    if (raw) {
+      const parsed = tryParseState(raw);
+      if (parsed) return parsed;
+      console.warn("Estado local ilegível; tentando recuperar da cópia de segurança.");
+      if (!quarantineRaw(raw)) loadFailedRaw = raw;
+      const candidates = [];
+      try {
+        const snap = JSON.parse(localStorage.getItem(STORAGE_KEY + "_snapshot") || "null");
+        if (snap && snap.raw) candidates.push(snap.raw);
+      } catch (e) {}
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.indexOf(STORAGE_KEY + "_corrompido") === 0) {
+            const v = localStorage.getItem(k);
+            if (v && v !== raw) candidates.push(v);
+          }
+        }
+      } catch (e) {}
+      for (let i = 0; i < candidates.length; i++) {
+        const recovered = tryParseState(candidates[i]);
+        if (recovered) {
+          setTimeout(function () { toast("Dados recuperados da cópia de segurança deste aparelho."); }, 600);
+          return recovered;
+        }
       }
-    } catch (e) {
-      console.warn("Não foi possível ler o localStorage:", e);
-      if (raw) {
-        try { localStorage.setItem(STORAGE_KEY + "_corrompido_" + todayISO(), raw); } catch (e2) {}
-        setTimeout(function () { toast("Dados locais ilegíveis foram guardados em quarentena. Restaure um backup em Configurações.", true); }, 600);
-      }
+      loadFellBack = true;
+      setTimeout(function () { toast("Dados locais ilegíveis foram guardados em quarentena. Restaure um backup em Configurações.", true); }, 600);
     }
     return normalizeState(D.sampleState()) || D.sampleState();
   }
   function saveState() {
+    if (loadFailedRaw) {
+      if (quarantineRaw(loadFailedRaw)) loadFailedRaw = null;
+      else { toast("Não foi possível guardar cópia dos dados anteriores; nada foi sobrescrito.", true); return; }
+    }
     state.updatedAt = new Date().toISOString();
     rebuildFoodMap();
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
@@ -335,9 +412,10 @@
           const localUpdated = Date.parse(state.updatedAt || "") || 0;
           const remoteUpdated = Date.parse(remoteState.updatedAt || remote.updated_at || "") || 0;
           const localHasData = (state.patients || []).length || (state.appointments || []).length || (state.plans || []).length;
-          if (!localHasData || remoteUpdated >= localUpdated) {
+          if (loadFellBack || !localHasData || remoteUpdated >= localUpdated) {
             snapshotState("antes-de-sincronizar");
             state = remoteState;
+            loadFellBack = false; loadFailedRaw = null;
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
             if (!ui.modalStack.length) render();
             else toast("Dados atualizados da nuvem. Feche esta janela para ver.");
@@ -345,7 +423,7 @@
             await cloud.pushState(state);
           }
         }
-      } else {
+      } else if (!loadFellBack) {
         await cloud.pushState(state);
       }
       const t = new Date();
