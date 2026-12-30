@@ -2399,6 +2399,11 @@
                 '<span class="swatch" style="background:' + esc(t.primary) + '"></span><span>' + esc(t.label) + '</span>' +
                 (t.kind === "dash" ? '<span class="theme-dash-badge">Novo</span>' : '') + '</button>';
             }).join("") + '</div><div class="small muted" style="margin-top:8px">Tema inicial preservado. Os novos temas seguem as referências de dashboard que você mandou. A escolha vale na hora e fica salva neste aparelho.</div></div>' +
+          '<div class="field"><span class="field-label">Template de PDF (dieta e treino)</span><div class="theme-grid">' +
+            PDF_TEMPLATES.map(function (t) {
+              return '<button type="button" class="theme-option" data-act="choose-pdf-template" data-template="' + esc(t.id) + '" aria-pressed="' + (pdfTemplate() === t.id) + '">' +
+                '<span>' + esc(t.label) + '</span><span class="small muted" style="margin-left:auto;text-align:right">' + esc(t.desc) + '</span></button>';
+            }).join("") + '</div><div class="small muted" style="margin-top:8px">O template muda o layout do PDF; a cor segue o tema escolhido acima. Vale para plano alimentar e treino.</div></div>' +
           '<button type="button" class="glass-toggle glass-toggle-wide" data-act="toggle-glass" role="switch" aria-checked="' + !!c.translucent + '"><span class="glass-toggle-txt"><strong>Tema translúcido</strong><small>Vidro fosco em todos os temas · ' + (c.translucent ? "ligado" : "desligado") + '</small></span><span class="switch" aria-hidden="true"><span></span></span></button>' +
           '<button type="submit" class="btn btn-block">' + icon("check") + ' Salvar configurações</button>' +
         '</div></form>' +
@@ -3562,7 +3567,15 @@
       "webdesign":     { label: "Web Design",    accent: "#000000", accent2: "#555555", dark: "#000000", soft: "#f4f4f4", border: "#e0e0e0", text: "#111111", muted: "#5a5a5a", headBg: "#000000", headText: "#ffffff" },
       "anjey":         { label: "Anjey",         accent: "#3b2418", accent2: "#a79bcf", dark: "#3b2418", soft: "#faf3e7", border: "#e7dac4", text: "#2b1d13", muted: "#7d6c5c", headBg: "#3b2418", headText: "#fffaf0" },
       "pulsetrack":    { label: "PulseTrack",    accent: "#65a30d", accent2: "#b7e33c", dark: "#1a2e05", soft: "#f2f9e2", border: "#ddecc0", text: "#1c2610", muted: "#63744e", headBg: "#1a2e05", headText: "#d9ff70" },
-      "fusion":        { label: "Fusion",        accent: "#ff6a1a", accent2: "#ffb25e", dark: "#111111", soft: "#fff2ea", border: "#f3ddcd", text: "#1e1712", muted: "#7a675a", headBg: "#111111", headText: "#ffffff" }
+      "fusion":        { label: "Fusion",        accent: "#ff6a1a", accent2: "#ffb25e", dark: "#111111", soft: "#fff2ea", border: "#f3ddcd", text: "#1e1712", muted: "#7a675a", headBg: "#111111", headText: "#ffffff" },
+      "aurora":        { label: "Aurora",        accent: "#7c3aed", accent2: "#06b6d4", dark: "#1e1548", soft: "#f0ebfd", border: "#ddd2f7", text: "#211845", muted: "#6d6396", headBg: "#1e1548", headText: "#ffffff" },
+      "oceano":        { label: "Oceano",        accent: "#0e7490", accent2: "#22d3ee", dark: "#083344", soft: "#e8f5f9", border: "#c4e2ec", text: "#0c2b36", muted: "#5b7d89", headBg: "#083344", headText: "#ffffff" },
+      "esmeralda":     { label: "Esmeralda",     accent: "#065f46", accent2: "#10b981", dark: "#052e21", soft: "#e9f5ee", border: "#c8e4d4", text: "#0b2e22", muted: "#5d7d6e", headBg: "#052e21", headText: "#ffffff" },
+      "terracota":     { label: "Terracota",     accent: "#c2410c", accent2: "#e8a87c", dark: "#431407", soft: "#fdf0e4", border: "#f0d9c2", text: "#331a0d", muted: "#8a6a55", headBg: "#431407", headText: "#fff7ed" },
+      "areia":         { label: "Areia Premium", accent: "#a16207", accent2: "#d6c7a8", dark: "#3a2c0d", soft: "#faf4e2", border: "#e9dcba", text: "#2e2410", muted: "#857550", headBg: "#3a2c0d", headText: "#fffbeb" },
+      "crimson":       { label: "Crimson Noir",  accent: "#be123c", accent2: "#fb7185", dark: "#2b0a10", soft: "#fdf0f2", border: "#f5ccd4", text: "#330d16", muted: "#8a5d68", headBg: "#2b0a10", headText: "#fff1f2" },
+      "indigo":        { label: "Índigo Meia-noite", accent: "#4f46e5", accent2: "#38bdf8", dark: "#14163d", soft: "#ececfd", border: "#cfd1f5", text: "#1a1c45", muted: "#666a96", headBg: "#14163d", headText: "#ffffff" },
+      "matcha":        { label: "Matcha",        accent: "#4d7c0f", accent2: "#a3b18a", dark: "#26350c", soft: "#f1f6e6", border: "#d9e6c2", text: "#22300f", muted: "#6d7d55", headBg: "#26350c", headText: "#f7fee7" }
     };
     return P[id] || P.salvia;
   }
@@ -3581,6 +3594,72 @@
       '.exec-cable{stroke:#999;stroke-width:1.6;stroke-dasharray:3 2.4}.exec-pulley{fill:none;stroke:#999;stroke-width:2}' +
       '.exec-bar{stroke:#222;stroke-width:2.6;stroke-linecap:round}.exec-plate{fill:' + th.accent + '}' +
       '.exec-arrow{fill:none;stroke:' + th.accent + ';stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}';
+  }
+
+
+  // Templates de PDF (v52): layout independente do tema de cor.
+  // classico = v35; editorial/minimal/dark/compacto/revista mudam so CSS.
+  var PDF_TEMPLATES = [
+    { id: "classico", label: "Clássico", desc: "Capa escura + cards (atual)" },
+    { id: "editorial", label: "Editorial", desc: "Serifada, capa clara, linha de acento" },
+    { id: "minimal", label: "Minimal", desc: "Branco, fino, direto pra imprimir" },
+    { id: "dark", label: "Dark Pro", desc: "Fundo escuro, pra tela/WhatsApp" },
+    { id: "compacto", label: "Compacto", desc: "Denso, poucas páginas, geladeira" },
+    { id: "revista", label: "Revista", desc: "Título grande, KPIs em gradiente" }
+  ];
+  function pdfTemplate() {
+    var id = cfg().pdfTemplate || "classico";
+    return PDF_TEMPLATES.some(function (t) { return t.id === id; }) ? id : "classico";
+  }
+  function pdfTemplateCSS(th) {
+    var tpl = pdfTemplate();
+    var base = '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}';
+    if (tpl === "editorial") return base +
+      'body{font-family:Georgia,"Times New Roman",serif}' +
+      '.cover,.head{background:#fff;color:' + th.text + ';border:none;border-left:6pt solid ' + th.accent + ';border-radius:0;padding:6pt 0 12pt 16pt}' +
+      '.cover h1,h1{font-size:28pt;font-weight:400;letter-spacing:-.01em}' +
+      '.brand{color:' + th.accent + ';opacity:1}.accent-bar{display:none}' +
+      '.kpi-card{background:#fff;border:none;border-top:2pt solid ' + th.accent + ';border-radius:0;padding:8pt 4pt}' +
+      '.meal,.ex{border:none;border-top:1pt solid ' + th.border + ';border-radius:0;padding:12pt 0;background:#fff}' +
+      '.meal-num{background:#fff;color:' + th.accent + ';border:1.6pt solid ' + th.accent + '}' +
+      'h2{font-weight:400}.meal-title h2{font-size:16pt}';
+    if (tpl === "minimal") return base +
+      '.cover,.head{background:#fff;color:#111;border:none;border-bottom:2.4pt solid #111;border-radius:0;padding:0 0 12pt}' +
+      '.brand{color:' + th.muted + ';opacity:1}.accent-bar{display:none}' +
+      '.kpi-card{background:#fff;border:1pt solid ' + th.border + ';border-radius:4pt}' +
+      '.meal,.ex{border:1pt solid ' + th.border + ';border-radius:4pt;background:#fff}' +
+      '.meal-num{background:#111;border-radius:4pt}.meal-kcal{color:#111}h2{color:#111}';
+    if (tpl === "dark") return base +
+      '@page{margin:0}body{background:' + th.dark + ';color:#f5f5f4;padding:14mm}' +
+      '.cover,.head{background:rgba(255,255,255,.06);border:1pt solid rgba(255,255,255,.14)}' +
+      '.kpi-card{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14)}' +
+      '.kpi-label,.kpi-goal,.meal-sub,.muted,.note,.cue,.legend{color:rgba(255,255,255,.62)}' +
+      '.kpi-val span,.meal-kcal span{color:rgba(255,255,255,.62)}' +
+      '.meal,.ex{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.14)}' +
+      'th{color:rgba(255,255,255,.55);border-bottom-color:rgba(255,255,255,.18)}td{border-bottom-color:rgba(255,255,255,.1)}' +
+      '.meal-total{background:rgba(255,255,255,.07);color:rgba(255,255,255,.7)}.meal-total strong{color:#fff}' +
+      '.footer{border-top-color:rgba(255,255,255,.16);color:rgba(255,255,255,.6)}' +
+      '.illustration-backdrop{fill:rgba(255,255,255,.08)}.anat-body,.anat-head{fill:rgba(255,255,255,.16);stroke:rgba(255,255,255,.3)}' +
+      '.exec-torso,.exec-limb,.exec-bar{stroke:#f5f5f4}.exec-head{fill:#f5f5f4}.exec-ground{stroke:rgba(255,255,255,.25)}';
+    if (tpl === "compacto") return base +
+      '@page{margin:10mm 10mm 12mm}body{font-size:9.3pt;line-height:1.32}' +
+      '.cover,.head{border-radius:8pt;padding:12pt 14pt 10pt;margin-bottom:9pt}.cover h1,h1{font-size:18pt;margin:2pt 0 5pt}' +
+      '.accent-bar{height:3pt;margin-top:8pt}.kpis{gap:6pt;margin-bottom:9pt}.kpi-card{border-radius:7pt;padding:7pt 8pt}.kpi-val{font-size:14pt}' +
+      '.meal,.ex{border-radius:7pt;padding:8pt 10pt 7pt;margin-bottom:7pt}.meal-head{margin-bottom:4pt}.meal-num{width:20pt;height:20pt;font-size:10pt}' +
+      '.meal-title h2{font-size:11.5pt}.meal-kcal{font-size:12.5pt}th,td{padding:3pt 5pt;font-size:8.6pt}' +
+      '.meal-total{padding:5pt 8pt;margin-top:5pt;font-size:8.6pt}.illus{flex-basis:86pt}.illus svg{width:86pt}' +
+      'h2{font-size:11.5pt;margin:10pt 0 5pt}.ex-name{font-size:11pt}.presc{font-size:10pt}';
+    if (tpl === "revista") return base +
+      '.cover,.head{border-radius:20pt;padding:26pt 26pt 22pt}.cover h1,h1{font-size:34pt;line-height:1.02}' +
+      '.brand{font-size:11pt}.accent-bar{height:8pt;border-radius:4pt}' +
+      '.kpis{gap:8pt}.kpi-card{border:none;border-radius:16pt;color:#fff;background:linear-gradient(145deg,' + th.accent + ',' + th.accent2 + ')}' +
+      '.kpi-card:nth-child(2){background:linear-gradient(145deg,' + th.dark + ',' + th.accent + ')}' +
+      '.kpi-card:nth-child(3){background:linear-gradient(145deg,' + th.accent2 + ',' + th.accent + ')}' +
+      '.kpi-card:nth-child(4){background:linear-gradient(145deg,' + th.dark + ',' + th.accent2 + ')}' +
+      '.kpi-label,.kpi-goal,.kpi-val span{color:rgba(255,255,255,.82)}' +
+      '.meal,.ex{border:none;border-radius:18pt;background:' + th.soft + ';padding:16pt 18pt}' +
+      '.meal-num{width:34pt;height:34pt;font-size:15pt}.meal-title h2{font-size:16pt}.meal-total{background:#fff}';
+    return base;
   }
 
   function planPrintHTML(plan) {
@@ -3641,7 +3720,7 @@
       '.allergen{background:#fde8ec;color:#b3122f;font-size:7.5pt;font-weight:800;border-radius:4pt;padding:1pt 4pt;letter-spacing:.05em}' +
       '.meal-total{display:flex;justify-content:space-between;gap:12pt;background:' + th.soft + ';border-radius:8pt;padding:7pt 10pt;margin-top:8pt;font-size:9.3pt;color:' + th.muted + '}.meal-total strong{color:' + th.text + '}' +
       '.footer{margin-top:14pt;padding-top:10pt;border-top:1.4pt solid ' + th.border + ';color:' + th.muted + ';font-size:8.5pt}' +
-      '@media print{.no-print{display:none}}' +
+      '@media print{.no-print{display:none}}' + pdfTemplateCSS(th) +
       '</style></head><body>' +
       '<div class="cover"><div class="brand">nutriOS · Plano alimentar</div><h1>' + esc(plan.name) + '</h1>' +
       '<div class="meta"><span>Paciente <b>' + esc(patient ? patient.name : "—") + '</b></span><span>Profissional <b>' + esc(c.professionalName) + '</b>' + (c.professionalRole ? ' · ' + esc(c.professionalRole) : '') + (c.professionalRegistration ? ' · ' + esc(c.professionalRegistration) : '') + '</span><span>Emitido em <b>' + esc(dateBR(todayISO())) + '</b></span>' +
@@ -3717,7 +3796,7 @@
       '.anat-detail{fill:none;stroke:#c9c9c6;stroke-width:.7}.muscle-primary{fill:#d81f3e}.muscle-secondary{fill:#f3a6b4}' +
       '.muscle-fiber{fill:none;stroke:rgba(255,255,255,.75);stroke-width:.8;stroke-linecap:round}.anat-label{font-size:6.5px;fill:#888;letter-spacing:.12em;font-family:Arial}' +
       '.ex-name{font-size:12.5pt;font-weight:700}.muscles{color:' + th.accent + ';font-weight:600;margin:2pt 0 6pt}.presc{font-size:11pt}.note{color:#555;margin-top:4pt}' +
-      '.footer{margin-top:16pt;border-top:1pt solid #ddd;padding-top:8pt;color:#666;font-size:8.5pt}' +
+      '.footer{margin-top:16pt;border-top:1pt solid #ddd;padding-top:8pt;color:#666;font-size:8.5pt}' + pdfTemplateCSS(th) +
       '</style></head><body>' + body + '</body></html>';
     const win = window.open("", "_blank");
     if (win) { win.document.open(); win.document.write(html); win.document.close(); win.focus(); setTimeout(function () { try { win.print(); } catch (e) {} }, 350); return; }
@@ -4362,6 +4441,10 @@
       state.workouts.push(copy); saveState(); render(); toast("Treino duplicado.");
     },
     "edit-exercise": function (el) { workoutModule.openEditExerciseModal(el.dataset.w, el.dataset.s, el.dataset.e); },
+    "choose-pdf-template": function (el) {
+      state.config = Object.assign({}, state.config, { pdfTemplate: el.dataset.template });
+      saveState(); render(); toast("Template de PDF atualizado.");
+    },
     "choose-theme": function (el) {
       state.config = Object.assign({}, state.config, { defaultTheme: el.dataset.theme });
       saveState(); render(); toast("Tema atualizado.");

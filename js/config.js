@@ -17,6 +17,14 @@ window.APP_CONFIG = {
     { id: "webdesign", label: "Web Design", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#eeeeee 55%,#000000 56%,#555555 100%)", accent: "#000000" },
     { id: "anjey", label: "Anjey", kind: "dash", primary: "linear-gradient(145deg,#fffaf0 0%,#eadfce 55%,#3b2418 56%,#a79bcf 100%)", accent: "#3b2418" },
     { id: "pulsetrack", label: "PulseTrack", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#eef7df 55%,#b7e33c 56%,#d9ff70 100%)", accent: "#84cc16" },
-    { id: "fusion", label: "Fusion", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#fff1e8 55%,#ff6a1a 56%,#111111 100%)", accent: "#ff6a1a" }
+    { id: "fusion", label: "Fusion", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#fff1e8 55%,#ff6a1a 56%,#111111 100%)", accent: "#ff6a1a" },
+    { id: "aurora", label: "Aurora", kind: "dash", primary: "linear-gradient(145deg,#17122e 0%,#241a4d 45%,#06b6d4 72%,#ec4899 100%)", accent: "#8b5cf6" },
+    { id: "oceano", label: "Oceano", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#e0f2f7 55%,#0e7490 56%,#22d3ee 100%)", accent: "#0e7490" },
+    { id: "esmeralda", label: "Esmeralda", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#e6f4ec 55%,#065f46 56%,#10b981 100%)", accent: "#065f46" },
+    { id: "terracota", label: "Terracota", kind: "dash", primary: "linear-gradient(145deg,#fffaf3 0%,#f3e2d3 55%,#c2410c 56%,#e8a87c 100%)", accent: "#c2410c" },
+    { id: "areia", label: "Areia Premium", kind: "dash", primary: "linear-gradient(145deg,#fffdf8 0%,#f5f0e6 55%,#a16207 56%,#d6c7a8 100%)", accent: "#a16207" },
+    { id: "crimson", label: "Crimson Noir", kind: "dash", primary: "linear-gradient(145deg,#1a0508 0%,#2b0a10 55%,#e11d48 56%,#fb7185 100%)", accent: "#e11d48" },
+    { id: "indigo", label: "Índigo Meia-noite", kind: "dash", primary: "linear-gradient(145deg,#0b1026 0%,#1e1b4b 55%,#6366f1 56%,#38bdf8 100%)", accent: "#6366f1" },
+    { id: "matcha", label: "Matcha", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#eef3e4 55%,#4d7c0f 56%,#a3b18a 100%)", accent: "#4d7c0f" }
   ]
 };
