@@ -2355,3 +2355,32 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
   .btn:active,.chip:active,.nav-item:active{transform:scale(.98)!important}
   .card,.stat,.dash-panel,.treino-ex-card,.item{contain:layout style}
 }
+
+/* v50 marker: vidro otimizado Redmi — faux glass pre-composto.
+   Diagnostico: backdrop-filter em dezenas de cards = amostrar+borrar
+   4,1MP/frame na Mali-G57 -> fantasma. Solucao: cena estatica em
+   gradiente (sem foto/grao/blend, pintada 1x), cards translucidos
+   rgba+sheen+brilho de borda (so alpha blend, sem blur), blur real
+   SO nas barras fixas pequenas (nav/topbar/modal). iPhone/notebook FULL. */
+@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
+  .scene{display:block!important;background:linear-gradient(160deg,var(--scene-a,#f2f2f0),var(--scene-b,#dededb))!important}
+  .scene .photo,.scene .sky-light,.scene .shade,.scene .grain{display:none!important}
+  body{background:transparent!important}
+  .card,.stat,.menu-card,.dash-panel,.treino-chip-card,.treino-ex-card,.mais-row,.picker-option,.dash-picker-chip,.theme-option,.glass,.ghost-empty,.doc-preview,.ex-modal-item,.item{
+    background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0) 42%),linear-gradient(180deg,var(--card-a,rgba(255,255,255,.88)),var(--card-b,rgba(255,255,255,.78)))!important;
+    border:1px solid var(--hair)!important;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 10px 24px -18px rgba(0,0,0,.35)!important;
+  }
+  html[data-theme="noite-laranja"] .card,html[data-theme="wise"] .card,
+  html[data-theme="noite-laranja"] .stat,html[data-theme="wise"] .stat,
+  html[data-theme="noite-laranja"] .treino-ex-card,html[data-theme="wise"] .treino-ex-card{
+    background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 42%),linear-gradient(180deg,var(--card-a),var(--card-b))!important;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 10px 24px -18px rgba(0,0,0,.6)!important;
+  }
+  .bottom-nav,.topbar,.modal{
+    background:var(--nav-bg,rgba(255,255,255,.82))!important;
+    -webkit-backdrop-filter:blur(10px) saturate(1.3)!important;backdrop-filter:blur(10px) saturate(1.3)!important;
+    border:1px solid var(--hair)!important;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 14px 30px -20px rgba(0,0,0,.4)!important;
+  }
+}
