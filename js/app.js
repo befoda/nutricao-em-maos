@@ -45,49 +45,6 @@
     const d = digits == null ? 1 : digits;
     return x.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
   }
-  function money(v) {
-    const x = Number(v);
-    return (isFinite(x) ? x : 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  }
-  function numOr(v, fallback) { const x = Number(v); return isFinite(x) ? x : (fallback || 0); }
-  function weightText(v) { return Number(v) > 0 ? n(v, 1) + " kg" : "—"; }
-  function snapshotState(reason) {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) localStorage.setItem(STORAGE_KEY + "_snapshot", JSON.stringify({ at: new Date().toISOString(), reason: reason || "", raw: raw }));
-    } catch (e) {}
-  }
-  function todayISO() { return D.isoDate(new Date()); }
-  function parseISO(iso) {
-    const p = String(iso || "").split("-");
-    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0);
-  }
-  function dateBR(iso) {
-    if (!iso) return "—";
-    const d = parseISO(iso);
-    if (isNaN(d.getTime())) return iso;
-    return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
-  }
-  function dateShort(iso) {
-    if (!iso) return "—";
-    const d = parseISO(iso);
-    if (isNaN(d.getTime())) return iso;
-    return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
-  }
-  function dateLong(iso) {
-    const d = parseISO(iso);
-    if (isNaN(d.getTime())) return dateBR(iso);
-    return d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
-  }
-  function daysBetween(isoA, isoB) {
-    return Math.round((parseISO(isoA) - parseISO(isoB)) / 86400000);
-  }
-  function dateOffset(days) {
-    const d = new Date();
-    d.setHours(12, 0, 0, 0);
-    d.setDate(d.getDate() + days);
-    return D.isoDate(d);
-  }
   function initials(name) {
     const parts = String(name || "?").trim().split(/\s+/);
     return ((parts[0] || "")[0] || "?") + ((parts.length > 1 ? parts[parts.length - 1][0] : "") || "");
@@ -141,7 +98,6 @@
       alert: '<path d="M12 3 2 20h20z"/><path d="M12 9v5M12 17h.01"/>',
       info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
       heart: '<path d="M12 20s-7-4.5-7-9.5a4 4 0 0 1 7-2.6 4 4 0 0 1 7 2.6C19 15.5 12 20 12 20z"/>',
-      wallet: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 14h2"/>',
       box: '<path d="M3 8 12 3l9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
       download: '<path d="M12 3v12m-4-4 4 4 4-4M4 19h16"/>',
       upload: '<path d="M12 17V5m-4 4 4-4 4 4M4 19h16"/>',
@@ -597,27 +553,6 @@
       return (a.date + " " + a.time).localeCompare(b.date + " " + b.time);
     });
   }
-  function packageStatus(pkg) {
-    const left = Math.max(0, Math.round(numOr(pkg.total, 0)) - Math.round(numOr(pkg.used, 0)));
-    const days = daysBetween(pkg.expiresAt, todayISO());
-    if (left <= 0) return { key: "acabou", label: "Encerrado" };
-    if (days < 0) return { key: "vencido", label: "Vencido" };
-    if (left <= 2 || days <= 14) return { key: "vencendo", label: days <= 14 ? "Vencendo em " + days + "d" : "Acabando" };
-    return { key: "ok", label: "Em dia" };
-  }
-  function paymentStatus(pay) {
-    if (pay.paid) return { key: "pago", label: "Pago" };
-    const days = daysBetween(todayISO(), pay.dueDate); // positive = due date passed
-    if (days > 0) return { key: "vencido", label: "Vencido há " + days + "d" };
-    if (days === 0) return { key: "pendente", label: "Vence hoje" };
-    return { key: "pendente", label: "Pendente" };
-  }
-  function alertPackages() {
-    return state.packages.filter(function (p) { return ["vencendo", "vencido", "acabou"].indexOf(packageStatus(p).key) >= 0; });
-  }
-  function pendingPayments() { return state.payments.filter(function (p) { return !p.paid; }); }
-
-
   // ---------- Seletor bonito (todas as escolhas múltiplas) ----------
   // Todo <select> do app vira botão + folha de opções; o select nativo fica
   // oculto guardando o valor, então formulário/handler existente não muda.
@@ -1015,8 +950,8 @@
     if (ui.sub) {
       const subs = {
         "paciente-ficha": patientName(ui.patientId),
-        "notes": "Notas de consulta", "retornos": "Retornos", "packages": "Pacotes",
-        "payments": "Pagamentos", "shopping": "Lista de compras", "settings": "Configurações",
+        "notes": "Notas de consulta", "retornos": "Retornos",
+        "shopping": "Lista de compras", "settings": "Configurações",
         "privacy": "Privacidade", "evolucao": "Evolução", "checkins": "Adesão e hábitos",
         "foodbank": "Alimentos e receitas", "templates": "Modelos de plano"
       };
@@ -1226,9 +1161,8 @@
     const next7 = appointmentsSorted().filter(function (a) {
       return a.type === "retorno" && a.date >= today && daysBetween(a.date, today) <= 7 && a.status !== "concluida";
     });
-    const pend = pendingPayments();
-    const pendTotal = pend.reduce(function (s, p) { return s + numOr(p.amount, 0); }, 0);
-    const warnPkg = alertPackages();
+    const checkins7 = (state.checkins || []).filter(function (c) { return daysBetween(today, c.date) >= 0 && daysBetween(today, c.date) < 7; });
+    const activePlans = (state.plans || []).filter(function (pl) { return pl.active !== false; });
     const plan = activePlan();
     const t = plan ? planTotals(plan) : null;
     const target = plan ? normalizedTarget(plan.target) : null;
@@ -1260,12 +1194,12 @@
         '<button type="button" class="stat" data-act="go-sub" data-tab="mais" data-sub="retornos">' +
           '<div class="stat-head"><span>Retornos próximos</span>' + icon("users") + '</div>' +
           '<div class="stat-value num">' + next7.length + '</div><div class="stat-foot">Próximos 7 dias</div></button>' +
-        '<button type="button" class="stat ' + (warnPkg.length ? "warn" : "") + '" data-act="go-sub" data-tab="mais" data-sub="packages">' +
-          '<div class="stat-head"><span>Pacotes vencendo</span>' + icon("box") + '</div>' +
-          '<div class="stat-value num">' + warnPkg.length + '</div><div class="stat-foot">Atenção aos prazos</div></button>' +
-        '<button type="button" class="stat ' + (pend.length ? "alert" : "") + '" data-act="go-sub" data-tab="mais" data-sub="payments">' +
-          '<div class="stat-head"><span>A receber</span>' + icon("wallet") + '</div>' +
-          '<div class="stat-value num">' + n(pendTotal, 0) + '</div><div class="stat-foot">' + pend.length + ' pendente' + (pend.length === 1 ? "" : "s") + ' · ' + money(pendTotal) + '</div></button>' +
+        '<button type="button" class="stat" data-act="go-tab" data-tab="pacientes">' +
+          '<div class="stat-head"><span>Pacientes</span>' + icon("users") + '</div>' +
+          '<div class="stat-value num">' + state.patients.length + '</div><div class="stat-foot">Em acompanhamento</div></button>' +
+        '<button type="button" class="stat" data-act="go-sub" data-tab="mais" data-sub="checkins">' +
+          '<div class="stat-head"><span>Check-ins</span>' + icon("heart") + '</div>' +
+          '<div class="stat-value num">' + checkins7.length + '</div><div class="stat-foot">Últimos 7 dias · ' + activePlans.length + ' plano(s) ativo(s)</div></button>' +
       '</section>' +
       patientProgressHTML(getPatient(ui.dashPatientId) || getPatient(ui.checkinPatientId) || planPatient || state.patients[0] || null) +
       '<section class="dash-grid">' +
@@ -1310,23 +1244,15 @@
               '<button type="button" class="btn btn-sm" data-act="export-plan" data-id="' + esc(plan.id) + '">' + icon("doc") + ' Exportar</button>' +
             '</div></div>' : emptyState("Nenhum plano alimentar", "Monte um plano com refeições, alimentos e metas calculadas automaticamente.", "Criar plano alimentar", "start-plan")) +
           '<div class="card dash-panel">' +
-            '<div class="head"><h2>Atenção</h2><span class="meta">' + (warnPkg.length + pend.length) + ' itens</span></div>' +
-            (warnPkg.length ? warnPkg.slice(0, 3).map(function (p) {
-              const st = packageStatus(p);
-              return '<div class="list-item"><div class="avatar avatar-danger">' + icon("box") + '</div>' +
-                '<div class="item-main"><div class="item-title">' + esc(patientName(p.patientId)) + '</div>' +
-                '<div class="item-sub">' + esc(st.label) + ' · ' + esc(dateBR(p.expiresAt)) + '</div></div></div>';
-            }).join("") : "") +
-            (pend.length ? pend.slice(0, 3).map(function (p) {
-              return '<div class="list-item"><div class="avatar avatar-warn">' + icon("wallet") + '</div>' +
-                '<div class="item-main"><div class="item-title">' + esc(patientName(p.patientId)) + '</div>' +
-                '<div class="item-sub">' + esc(p.description || "Pagamento") + ' · ' + esc(dateBR(p.dueDate)) + '</div></div>' +
-                '<div class="item-side num">' + money(p.amount) + '</div></div>';
-            }).join("") : "") +
-            (!warnPkg.length && !pend.length ? '<div class="small muted" style="padding:8px 0">Tudo em dia por aqui.</div>' : '') +
+            '<div class="head"><h2>Retornos</h2><span class="meta">' + next7.length + ' próximos</span></div>' +
+            (next7.length ? next7.slice(0, 3).map(function (a) {
+              return '<div class="list-item"><div class="avatar">' + icon("calendar") + '</div>' +
+                '<div class="item-main"><div class="item-title">' + esc(patientName(a.patientId)) + '</div>' +
+                '<div class="item-sub">' + esc(dateBR(a.date)) + ' · ' + esc(a.time || "") + '</div></div></div>';
+            }).join("") : '<div class="small muted" style="padding:8px 0">Nenhum retorno nos próximos 7 dias.</div>') +
             '<div class="row" style="margin-top:4px">' +
-              '<button type="button" class="btn btn-sm" data-act="go-sub" data-tab="mais" data-sub="packages">Pacotes</button>' +
-              '<button type="button" class="btn btn-sm" data-act="go-sub" data-tab="mais" data-sub="payments">Pagamentos</button>' +
+              '<button type="button" class="btn btn-sm" data-act="go-sub" data-tab="mais" data-sub="retornos">Ver retornos</button>' +
+              '<button type="button" class="btn btn-sm btn-soft" data-act="new-appt" data-type="retorno">Agendar retorno</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -1372,8 +1298,6 @@
     const plans = plansForPatient(p.id);
     const notes = state.notes.filter(function (x) { return x.patientId === p.id; }).sort(function (a, b) { return b.date.localeCompare(a.date); });
     const evos = evolutionsForPatient(p.id);
-    const pkgs = state.packages.filter(function (x) { return x.patientId === p.id; });
-    const pays = state.payments.filter(function (x) { return x.patientId === p.id; });
 
     let html = '<div class="section"><div class="card card-tint"><div class="row-between">' +
       '<div class="row"><div class="avatar">' + esc(initials(p.name)) + '</div><div><h2>' + esc(p.name) + '</h2>' +
@@ -1504,21 +1428,6 @@
     }
     html += '</div>';
 
-    html += '<div class="section"><div class="section-head"><h2>Pacotes e pagamentos</h2></div><div class="grid-2">' +
-      '<div class="card"><div class="eyebrow" style="margin-bottom:8px">Pacotes</div>' +
-      (pkgs.length ? pkgs.map(function (pk) {
-        const st = packageStatus(pk);
-        return '<div class="small" style="padding:6px 0;border-bottom:1px solid var(--line)"><strong>' + esc(pk.name) + '</strong><br>' +
-          Math.max(0, pk.total - pk.used) + ' de ' + pk.total + ' restantes · ' + esc(dateBR(pk.expiresAt)) +
-          ' <span class="badge ' + (st.key === "ok" ? "badge-ok" : "badge-warn") + '">' + esc(st.label) + '</span></div>';
-      }).join("") : '<div class="small muted">Nenhum pacote.</div>') + '</div>' +
-      '<div class="card"><div class="eyebrow" style="margin-bottom:8px">Pagamentos</div>' +
-      (pays.length ? pays.map(function (py) {
-        const st = paymentStatus(py);
-        return '<div class="small" style="padding:6px 0;border-bottom:1px solid var(--line)"><strong>' + money(py.amount) + '</strong> · ' + esc(py.description || "") + '<br>' +
-          esc(dateBR(py.dueDate)) + ' <span class="badge ' + (py.paid ? "badge-ok" : "badge-danger") + '">' + esc(st.label) + '</span></div>';
-      }).join("") : '<div class="small muted">Nenhum pagamento.</div>') + '</div>' +
-      '</div></div>';
     return html;
   }
 
@@ -1914,8 +1823,7 @@
     if (ui.sub === "foodbank") return viewFoodBank();
     if (ui.sub === "notes") return viewNotes();
     if (ui.sub === "retornos") return viewRetornos();
-    if (ui.sub === "packages") return viewPackages();
-    if (ui.sub === "payments") return viewPayments();
+    if (ui.sub === "packages" || ui.sub === "payments") { ui.sub = "retornos"; return viewRetornos(); }
     if (ui.sub === "shopping") return viewShopping();
     if (ui.sub === "settings") return viewSettings();
     if (ui.sub === "privacy") return viewPrivacy();
@@ -1930,9 +1838,7 @@
         { sub: "retornos", title: "Retornos", ico: "calendar" }
       ]},
       { title: "Trabalho", items: [
-        { sub: "notes", title: "Notas de consulta", ico: "note" },
-        { sub: "packages", title: "Pacotes", ico: "box" },
-        { sub: "payments", title: "Pagamentos", ico: "wallet" }
+        { sub: "notes", title: "Notas de consulta", ico: "note" }
       ]},
       { title: "Ferramentas", items: [
         { sub: "shopping", title: "Lista de compras", ico: "cart" },
@@ -2259,7 +2165,7 @@
   function viewPrivacy() {
     return '<div class="section"><div class="card stack">' +
       '<h3>Seus dados ficam com você</h3>' +
-      '<p class="small">Todas as informações (pacientes, planos, notas, medições, pagamentos e configurações) são salvas apenas no <strong>localStorage</strong> deste navegador, neste aparelho.</p>' +
+      '<p class="small">Todas as informações (pacientes, planos, notas, medições e configurações) são salvas apenas no <strong>localStorage</strong> deste navegador, neste aparelho.</p>' +
       '<p class="small">Sem conta conectada, nada sai do aparelho. Se você entrar em <strong>Configurações → Conta e sincronização</strong>, os dados sincronizam na sua conta privada para usar em outro aparelho. O link de hábitos envia só as respostas daquele paciente para a sua conta. Buscas externas de alimentos (Open Food Facts/USDA) enviam só o termo ou código pesquisado.</p>' +
       '<p class="small">O PIN é uma trava de tela deste aparelho — ele não criptografa os dados. Para guardar cópia fora do aparelho, exporte o backup com senha.</p>' +
       '<div class="info-box">' + icon("info") + '<div><strong>Ferramenta de apoio</strong><div>Este aplicativo organiza informações e faz cálculos de apoio, mas não substitui o julgamento, a avaliação clínica nem a responsabilidade profissional da nutricionista.</div></div></div>' +
@@ -2309,56 +2215,6 @@
     html += group("Atrasados", overdue, "avatar-danger") + group("Esta semana", thisWeek, "avatar-warn") + group("Mais adiante", later, "") + group("Faltaram — reagendar?", missed, "");
     if (!list.length) html += emptyState("Nenhum retorno pendente", "Agende um retorno quando quiser acompanhar um paciente.", "Agendar retorno", "new-appt", ' data-type="retorno"');
     return html;
-  }
-  function viewPackages() {
-    const list = state.packages.slice().sort(function (a, b) { return (a.expiresAt || "").localeCompare(b.expiresAt || ""); });
-    return '<div class="section"><div class="section-head"><div><h2>Pacotes de consultas</h2>' +
-      '<div class="section-sub">Controle manual de sessões · sem integração com pagamentos</div></div>' +
-      '<button type="button" class="btn btn-sm" data-act="new-package">' + icon("plus") + ' Novo pacote</button></div>' +
-      (list.length ? list.map(function (pk) {
-        const st = packageStatus(pk);
-        const left = Math.max(0, Number(pk.total) - Number(pk.used));
-        const pct = pk.total > 0 ? Math.min(100, Math.round(pk.used / pk.total * 100)) : 0;
-        return '<div class="card" style="margin-bottom:10px"><div class="row-between">' +
-          '<div><div class="item-title">' + esc(pk.name) + '</div><div class="small muted">' + esc(patientName(pk.patientId)) + ' · vence ' + esc(dateBR(pk.expiresAt)) + '</div></div>' +
-          '<span class="badge ' + (st.key === "ok" ? "badge-ok" : (st.key === "vencido" || st.key === "acabou" ? "badge-danger" : "badge-warn")) + '">' + esc(st.label) + '</span></div>' +
-          '<div class="row-between small" style="margin-top:12px"><span>' + pk.used + ' usadas de ' + pk.total + ' · <strong>' + left + ' restantes</strong></span>' +
-          '<div class="row">' + (pk.used > 0 ? '<button type="button" class="btn btn-sm btn-ghost" data-act="undo-session" data-id="' + esc(pk.id) + '">Desfazer sessão</button>' : '') + '<button type="button" class="btn btn-sm btn-soft" data-act="use-session" data-id="' + esc(pk.id) + '"' + ((left <= 0 || st.key === "vencido") ? ' disabled aria-disabled="true" title="' + (left <= 0 ? 'Pacote encerrado' : 'Pacote vencido') + '"' : '') + '>' + (left <= 0 ? 'Encerrado' : st.key === "vencido" ? 'Vencido' : 'Usar sessão') + '</button>' +
-          '<button type="button" class="icon-btn" data-act="edit-package" data-id="' + esc(pk.id) + '" aria-label="Editar pacote">' + icon("edit") + '</button>' +
-          '<button type="button" class="icon-btn" data-act="delete-package" data-id="' + esc(pk.id) + '" aria-label="Excluir pacote">' + icon("trash") + '</button></div></div>' +
-          '<div style="margin-top:10px">' + segBar(pct, "amber", "Sessões usadas: " + pk.used + " de " + pk.total, Math.max(1, Math.min(36, Number(pk.total) || 1))) + '</div></div>';
-      }).join("") : emptyState("Nenhum pacote cadastrado", "Cadastre pacotes de consultas para acompanhar sessões e vencimentos.", "Novo pacote", "new-package")) + '</div>';
-  }
-  function viewPayments() {
-    const today = todayISO(), monthPrefix = today.slice(0, 7);
-    const received = state.payments.filter(function (p) { return p.paid && String(p.paidAt || p.dueDate).slice(0, 7) === monthPrefix; })
-      .reduce(function (s, p) { return s + numOr(p.amount, 0); }, 0);
-    const toReceive = pendingPayments().reduce(function (s, p) { return s + numOr(p.amount, 0); }, 0);
-    const list = state.payments.slice().sort(function (a, b) {
-      return ((a.paid ? "1" : "0") + a.dueDate).localeCompare((b.paid ? "1" : "0") + b.dueDate);
-    });
-    return '<div class="section"><div class="section-head"><h2>Pagamentos</h2>' +
-      '<button type="button" class="btn btn-sm" data-act="new-payment">' + icon("plus") + ' Novo pagamento</button></div>' +
-      '<div class="grid-2" style="margin-bottom:14px"><div class="stat"><div class="stat-head"><span>Recebido no mês</span>' + icon("check") + '</div>' +
-      '<div class="stat-value num" style="color:var(--ok)">' + money(received) + '</div></div>' +
-      '<div class="stat alert"><div class="stat-head"><span>Total a receber</span>' + icon("wallet") + '</div>' +
-      '<div class="stat-value num">' + money(toReceive) + '</div></div></div>' +
-      (function () {
-        const overdue = pendingPayments().filter(function (p) { return paymentStatus(p).key === "vencido"; });
-        const overdueTotal = overdue.reduce(function (s2, p) { return s2 + numOr(p.amount, 0); }, 0);
-        return overdue.length ? '<div class="alert-box" style="margin-bottom:14px">' + icon("alert") + '<div><strong>' + money(overdueTotal) + ' vencido</strong> em ' + overdue.length + ' pagamento(s). Toque em Cobrar para mandar o lembrete.</div></div>' : "";
-      })() +
-      '<div class="row" style="margin-bottom:14px"><button type="button" class="btn btn-sm btn-secondary" data-act="export-payments-csv">' + icon("download") + ' Exportar CSV</button></div>' +
-      '<div class="info-box" style="margin-bottom:14px">' + icon("info") + '<div>Controle manual. Sem integração bancária nem Pix automático.</div></div>' +
-      (list.length ? '<div class="card">' + list.map(function (py) {
-        const st = paymentStatus(py);
-        return '<div class="list-item"><div class="item-main"><div class="item-title">' + money(py.amount) + ' · ' + esc(py.description || "Consulta") + '</div>' +
-          '<div class="item-sub">' + esc(patientName(py.patientId)) + ' · vencimento ' + esc(dateBR(py.dueDate)) + '</div></div>' +
-          '<div class="item-side row"><button type="button" class="status-btn ' + (py.paid ? "status-pago" : (st.key === "vencido" ? "status-vencido" : "status-pendente")) + '" data-act="toggle-paid" data-id="' + esc(py.id) + '">' + esc(st.label) + '</button>' +
-          (py.paid ? '' : '<button type="button" class="btn btn-sm btn-soft" data-act="remind-payment" data-id="' + esc(py.id) + '">Cobrar</button>') +
-          '<button type="button" class="icon-btn" data-act="edit-payment" data-id="' + esc(py.id) + '" aria-label="Editar pagamento">' + icon("edit") + '</button>' +
-          '<button type="button" class="icon-btn" data-act="delete-payment" data-id="' + esc(py.id) + '" aria-label="Excluir pagamento">' + icon("trash") + '</button></div></div>';
-      }).join("") + '</div>' : emptyState("Nenhum pagamento registrado", "Adicione pagamentos para controlar o que foi recebido e o que está pendente.", "Novo pagamento", "new-payment")) + '</div>';
   }
   function shoppingData(plan) {
     const sums = {};
@@ -2501,10 +2357,6 @@
     const a = state.appointments.find(function (x) { return x.id === apptId; });
     if (!a) return;
     const pat = getPatient(a.patientId);
-    const pkg = state.packages.find(function (pk) {
-      const st = packageStatus(pk);
-      return pk.patientId === a.patientId && st.key !== "acabou" && st.key !== "vencido";
-    });
     const body = '<form id="form-close-appt" data-form="close-appt" data-id="' + esc(a.id) + '">' +
       '<div class="info-box">' + icon("check") + '<div><strong>Fechar consulta de ' + esc(pat ? pat.name : "") + '</strong><div class="small muted">Marque o que já quer deixar pronto. Nada é criado sem você marcar.</div></div></div>' +
       '<label class="check-chip" style="width:100%;justify-content:flex-start;margin-top:12px"><input type="checkbox" name="makeNote" checked style="width:20px;height:20px"> Criar nota da consulta</label>' +
@@ -2514,10 +2366,6 @@
           { value: "30", label: "30 dias" }, { value: "45", label: "45 dias" }, { value: "60", label: "60 dias" }] }) +
         fieldHTML("returnTime", "Horário do retorno", a.time || "09:00", { type: "time" }) +
       '</div>' +
-      (pkg ? '<label class="check-chip" style="width:100%;justify-content:flex-start"><input type="checkbox" name="usePackage" checked style="width:20px;height:20px"> Usar 1 sessão do pacote ' + esc(pkg.name) + ' (' + Math.max(0, pkg.total - pkg.used) + ' restantes)</label>'
-           : '<div class="small muted">Sem pacote ativo para este paciente.</div>') +
-      '<label class="check-chip" style="width:100%;justify-content:flex-start;margin-top:10px"><input type="checkbox" name="makePayment" style="width:20px;height:20px"> Lançar pagamento pendente</label>' +
-      fieldHTML("paymentAmount", "Valor (R$)", "", { type: "number", min: 0, step: "0.01", inputmode: "decimal" }) +
       '</form>';
     openModal("Concluir consulta", body,
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
@@ -3524,7 +3372,7 @@
     return JSON.parse(new TextDecoder().decode(plainBuf));
   }
   function openExportBackupModal() {
-    const body = '<div class="stack"><p class="small">O backup inclui fichas, medidas, notas e pagamentos. Para proteger o arquivo com uma senha, preencha abaixo (recomendado).</p>' +
+    const body = '<div class="stack"><p class="small">O backup inclui fichas, medidas, notas, planos e treinos. Para proteger o arquivo com uma senha, preencha abaixo (recomendado).</p>' +
       '<form id="form-backup-export" data-form="backup-export" class="stack">' +
         fieldHTML("password", "Senha do backup (opcional, mín. 6 caracteres)", "", { type: "password", placeholder: "Deixe vazio para exportar sem senha", hint: subtleAvailable() ? "Com senha, o arquivo será criptografado (AES-GCM)." : "Criptografia indisponível em HTTP não-local. Abra via HTTPS para backup criptografado." }) +
       '</form></div>';
@@ -3916,46 +3764,6 @@
       '<button type="submit" form="form-evo" class="btn">Registrar medição</button>');
   }
 
-  function openPackageForm(pkg) {
-    const isNew = !pkg;
-    pkg = pkg || { patientId: (state.patients[0] && state.patients[0].id) || "", name: "", total: 10, used: 0, expiresAt: dateOffset(60) };
-    if (!state.patients.length) { toast("Cadastre um paciente primeiro.", true); return; }
-    const body = '<form id="form-package" data-form="package" data-id="' + esc(isNew ? "" : pkg.id) + '">' +
-      fieldHTML("patientId", "Paciente *", pkg.patientId, { type: "select", options: state.patients.map(function (p) { return { value: p.id, label: p.name }; }) }) +
-      fieldHTML("name", "Nome do pacote *", pkg.name, { placeholder: "Ex.: Pacote 10 consultas", error: "Informe o nome do pacote." }) +
-      '<div class="grid-2">' +
-        fieldHTML("total", "Sessões compradas *", pkg.total, { type: "number", min: 1, error: "Informe um número maior que zero." }) +
-        fieldHTML("used", "Sessões usadas", pkg.used, { type: "number", min: 0 }) +
-      '</div>' +
-      fieldHTML("price", "Preço do pacote (R$)", pkg.price || "", { type: "number", min: 0, step: "0.01", inputmode: "decimal" }) +
-      fieldHTML("expiresAt", "Data de vencimento *", pkg.expiresAt, { type: "date" }) +
-      '</form>';
-    openModal(isNew ? "Novo pacote" : "Editar pacote", body,
-      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
-      '<button type="submit" form="form-package" class="btn">' + (isNew ? "Criar pacote" : "Salvar pacote") + '</button>');
-  }
-  function openPaymentForm(pay) {
-    const isNew = !pay;
-    pay = pay || { patientId: (state.patients[0] && state.patients[0].id) || "", description: "", amount: "", dueDate: todayISO(), paid: false, paidAt: "" };
-    if (!state.patients.length) { toast("Cadastre um paciente primeiro.", true); return; }
-    const body = '<form id="form-payment" data-form="payment" data-id="' + esc(isNew ? "" : pay.id) + '">' +
-      fieldHTML("patientId", "Paciente *", pay.patientId, { type: "select", options: state.patients.map(function (p) { return { value: p.id, label: p.name }; }) }) +
-      fieldHTML("description", "Descrição *", pay.description, { placeholder: "Ex.: Consulta de retorno", error: "Informe a descrição." }) +
-      '<div class="grid-2">' +
-        fieldHTML("amount", "Valor (R$) *", pay.amount, { type: "number", step: "0.01", min: 0, error: "Informe um valor válido." }) +
-        fieldHTML("dueDate", "Vencimento *", pay.dueDate, { type: "date" }) +
-      '</div>' +
-      fieldHTML("method", "Forma de pagamento", pay.method || "", { type: "select", options: [
-        { value: "", label: "Não informado" }, { value: "Pix", label: "Pix" },
-        { value: "Cartão", label: "Cartão" }, { value: "Dinheiro", label: "Dinheiro" },
-        { value: "Transferência", label: "Transferência" }] }) +
-      '<label class="check-chip" style="width:100%;justify-content:flex-start"><input type="checkbox" name="paid"' + (pay.paid ? " checked" : "") + ' style="width:20px;height:20px;accent-color:var(--brand)"> Já foi pago</label>' +
-      '</form>';
-    openModal(isNew ? "Novo pagamento" : "Editar pagamento", body,
-      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
-      '<button type="submit" form="form-payment" class="btn">' + (isNew ? "Adicionar pagamento" : "Salvar pagamento") + '</button>');
-  }
-
   function applyImportedState(parsed) {
     parsed = normalizeState(parsed);
     if (!parsed || !Array.isArray(parsed.patients) || !Array.isArray(parsed.plans)) {
@@ -4039,15 +3847,6 @@
       const pat = getPatient(el.dataset.id);
       if (pat) openWhatsAppTo(pat, "Oi, " + String(pat.name || "").split(" ")[0] + "! Tudo bem?");
     },
-    "export-payments-csv": function () {
-      const rows = [["paciente","descricao","valor","vencimento","status","pago_em","forma"]];
-      state.payments.slice().sort(function (a,b) { return String(a.dueDate).localeCompare(String(b.dueDate)); }).forEach(function (py) {
-        rows.push([patientName(py.patientId), py.description || "", String(numOr(py.amount,0)).replace(".", ","), py.dueDate || "", py.paid ? "pago" : paymentStatus(py).label, py.paidAt || "", py.method || ""]);
-      });
-      const csv = "\uFEFF" + rows.map(function (r) { return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(";"); }).join("\n");
-      downloadFile("pagamentos-nutrios-" + todayISO() + ".csv", csv, "text/csv;charset=utf-8");
-      toast("CSV de pagamentos exportado.");
-    },
     "close-modal": function (el) { closeModal(el.closest(".modal-backdrop")); },
     "scroll-consultas": function () {
       const box = document.getElementById("consultas");
@@ -4073,7 +3872,7 @@
     "delete-patient": function (el) {
       const p = getPatient(el.dataset.id);
       if (!p) return;
-      confirmAction("Excluir paciente", "Excluir " + p.name + " e todos os planos, notas, medições, pacotes e pagamentos vinculados?", function () {
+      confirmAction("Excluir paciente", "Excluir " + p.name + " e todos os planos, notas, medições e treinos vinculados?", function () {
         snapshotState("antes-de-excluir-paciente");
         const id = p.id;
         state.patients = state.patients.filter(function (x) { return x.id !== id; });
@@ -4201,13 +4000,6 @@
       const p = getPatient(a.patientId);
       const first = p ? String(p.name).split(" ")[0] : "";
       openWhatsAppTo(p, "Olá, " + first + "! Passando para lembrar do seu retorno dia " + dateBR(a.date) + " às " + a.time + ". Qualquer imprevisto, me avisa por aqui. — " + cfg().professionalName);
-    },
-    "remind-payment": function (el) {
-      const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
-      if (!py) return;
-      const p = getPatient(py.patientId);
-      const first = p ? String(p.name).split(" ")[0] : "";
-      openWhatsAppTo(p, "Olá, " + first + "! Só um lembrete do pagamento de " + money(py.amount) + " (" + (py.description || "consulta") + "), com vencimento em " + dateBR(py.dueDate) + ". Se já pagou, desconsidere. — " + cfg().professionalName);
     },
     "barcode-food": function () { openBarcodeModal(); },
     "barcode-camera": function () { startBarcodeCamera(); },
@@ -4464,37 +4256,6 @@
     "diary-toggle-all": function () { ui.diaryShowAll = !ui.diaryShowAll; render(); },
     "anonymize-note": function (el) { openAnonymizeModal(el.dataset.id); },
     "copy-anonymized": function (el) { copyText(el.dataset.text || ""); },
-    "new-package": function () { openPackageForm(); },
-    "edit-package": function (el) {
-      const pk = state.packages.find(function (x) { return x.id === el.dataset.id; });
-      if (pk) openPackageForm(pk);
-    },
-    "delete-package": function (el) {
-      const pk = state.packages.find(function (x) { return x.id === el.dataset.id; });
-      if (!pk) return;
-      confirmAction("Excluir pacote", "Excluir o pacote \"" + pk.name + "\"?", function () {
-        state.packages = state.packages.filter(function (x) { return x.id !== pk.id; });
-        saveState(); render(); toast("Pacote excluído.");
-      }, { danger: true, okLabel: "Excluir pacote" });
-    },
-    "use-session": function (el) {
-      const pk = state.packages.find(function (x) { return x.id === el.dataset.id; });
-      if (!pk) return;
-      if (Number(pk.used) >= Number(pk.total)) { toast("Pacote encerrado: todas as sessões já foram usadas.", true); return; }
-      if (packageStatus(pk).key === "vencido") { toast("Pacote vencido em " + dateBR(pk.expiresAt) + ". Renove antes de usar sessão.", true); return; }
-      pk.used = Math.round(numOr(pk.used, 0)) + 1;
-      pk.sessionLog = Array.isArray(pk.sessionLog) ? pk.sessionLog : [];
-      pk.sessionLog.push({ date: todayISO(), at: new Date().toISOString() });
-      saveState(); render(); toast("Sessão registrada. " + Math.max(0, pk.total - pk.used) + " restante(s).");
-    },
-    "undo-session": function (el) {
-      const pk = state.packages.find(function (x) { return x.id === el.dataset.id; });
-      if (!pk || !(Number(pk.used) > 0)) return;
-      pk.used = Math.max(0, Math.round(numOr(pk.used, 0)) - 1);
-      if (Array.isArray(pk.sessionLog) && pk.sessionLog.length) pk.sessionLog.pop();
-      saveState(); render(); toast("Última sessão desfeita.");
-    },
-    "new-payment": function () { openPaymentForm(); },
     "new-workout": function (el) { openWorkoutForm(null, el.dataset.id || ui.workoutPatientId); },
     "edit-workout": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(w) openWorkoutForm(w); },
     "delete-workout": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; confirmAction("Excluir treino","Excluir \""+w.name+"\"?", function(){ state.workouts=(state.workouts||[]).filter(function(x){return x.id!==w.id;}); saveState(); render(); toast("Treino excluído."); }, {danger:true, okLabel:"Excluir"}); },
@@ -4523,25 +4284,6 @@
       state.workouts.push(copy); saveState(); render(); toast("Treino duplicado.");
     },
     "edit-exercise": function (el) { workoutModule.openEditExerciseModal(el.dataset.w, el.dataset.s, el.dataset.e); },
-    "edit-payment": function (el) {
-      const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
-      if (py) openPaymentForm(py);
-    },
-    "delete-payment": function (el) {
-      const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
-      if (!py) return;
-      confirmAction("Excluir pagamento", "Excluir o registro de " + money(py.amount) + "?", function () {
-        state.payments = state.payments.filter(function (x) { return x.id !== py.id; });
-        saveState(); render(); toast("Pagamento excluído.");
-      }, { danger: true, okLabel: "Excluir" });
-    },
-    "toggle-paid": function (el) {
-      const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
-      if (!py) return;
-      py.paid = !py.paid;
-      py.paidAt = py.paid ? todayISO() : "";
-      saveState(); render(); toast(py.paid ? "Pagamento marcado como recebido." : "Pagamento marcado como pendente.");
-    },
     "choose-theme": function (el) {
       state.config = Object.assign({}, state.config, { defaultTheme: el.dataset.theme });
       saveState(); render(); toast("Tema atualizado.");
@@ -4748,22 +4490,6 @@
       if (returnDays > 0) {
         state.appointments.push({ id: uid("apt"), patientId: a.patientId, date: dateOffset(returnDays), time: (form.elements.returnTime && form.elements.returnTime.value) || a.time || "09:00", duration: a.duration || 60, type: "retorno", status: "confirmada" });
         made.push("retorno em " + returnDays + " dias");
-      }
-      if (form.elements.usePackage && form.elements.usePackage.checked) {
-        const pk = state.packages.find(function (x) { const st = packageStatus(x); return x.patientId === a.patientId && st.key !== "acabou" && st.key !== "vencido"; });
-        if (pk) {
-          pk.used = Math.round(numOr(pk.used, 0)) + 1;
-          pk.sessionLog = Array.isArray(pk.sessionLog) ? pk.sessionLog : [];
-          pk.sessionLog.push({ date: todayISO(), at: new Date().toISOString(), appointmentId: a.id });
-          made.push("sessão do pacote usada");
-        }
-      }
-      if (form.elements.makePayment && form.elements.makePayment.checked) {
-        const amt = Number(String(form.elements.paymentAmount.value || "").replace(",", "."));
-        if (amt > 0) {
-          state.payments.push({ id: uid("pay"), patientId: a.patientId, description: "Consulta " + dateBR(a.date), amount: Math.round(amt * 100) / 100, dueDate: todayISO(), paid: false, paidAt: "", method: "" });
-          made.push("pagamento lançado");
-        }
       }
       closeModal(); saveState(); render(); toast("Fechado: " + made.join(" · ") + ".");
     } else if (kind === "appointment") {
@@ -5156,36 +4882,6 @@
         }
       }
       closeModal(); saveState(); render(); toast("Medição registrada.");
-    } else if (kind === "package") {
-      if (!validateRequired(form, ["patientId", "name", "total", "expiresAt"])) return;
-      const total = Math.max(1, Math.round(formNum(form, "total", 1)));
-      const used = Math.min(total, Math.max(0, Math.round(formNum(form, "used", 0))));
-      const data = { patientId: form.elements.patientId.value, name: form.elements.name.value.trim(), total: total, used: used, expiresAt: form.elements.expiresAt.value, price: form.elements.price ? Math.max(0, formNum(form, "price", 0)) : 0 };
-      if (form.dataset.id) {
-        const pk = state.packages.find(function (x) { return x.id === form.dataset.id; });
-        if (pk) Object.assign(pk, data);
-      } else state.packages.push(Object.assign({ id: uid("pkg") }, data));
-      closeModal(); saveState(); render(); toast("Pacote salvo.");
-    } else if (kind === "payment") {
-      if (!validateRequired(form, ["patientId", "description", "amount", "dueDate"])) return;
-      const amt = Number(String(form.elements.amount.value).replace(",", "."));
-      if (!(amt > 0) || !isFinite(amt) || amt > 100000) { markInvalid(form, "amount"); toast("Valor deve ser maior que zero (máx. R$ 100.000).", true); return; }
-      const paid = !!form.elements.paid.checked;
-      const existingPay = form.dataset.id ? state.payments.find(function (x) { return x.id === form.dataset.id; }) : null;
-      const data = {
-        patientId: form.elements.patientId.value,
-        description: form.elements.description.value.trim(),
-        amount: Math.round(amt * 100) / 100,
-        dueDate: form.elements.dueDate.value,
-        paid: paid,
-        method: form.elements.method ? form.elements.method.value : (existingPay ? existingPay.method || "" : ""),
-        paidAt: paid ? (existingPay && existingPay.paid && existingPay.paidAt ? existingPay.paidAt : todayISO()) : ""
-      };
-      if (form.dataset.id) {
-        const py = state.payments.find(function (x) { return x.id === form.dataset.id; });
-        if (py) Object.assign(py, data);
-      } else state.payments.push(Object.assign({ id: uid("pay") }, data));
-      closeModal(); saveState(); render(); toast("Pagamento salvo.");
     } else if (kind === "custom-food") {
       if (!validateRequired(form, ["name", "kcal", "p", "c", "fat"])) return;
       const kcal = formNum(form, "kcal"), p = formNum(form, "p"), c = formNum(form, "c"), fat = formNum(form, "fat");
