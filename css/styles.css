@@ -1854,3 +1854,17 @@ html[data-theme] .bottom-nav .nav-item[aria-current="page"] {
   .nav-indicator { transition: none !important; }
   .bottom-nav .nav-item, .bottom-nav .nav-item svg { transition: none !important; animation: none !important; }
 }
+
+/* v34 anatomia detalhada */
+.anat{width:74px;height:auto;flex:0 0 auto}
+.anat-big{width:128px}
+.treino-chip-card .exercise-illustration,.treino-chip-mini .exercise-illustration{width:56px}
+.anat-body,.anat-head{fill:rgba(127,127,127,.20);stroke:rgba(127,127,127,.45);stroke-width:.7}
+.anat-detail{fill:none;stroke:rgba(127,127,127,.45);stroke-width:.7}
+.muscle-primary{fill:#d81f3e}
+.muscle-secondary{fill:#f3a6b4}
+.muscle-fiber{fill:none;stroke:rgba(255,255,255,.8);stroke-width:.8;stroke-linecap:round}
+.anat-label{font-size:6.5px;fill:currentColor;opacity:.55;letter-spacing:.12em}
+.ex-muscles{font-size:.78rem;color:#d81f3e;font-weight:600;margin-top:3px;line-height:1.3}
+.exercise-editor-intro .anat{width:132px}
+@media(max-width:600px){.anat{width:62px}.exercise-editor-intro .anat{width:112px}}
