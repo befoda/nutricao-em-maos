@@ -993,6 +993,21 @@
     }
     html += '</div>';
 
+    const pm = p.measurements || {};
+    const hasMeasures = ["neck","waist","hip","arm","thigh","calf"].some(function (k) { return Number(pm[k]) > 0; });
+    html += '<div class="section"><div class="section-head"><h2>Medidas e circunferências</h2>' +
+      '<button type="button" class="btn btn-sm btn-soft" data-act="patient-measures" data-id="' + esc(p.id) + '">' + icon("plus") + ' ' + (hasMeasures ? "Atualizar medidas" : "Adicionar medidas") + '</button></div>';
+    if (!hasMeasures) html += '<div class="card small muted">Nenhuma circunferência registrada ainda. Toque em "Adicionar medidas" para lançar pescoço, cintura, quadril, braço, coxa e panturrilha — o cálculo (% de gordura Navy, IMC, RCQ, RCE) sai na hora, com referência científica.</div>';
+    else {
+      const labels = [["neck","Pescoço"],["waist","Cintura"],["hip","Quadril"],["arm","Braço"],["thigh","Coxa"],["calf","Panturrilha"]];
+      html += '<div class="card">' + (pm.date ? '<div class="small muted" style="margin-bottom:8px">Última medição: ' + esc(dateBR(pm.date)) + '</div>' : '') +
+        '<div class="grid-3">' + labels.filter(function (l) { return Number(pm[l[0]]) > 0; }).map(function (l) {
+          return '<div><div class="eyebrow">' + l[1] + '</div><div class="strong num">' + n(pm[l[0]], 1) + ' cm</div></div>';
+        }).join("") + '</div><div class="divider"></div>' +
+        measuresResultsHTML(p.sex, p.age, p.height, p.weight, pm) + '</div>';
+    }
+    html += '</div>';
+
     html += '<div class="section"><div class="section-head"><h2>Planos alimentares (' + plans.length + ')</h2>' +
       '<button type="button" class="btn btn-sm btn-soft" data-act="new-plan-for" data-id="' + esc(p.id) + '">' + icon("plus") + ' Novo plano</button></div>';
     if (!plans.length) html += emptyState("Sem planos ainda", "Crie o primeiro plano alimentar para este paciente.", "Criar plano", "new-plan-for", ' data-id="' + esc(p.id) + '"');
@@ -1212,7 +1227,8 @@
     if (!hideWeight && ui.evoMetric === "tendencia") ui.evoMetric = "peso";
 
     let html = '<div class="section"><div class="row-between" style="margin-bottom:12px"><div class="eyebrow">Paciente</div>' +
-      '<button type="button" class="btn btn-sm" data-act="new-evo" data-id="' + esc(p.id) + '">' + icon("plus") + ' Nova medição</button></div>' +
+      '<div class="row"><button type="button" class="btn btn-sm btn-secondary" data-act="patient-measures" data-id="' + esc(p.id) + '">Medidas</button>' +
+      '<button type="button" class="btn btn-sm" data-act="new-evo" data-id="' + esc(p.id) + '">' + icon("plus") + ' Nova medição</button></div></div>' +
       '<select id="evo-patient-sel" data-act="switch-evo-patient">' +
         state.patients.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; }).join("") +
       '</select></div>';
@@ -1252,7 +1268,9 @@
       records.slice().reverse().map(function (r) {
         return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(dateBR(r.date)) + '</div>' +
           '<div class="item-sub">' + (hideWeight ? "Peso oculto" : n(r.weight, 1) + " kg") + ' · Cintura ' + n(r.waist, 1) + ' cm · Massa magra ' + n(r.leanMass, 1) + ' kg' +
-          (r.bodyFat ? ' · Gordura ' + n(r.bodyFat, 1) + '%' : '') + '</div></div>' +
+          (r.bodyFat ? ' · Gordura ' + n(r.bodyFat, 1) + '%' : '') +
+          (r.measurements ? ' · ' + [["neck","Pescoço"],["hip","Quadril"],["arm","Braço"],["thigh","Coxa"],["calf","Panturrilha"]].filter(function (l) { return Number(r.measurements[l[0]]) > 0; }).map(function (l) { return l[1] + ' ' + n(r.measurements[l[0]], 1) + ' cm'; }).join(' · ') : '') +
+          '</div></div>' +
           '<button type="button" class="icon-btn" data-act="delete-evo" data-id="' + esc(r.id) + '" aria-label="Excluir medição de ' + esc(dateBR(r.date)) + '">' + icon("trash") + '</button></div>';
       }).join("") + '</div></div>';
     return html;
@@ -3255,6 +3273,28 @@
       '<button type="button" class="btn" data-act="copy-anonymized" data-text="' + esc(out) + '">' + icon("copy") + ' Copiar texto anonimizado</button>');
   }
 
+  function openMeasuresForm(patientId) {
+    const p = getPatient(patientId) || getPatient(ui.patientId);
+    if (!p) { toast("Cadastre um paciente primeiro.", true); return; }
+    const m = p.measurements || {};
+    const fld = function (name, label, min, max) {
+      return fieldHTML(name, label, m[name] || "", { type: "number", step: "0.1", min: min, max: max, inputmode: "decimal" });
+    };
+    const body = '<form id="form-measures" data-form="patient-measures" data-id="' + esc(p.id) + '">' +
+      '<div class="small muted" style="margin-bottom:10px">Circunferências de <strong>' + esc(p.name) + '</strong> em cm. Resultado ao vivo com base científica: % de gordura pelo método Navy (Hodgdon & Beckett, 1984), cintura e RCQ pelos cortes da OMS, RCE com corte 0,5 e IMC OMS.</div>' +
+      '<div class="grid-2">' +
+        fld("neck", "Pescoço (cm)", 20, 80) + fld("waist", "Cintura (cm)", 30, 250) +
+        fld("hip", "Quadril (cm)", 40, 250) + fld("arm", "Braço (cm)", 10, 80) +
+        fld("thigh", "Coxa (cm)", 20, 120) + fld("calf", "Panturrilha (cm)", 15, 80) +
+        fieldHTML("weight", "Peso atual (kg)", p.weight || "", { type: "number", step: "0.1", min: 10, max: 400, inputmode: "decimal" }) +
+        fieldHTML("date", "Data", todayISO(), { type: "date" }) +
+      '</div>' +
+      '<div class="card" style="margin-top:10px"><div class="eyebrow" style="margin-bottom:6px">Calculadora de medidas</div>' +
+      '<div id="measures-results">' + measuresResultsHTML(p.sex, p.age, p.height, p.weight, m) + '</div></div></form>';
+    openModal("Medidas e circunferências", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-measures" class="btn">Salvar medidas</button>');
+  }
   function openEvoForm(patientId) {
     if (!state.patients.length) { toast("Cadastre um paciente primeiro.", true); return; }
     const pid = patientId || (ui.patientId || state.patients[0].id);
@@ -3715,6 +3755,7 @@
       toast("Meta calórica ajustada para o GET estimado (" + get.kcal + " kcal). Revise conforme objetivo.");
     },
     "new-evo": function (el) { openEvoForm(el.dataset.id); },
+    "patient-measures": function (el) { openMeasuresForm(el.dataset.id); },
     "evo-metric": function (el) { ui.evoMetric = el.dataset.metric; render(); },
     "delete-evo": function (el) {
       const r = state.evolutions.find(function (x) { return x.id === el.dataset.id; });
@@ -4246,6 +4287,36 @@
         if (nt) Object.assign(nt, data);
       } else state.notes.push(Object.assign({ id: uid("nte") }, data));
       closeModal(); saveState(); render(); toast("Nota salva.");
+    } else if (kind === "patient-measures") {
+      const pat = getPatient(form.dataset.id);
+      if (!pat) return;
+      const measures = measuresFromForm(form);
+      const ranges = { neck: [20, 80], waist: [30, 250], hip: [40, 250], arm: [10, 80], thigh: [20, 120], calf: [15, 80] };
+      for (const k in ranges) {
+        if (form.elements[k].value && !between(measures[k], ranges[k][0], ranges[k][1])) {
+          markInvalid(form, k); toast("Medida fora do intervalo plausível (" + ranges[k][0] + "-" + ranges[k][1] + " cm).", true); return;
+        }
+      }
+      const w = formNum(form, "weight");
+      if (form.elements.weight.value && !between(w, 10, 400)) { markInvalid(form, "weight"); toast("Peso deve estar entre 10 e 400 kg.", true); return; }
+      const date = form.elements.date.value || todayISO();
+      pat.measurements = Object.assign({}, measures, { date: date });
+      if (w > 0) pat.weight = w;
+      const bf = calcBodyFatNavy(pat.sex, pat.height, measures.neck, measures.waist, measures.hip);
+      if (w > 0 || measures.waist > 0) {
+        const rec = {
+          patientId: pat.id, date: date,
+          weight: w > 0 ? w : (Number(pat.weight) || 0),
+          waist: measures.waist > 0 ? measures.waist : 0,
+          leanMass: (bf != null && w > 0) ? Math.round(w * (1 - bf / 100) * 10) / 10 : 0,
+          bodyFat: bf != null ? bf : 0,
+          measurements: Object.assign({}, measures)
+        };
+        const sameDay = state.evolutions.find(function (x) { return x.patientId === pat.id && x.date === date; });
+        if (sameDay) Object.assign(sameDay, rec);
+        else state.evolutions.push(Object.assign({ id: uid("evo") }, rec));
+      }
+      closeModal(); saveState(); render(); toast("Medidas salvas.");
     } else if (kind === "evo") {
       if (!validateRequired(form, ["patientId", "date", "weight"])) return;
       const w = formNum(form, "weight");
@@ -4545,6 +4616,11 @@
         ui.usdaApiKey = el.value;
       } else if (el.id === "phrase-input") {
         ui.phraseText = el.value;
+      } else if (el.form && el.form.dataset && el.form.dataset.form === "patient-measures" && ["weight", "neck", "waist", "hip", "arm", "thigh", "calf"].includes(el.name)) {
+        const form = el.form;
+        const pat = getPatient(form.dataset.id);
+        const mbox = form.querySelector("#measures-results");
+        if (pat && mbox) mbox.innerHTML = measuresResultsHTML(pat.sex, pat.age, pat.height, formNum(form, "weight"), measuresFromForm(form));
       } else if (el.form && el.form.dataset && el.form.dataset.form === "patient" && ["age", "height", "weight", "sex", "activityLevel", "neck", "waist", "hip", "arm", "thigh", "calf"].includes(el.name)) {
         const form = el.form;
         const wrap = form.querySelector("#energy-estimate-wrap");
