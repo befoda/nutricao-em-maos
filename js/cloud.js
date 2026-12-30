@@ -1,11 +1,10 @@
 (function () {
-  const CFG = window.APP_CONFIG || {};
-  const URL = (CFG.supabaseUrl || "").replace(/\/$/, "");
-  const KEY = CFG.supabaseAnonKey || "";
-  const SESSION_KEY = "nutri_em_maos_session_v1";
+  var CFG = window.APP_CONFIG || {};
+  var URL = String(CFG.supabaseUrl || "").replace(/\/$/, "");
+  var KEY = CFG.supabaseAnonKey || "";
+  var SESSION_KEY = "nutri_em_maos_session_v1";
 
   function hasConfig() { return !!(URL && KEY); }
-
   function getSession() {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch (e) { return null; }
   }
@@ -13,42 +12,47 @@
     if (!s) localStorage.removeItem(SESSION_KEY);
     else localStorage.setItem(SESSION_KEY, JSON.stringify(s));
   }
-  function user() { const s = getSession(); return s && s.user ? s.user : null; }
+  function user() { var s = getSession(); return s && s.user ? s.user : null; }
   function token() {
-    const s = getSession();
+    var s = getSession();
     if (!s) return null;
     if (s.expires_at && Date.now() / 1000 > s.expires_at - 60) return null;
     return s.access_token || null;
   }
-
+  function errFrom(body, status, fallback) {
+    var msg = (body && (body.error_description || body.msg || body.message || body.error)) || fallback || ("Erro " + status);
+    var err = new Error(msg);
+    err.status = status;
+    err.body = body;
+    err.code = body && body.code;
+    return err;
+  }
+  async function readBody(res) {
+    var text = await res.text().catch(function () { return ""; });
+    if (!text) return null;
+    try { return JSON.parse(text); } catch (e) { return text; }
+  }
   async function api(path, opts) {
     opts = opts || {};
-    const headers = Object.assign({ "apikey": KEY, "Content-Type": "application/json" }, opts.headers || {});
-    const t = token();
+    var headers = Object.assign({ "apikey": KEY, "Content-Type": "application/json" }, opts.headers || {});
+    var t = token();
     if (t) headers["Authorization"] = "Bearer " + t;
-    const res = await fetch(URL + path, Object.assign({}, opts, { headers: headers }));
-    const text = await res.text();
-    let body = null;
-    try { body = text ? JSON.parse(text) : null; } catch (e) { body = text; }
-    if (!res.ok) {
-      const msg = (body && (body.error_description || body.msg || body.message || body.error)) || ("Erro " + res.status);
-      const err = new Error(msg);
-      err.status = res.status; err.body = body; throw err;
-    }
+    var res = await fetch(URL + path, Object.assign({}, opts, { headers: headers }));
+    var body = await readBody(res);
+    if (!res.ok) throw errFrom(body, res.status);
     return body;
   }
-
   async function refreshSession() {
-    const s = getSession();
+    var s = getSession();
     if (!s || !s.refresh_token) return null;
-    const res = await fetch(URL + "/auth/v1/token?grant_type=refresh_token", {
+    var res = await fetch(URL + "/auth/v1/token?grant_type=refresh_token", {
       method: "POST",
       headers: { "apikey": KEY, "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: s.refresh_token })
     });
-    const body = await res.json().catch(function () { return null; });
+    var body = await readBody(res);
     if (!res.ok || !body || !body.access_token) { setSession(null); return null; }
-    const next = {
+    var next = {
       access_token: body.access_token,
       refresh_token: body.refresh_token || s.refresh_token,
       expires_at: body.expires_at || (Math.floor(Date.now() / 1000) + (body.expires_in || 3600)),
@@ -57,52 +61,41 @@
     setSession(next);
     return next;
   }
-
   async function ensureSession() {
     if (token()) return getSession();
     return await refreshSession();
   }
-
-  async function signUp(email, password) {
-    const body = await api("/auth/v1/signup", {
-      method: "POST",
-      body: JSON.stringify({ email: email, password: password })
-    });
-    if (body && body.access_token) {
-      setSession({
-        access_token: body.access_token,
-        refresh_token: body.refresh_token,
-        expires_at: body.expires_at || (Math.floor(Date.now() / 1000) + (body.expires_in || 3600)),
-        user: body.user
-      });
-    }
-    return body;
-  }
-
-  async function signIn(email, password) {
-    const res = await fetch(URL + "/auth/v1/token?grant_type=password", {
-      method: "POST",
-      headers: { "apikey": KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email, password: password })
-    });
-    const body = await res.json().catch(function () { return null; });
-    if (!res.ok) {
-      const msg = (body && (body.error_description || body.msg || body.message)) || "Não foi possível entrar.";
-      throw new Error(msg);
-    }
-    const session = {
+  function saveAuthBody(body) {
+    if (!body || !body.access_token) return;
+    setSession({
       access_token: body.access_token,
       refresh_token: body.refresh_token,
       expires_at: body.expires_at || (Math.floor(Date.now() / 1000) + (body.expires_in || 3600)),
       user: body.user
-    };
-    setSession(session);
-    return session;
+    });
   }
-
+  async function signUp(email, password) {
+    var body = await api("/auth/v1/signup", {
+      method: "POST",
+      body: JSON.stringify({ email: email, password: password })
+    });
+    saveAuthBody(body);
+    return body;
+  }
+  async function signIn(email, password) {
+    var res = await fetch(URL + "/auth/v1/token?grant_type=password", {
+      method: "POST",
+      headers: { "apikey": KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email, password: password })
+    });
+    var body = await readBody(res);
+    if (!res.ok) throw errFrom(body, res.status, "Não foi possível entrar.");
+    saveAuthBody(body);
+    return getSession();
+  }
   async function signOut() {
     try {
-      const s = await ensureSession();
+      var s = await ensureSession();
       if (s && s.access_token) {
         await fetch(URL + "/auth/v1/logout", {
           method: "POST",
@@ -112,89 +105,115 @@
     } catch (e) { /* ignore */ }
     setSession(null);
   }
-
+  function authHeaders(s, prefer) {
+    var h = {
+      "apikey": KEY,
+      "Authorization": "Bearer " + s.access_token,
+      "Content-Type": "application/json"
+    };
+    if (prefer) h["Prefer"] = prefer;
+    return h;
+  }
   async function pullState() {
-    const s = await ensureSession();
+    var s = await ensureSession();
     if (!s || !s.user) return null;
-    const res = await fetch(URL + "/rest/v1/nutri_states?select=state,updated_at&user_id=eq." + encodeURIComponent(s.user.id) + "&limit=1", {
-      headers: { "apikey": KEY, "Authorization": "Bearer " + s.access_token }
-    });
-    const body = await res.json().catch(function () { return null; });
-    if (!res.ok) {
-      const msg = (body && (body.message || body.error)) || "Erro ao baixar da nuvem.";
-      throw new Error(msg);
-    }
+    var res = await fetch(
+      URL + "/rest/v1/nutri_states?select=state,updated_at&user_id=eq." +
+        encodeURIComponent(s.user.id) + "&order=updated_at.desc&limit=1",
+      { headers: authHeaders(s) }
+    );
+    var body = await readBody(res);
+    if (!res.ok) throw errFrom(body, res.status, "Erro ao baixar da nuvem.");
     return (Array.isArray(body) && body[0]) ? body[0] : null;
   }
 
+  // v41 — upsert de verdade.
+  // Bug anterior: PATCH com Prefer: return=minimal. Quando ainda não existe
+  // linha em nutri_states, o PostgREST responde 204 (sucesso) afetando
+  // 0 linhas, então o POST de criação nunca rodava e nada era salvo na
+  // nuvem — o app mostrava "Sincronizado" sem ter sincronizado.
   async function pushState(state) {
-    const s = await ensureSession();
+    var s = await ensureSession();
     if (!s || !s.user) return false;
-    const uid = s.user.id;
-    const payload = {
+    var uid = s.user.id;
+    var payload = {
       user_id: uid,
       state: state,
       updated_at: new Date().toISOString()
     };
 
-    // Tenta atualizar registro existente (PATCH)
-    let res = await fetch(URL + "/rest/v1/nutri_states?user_id=eq." + encodeURIComponent(uid), {
-      method: "PATCH",
-      headers: {
-        "apikey": KEY,
-        "Authorization": "Bearer " + s.access_token,
-        "Content-Type": "application/json",
-        "Prefer": "return=minimal"
-      },
-      body: JSON.stringify({ state: state, updated_at: payload.updated_at })
+    // 1) Upsert atômico por user_id (cria ou atualiza numa chamada só).
+    var res = await fetch(URL + "/rest/v1/nutri_states?on_conflict=user_id", {
+      method: "POST",
+      headers: authHeaders(s, "resolution=merge-duplicates,return=representation"),
+      body: JSON.stringify(payload)
     });
-
-    // Se não encontrou registro para atualizar (0 rows affected ou 404), cria novo (POST)
-    if (!res.ok) {
-      const body = await res.json().catch(function () { return null; });
-      const msg = (body && (body.message || body.error)) || ("Erro " + res.status);
-      // Se o erro é que não existe registro, tenta criar
-      if (res.status === 404 || (body && body.code === "42P01")) {
-        const res2 = await fetch(URL + "/rest/v1/nutri_states", {
-          method: "POST",
-          headers: {
-            "apikey": KEY,
-            "Authorization": "Bearer " + s.access_token,
-            "Content-Type": "application/json",
-            "Prefer": "return=minimal"
-          },
-          body: JSON.stringify(payload)
-        });
-        if (!res2.ok) {
-          const b2 = await res2.json().catch(function () { return null; });
-          const msg2 = (b2 && (b2.message || b2.error)) || ("Erro " + res2.status);
-          throw new Error("Não foi salvar na nuvem (criar): " + msg2);
-        }
-        return true;
-      }
-      throw new Error("Não foi salvar na nuvem (atualizar): " + msg);
+    var body = await readBody(res);
+    if (res.ok) {
+      if (Array.isArray(body) && body.length) return true;
+      throw new Error("Não foi possível salvar na nuvem: o servidor não confirmou a gravação.");
     }
-    return true;
+
+    // 2) Fallback se user_id não tiver constraint única (42P10):
+    //    PATCH conferindo as linhas afetadas; se 0, INSERT; se o INSERT
+    //    bater em conflito (corrida entre aparelhos), PATCH de novo.
+    var noUnique = res.status === 400 && body && body.code === "42P10";
+    if (!noUnique) {
+      throw errFrom(body, res.status, "Não foi possível salvar na nuvem.");
+    }
+    return await pushStateFallback(s, uid, payload, state);
+  }
+
+  async function patchState(s, uid, state, updatedAt) {
+    var res = await fetch(URL + "/rest/v1/nutri_states?user_id=eq." + encodeURIComponent(uid), {
+      method: "PATCH",
+      headers: authHeaders(s, "return=representation"),
+      body: JSON.stringify({ state: state, updated_at: updatedAt })
+    });
+    var body = await readBody(res);
+    if (!res.ok) throw errFrom(body, res.status, "Não foi possível salvar na nuvem (atualizar).");
+    return Array.isArray(body) ? body.length : 0;
+  }
+
+  async function pushStateFallback(s, uid, payload, state) {
+    var updated = await patchState(s, uid, state, payload.updated_at);
+    if (updated > 0) return true;
+    var res = await fetch(URL + "/rest/v1/nutri_states", {
+      method: "POST",
+      headers: authHeaders(s, "return=representation"),
+      body: JSON.stringify(payload)
+    });
+    var body = await readBody(res);
+    if (res.ok) {
+      if (Array.isArray(body) && body.length) return true;
+      throw new Error("Não foi possível salvar na nuvem: o servidor não confirmou a gravação.");
+    }
+    if (res.status === 409) {
+      // Outro aparelho criou a linha no meio do caminho: atualiza ela.
+      var again = await patchState(s, uid, state, new Date().toISOString());
+      if (again > 0) return true;
+    }
+    throw errFrom(body, res.status, "Não foi possível salvar na nuvem (criar).");
   }
 
   async function testConnection() {
-    const results = [];
+    var results = [];
     results.push({ item: "URL configurada", ok: !!URL, info: URL || "não configurada" });
     results.push({ item: "Chave anônima configurada", ok: !!KEY, info: KEY ? KEY.substring(0, 20) + "…" : "não configurada" });
     try {
-      const res = await fetch(URL + "/rest/v1/nutri_states?select=count&limit=1", {
+      var res = await fetch(URL + "/rest/v1/nutri_states?select=count&limit=1", {
         headers: { "apikey": KEY }
       });
       results.push({ item: "Tabela nutri_states acessível", ok: res.ok, info: res.ok ? "OK" : "Erro " + res.status });
       if (!res.ok) {
-        const b = await res.json().catch(function () { return null; });
+        var b = await readBody(res);
         results.push({ item: "Detalhe da tabela", ok: false, info: (b && b.message) || "sem detalhe" });
       }
     } catch (e) {
       results.push({ item: "Tabela nutri_states acessível", ok: false, info: e.message });
     }
     try {
-      const s = getSession();
+      var s = getSession();
       results.push({ item: "Sessão ativa", ok: !!(s && s.user), info: s && s.user ? s.user.email : "não logado" });
     } catch (e) {
       results.push({ item: "Sessão ativa", ok: false, info: e.message });
@@ -206,7 +225,7 @@
     hasConfig: hasConfig,
     getSession: getSession,
     user: user,
-    isLoggedIn: function () { return !!(getSession() && getSession().user); },
+    isLoggedIn: function () { var s = getSession(); return !!(s && s.user); },
     signUp: signUp,
     signIn: signIn,
     signOut: signOut,
