@@ -2915,6 +2915,7 @@
     },
     "new-patient": function () { openPatientForm(); },
     "open-patient": function (el) { ui.tab = "pacientes"; ui.sub = "paciente-ficha"; ui.patientId = el.dataset.id; render(); },
+    "open-evo-for": function (el) { ui.tab = "evolucao"; ui.sub = null; ui.patientId = el.dataset.id; render(); },
     "edit-patient": function (el) { openPatientForm(getPatient(el.dataset.id)); },
     "delete-patient": function (el) {
       const p = getPatient(el.dataset.id);
@@ -3414,6 +3415,8 @@
 
   function handleForm(form) {
     const kind = form.dataset.form;
+    if (kind === "pin") { ACTIONS["save-pin"](); return; }
+    if (kind === "recipe") { CHANGES["save-recipe-draft"](); return; }
     if (kind === "unlock") {
       const rec = getPinRecord();
       const pin = String(form.elements.unlockPin.value || "").trim();
@@ -3865,10 +3868,12 @@
       });
     }
     document.addEventListener("click", function (e) {
-      if (e.target.matches("[data-backdrop]") && e.target === e.currentTarget) { closeModal(e.target); return; }
+      if (e.target.matches && e.target.matches("[data-backdrop]")) { closeModal(e.target); return; }
       const el = e.target.closest("[data-act]");
       if (!el || el.tagName === "SELECT" || el.tagName === "INPUT") return;
-      const fn = ACTIONS[el.dataset.act];
+      // Alguns botões (alimentos/receitas) ficaram registrados em CHANGES;
+      // o clique precisa enxergar os dois mapas, senão o botão fica morto.
+      const fn = ACTIONS[el.dataset.act] || CHANGES[el.dataset.act];
       if (fn) { e.preventDefault(); fn(el); }
     });
     document.addEventListener("change", function (e) {
