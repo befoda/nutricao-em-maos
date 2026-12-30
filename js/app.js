@@ -654,6 +654,92 @@
     }
     return s;
   }
+
+  // ---------- v26: dashboard iDraft + progresso do paciente ----------
+  function segBar(pct, tone, label) {
+    const total = 18;
+    const filled = Math.max(0, Math.min(total, Math.round((Number(pct) || 0) / 100 * total)));
+    let ticks = "";
+    for (let i = 0; i < total; i++) ticks += '<span class="seg-tick' + (i < filled ? " on" : "") + '"></span>';
+    return '<div class="seg-bar seg-' + (tone || "dark") + '" role="progressbar" aria-label="' + esc(label || "Progresso") +
+      '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(Math.max(0, Math.min(100, Number(pct) || 0))) + '">' + ticks + '</div>';
+  }
+  function ringSVG(pct, label) {
+    const r = 34, c = 2 * Math.PI * r;
+    const off = c * (1 - Math.max(0, Math.min(100, Number(pct) || 0)) / 100);
+    return '<div class="ring-wrap"><svg class="ring" viewBox="0 0 84 84" role="img" aria-label="' + esc(label) + ' ' + Math.round(pct || 0) + '%">' +
+      '<circle class="ring-bg" cx="42" cy="42" r="' + r + '"></circle>' +
+      '<circle class="ring-fg" cx="42" cy="42" r="' + r + '" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"></circle></svg>' +
+      '<span class="ring-val num">' + Math.round(pct || 0) + '%</span></div>';
+  }
+  function patientProgressHTML(focus) {
+    if (!focus) return '<section class="idraft-row"><div class="card idraft-card idraft-empty">' +
+      '<h2>Progresso do paciente</h2><p class="small muted">Cadastre um paciente para ver adesão, hábitos e evolução aqui.</p>' +
+      '<button type="button" class="btn btn-sm" data-act="new-patient">' + icon("plus") + ' Novo paciente</button></div></section>';
+    const today = todayISO();
+    const checks = checkinsForPatient(focus.id);
+    function inDays(c, days) { const d = daysBetween(today, c.date); return d >= 0 && d < days; }
+    const last7 = checks.filter(function (c) { return inDays(c, 7); });
+    const last30 = checks.filter(function (c) { return inDays(c, 30); });
+    function avg(list, key) {
+      const vals = list.map(function (c) { return Number(c[key]); }).filter(function (v) { return isFinite(v) && v > 0; });
+      return vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : 0;
+    }
+    const adh7 = avg(last7, "adherence"), adh30 = avg(last30, "adherence");
+    const water7 = avg(last7, "water"), sleep7 = avg(last7, "sleep");
+    const trained7 = last7.filter(function (c) { return c.trained; }).length;
+    // série dos últimos 7 dias (adesão 0-5), dia sem check-in = 0
+    const byDate = {};
+    checks.forEach(function (c) { byDate[c.date] = c; });
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today + "T12:00:00"); d.setDate(d.getDate() - i);
+      const iso = d.toISOString().slice(0, 10);
+      const c = byDate[iso];
+      days.push({ iso: iso, label: "DSTQQSS"[d.getDay()], adh: c ? Number(c.adherence || 0) : 0, trained: !!(c && c.trained) });
+    }
+    const W = 260, H = 96, pad = 8;
+    const pts = days.map(function (d, i) {
+      const x = pad + i * (W - pad * 2) / 6;
+      const y = H - 14 - (d.adh / 5) * (H - 30);
+      return x.toFixed(1) + "," + y.toFixed(1);
+    }).join(" ");
+    const dots = days.map(function (d, i) {
+      const x = pad + i * (W - pad * 2) / 6;
+      const y = H - 14 - (d.adh / 5) * (H - 30);
+      return '<circle class="wk-dot' + (d.trained ? " trained" : "") + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.5"></circle>' +
+        '<text class="wk-day" x="' + x.toFixed(1) + '" y="' + (H - 1) + '" text-anchor="middle">' + d.label + '</text>';
+    }).join("");
+    const evos = evolutionsForPatient(focus.id);
+    const weightTxt = evos.length > 1 && !focus.hideWeight
+      ? variationText(evos[0].weight, evos[evos.length - 1].weight, " kg") + " desde o início"
+      : (evos.length ? "1 medição registrada" : "sem medições ainda");
+    const monthPct = adh30 ? adh30 / 5 * 100 : 0;
+    return '<section class="idraft-row" aria-label="Progresso do paciente">' +
+      '<div class="card idraft-card idraft-week">' +
+        '<div class="head"><h2>Progresso da semana</h2><span class="meta">' + esc(focus.name) + '</span></div>' +
+        '<div class="wk-legend"><span><i class="dot dot-dark"></i>Adesão</span><span><i class="dot dot-amber"></i>Treinou</span></div>' +
+        (last7.length
+          ? '<svg class="wk-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Adesão dos últimos 7 dias"><polyline class="wk-line" points="' + pts + '"></polyline>' + dots + '</svg>'
+          : '<p class="small muted wk-none">Nenhum check-in nos últimos 7 dias. Envie o link de hábitos para ' + esc(focus.name) + ' preencher.</p>') +
+        '<div class="wk-foot"><span>Adesão média <strong class="num">' + (adh7 ? n(adh7, 1) + "/5" : "—") + '</strong></span>' +
+        '<span>Treinos <strong class="num">' + trained7 + '</strong></span><span>' + esc(weightTxt) + '</span></div>' +
+        segBar(adh7 / 5 * 100, "amber", "Adesão da semana") +
+      '</div>' +
+      '<div class="card idraft-card idraft-month">' +
+        '<div class="head"><h2>Progresso do mês</h2><span class="meta">30 dias</span></div>' +
+        '<div class="month-body"><ul class="month-list">' +
+          '<li><i class="dot dot-dark"></i>Adesão <strong class="num">' + (adh30 ? n(adh30, 1) + "/5" : "—") + '</strong></li>' +
+          '<li><i class="dot dot-amber"></i>Água <strong class="num">' + (water7 ? n(water7, 1) + " L/dia" : "—") + '</strong></li>' +
+          '<li><i class="dot dot-grey"></i>Sono <strong class="num">' + (sleep7 ? n(sleep7, 1) + " h" : "—") + '</strong></li>' +
+        '</ul>' + ringSVG(monthPct, "Adesão do mês") + '</div>' +
+        '<div class="row">' +
+          '<button type="button" class="btn btn-sm btn-soft" data-act="go-sub" data-tab="mais" data-sub="checkins">Hábitos</button>' +
+          '<button type="button" class="btn btn-sm" data-act="go-tab" data-tab="evolucao">Evolução</button>' +
+        '</div>' +
+      '</div>' +
+    '</section>';
+  }
   function viewHoje() {
     const c = cfg(), today = todayISO();
     const todays = appointmentsSorted().filter(function (a) { return a.date === today; });
@@ -701,6 +787,7 @@
           '<div class="stat-head"><span>A receber</span>' + icon("wallet") + '</div>' +
           '<div class="stat-value num">' + n(pendTotal, 0) + '</div><div class="stat-foot">' + pend.length + ' pendente' + (pend.length === 1 ? "" : "s") + ' · ' + money(pendTotal) + '</div></button>' +
       '</section>' +
+      patientProgressHTML(planPatient || state.patients[0] || null) +
       '<section class="dash-grid">' +
         '<div class="dash-col">' +
           '<div class="card dash-panel" id="consultas">' +
@@ -732,11 +819,11 @@
           (plan && t && target ? '<div class="card dash-panel">' +
             '<div class="head"><h2>Plano ativo</h2><span class="meta">' + esc(planPatient ? planPatient.name : "") + '</span></div>' +
             '<div class="dash-kcal num">' + n(t.kcal, 0) + ' <span>/ ' + n(target.kcal, 0) + ' kcal</span></div>' +
-            '<div class="progress ' + (t.kcal > target.kcal ? "over" : "") + '"><span style="width:' + Math.min(100, Math.round(t.kcal / Math.max(1, target.kcal) * 100)) + '%"></span></div>' +
+            segBar(t.kcal / Math.max(1, target.kcal) * 100, t.kcal > target.kcal ? "red" : "amber", "Calorias do plano") +
             '<div class="macro-strip">' +
-              '<div class="macro-box"><div class="macro-label">Proteínas</div><div class="macro-val num">' + n(t.p, 0) + ' / ' + n(target.p, 0) + ' g</div></div>' +
-              '<div class="macro-box"><div class="macro-label">Carboidratos</div><div class="macro-val num">' + n(t.c, 0) + ' / ' + n(target.c, 0) + ' g</div></div>' +
-              '<div class="macro-box"><div class="macro-label">Gorduras</div><div class="macro-val num">' + n(t.fat, 0) + ' / ' + n(target.f, 0) + ' g</div></div>' +
+              '<div class="macro-box"><div class="macro-label">Proteínas</div><div class="macro-val num">' + n(t.p, 0) + ' / ' + n(target.p, 0) + ' g</div>' + segBar(t.p / Math.max(1, target.p) * 100, t.p > target.p ? "red" : "dark", "Proteínas") + '</div>' +
+              '<div class="macro-box"><div class="macro-label">Carboidratos</div><div class="macro-val num">' + n(t.c, 0) + ' / ' + n(target.c, 0) + ' g</div>' + segBar(t.c / Math.max(1, target.c) * 100, t.c > target.c ? "red" : "dark", "Carboidratos") + '</div>' +
+              '<div class="macro-box"><div class="macro-label">Gorduras</div><div class="macro-val num">' + n(t.fat, 0) + ' / ' + n(target.f, 0) + ' g</div>' + segBar(t.fat / Math.max(1, target.f) * 100, t.fat > target.f ? "red" : "dark", "Gorduras") + '</div>' +
             '</div>' +
             '<div class="row" style="margin-top:4px">' +
               '<button type="button" class="btn btn-sm btn-soft" data-act="open-plan" data-id="' + esc(plan.id) + '">' + icon("plan") + ' Abrir plano</button>' +
