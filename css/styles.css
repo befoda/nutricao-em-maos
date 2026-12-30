@@ -1293,3 +1293,32 @@ body.ex-reordering .treino-ex-card:hover { transform: none; }
 .treino-ex-list > .treino-ex-card { margin-bottom: 0; width: 100%; box-sizing: border-box; flex: none; }
 .treino-ex-card .exercise-main { width: 100%; box-sizing: border-box; }
 .treino-ex-card .ex-actions { width: 100%; }
+
+/* v17 — fix cards de exercício gigantes/texto vertical (print 29/12 20:59).
+   Causa: .ex-actions morava DENTRO de .exercise-main (linha flex) e a regra
+   v16 width:100% fazia os botões ocuparem a linha, espremendo
+   .exercise-details numa coluna estreita (texto quebrando palavra a palavra,
+   card altíssimo, Editar virando pílula gigante). No JS as ações saíram da
+   linha principal; aqui a geometria fica travada e compacta. */
+.treino-ex-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.treino-ex-card .exercise-main {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-width: 0; box-sizing: border-box;
+}
+.treino-ex-card .exercise-details { flex: 1 1 auto; min-width: 0; }
+.treino-ex-card .ex-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.treino-ex-card .item-title {
+  white-space: normal; overflow: visible; text-overflow: clip;
+  overflow-wrap: break-word; line-height: 1.25;
+}
+.treino-ex-card .ex-sub { overflow-wrap: break-word; line-height: 1.4; }
+.treino-ex-card .exercise-illustration { width: 48px; height: 48px; flex: none; }
+.treino-ex-card .ex-drag-handle { height: 48px; }
+.treino-ex-card .ex-actions {
+  display: flex; gap: 8px; width: 100%; margin-top: 0; box-sizing: border-box;
+}
+.treino-ex-card .ex-actions .btn { flex: 1 1 0; min-width: 0; min-height: 40px; }
+@media (max-width: 420px) {
+  .treino-ex-card .exercise-illustration { width: 42px; height: 42px; }
+  .treino-ex-card .exercise-main { gap: 8px; }
+}
