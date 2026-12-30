@@ -1,5 +1,5 @@
-const CACHE = "nutrios-v39";
-const VERSION = "nutrios-v39";
+const CACHE = "nutrios-v40";
+const VERSION = "nutrios-v40";
 const ASSETS = [
   "./",
   "./index.html",
@@ -26,7 +26,9 @@ const ASSETS = [
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE)
-      .then(function (cache) { return cache.addAll(ASSETS); })
+      .then(function (cache) {
+        return Promise.allSettled(ASSETS.map(function (a) { return cache.add(a); }));
+      })
       .then(function () { return self.skipWaiting(); })
   );
 });
@@ -35,7 +37,7 @@ self.addEventListener("activate", function (event) {
   event.waitUntil(
     caches.keys()
       .then(function (keys) {
-        return Promise.all(keys.filter(function (key) { return key !== CACHE; })
+        return Promise.all(keys.filter(function (key) { return key !== CACHE && key.indexOf("nutrios-") === 0; })
           .map(function (key) { return caches.delete(key); }));
       })
       .then(function () { return self.clients.claim(); })
