@@ -1868,3 +1868,19 @@ html[data-theme] .bottom-nav .nav-item[aria-current="page"] {
 .ex-muscles{font-size:.78rem;color:#d81f3e;font-weight:600;margin-top:3px;line-height:1.3}
 .exercise-editor-intro .anat{width:132px}
 @media(max-width:600px){.anat{width:62px}.exercise-editor-intro .anat{width:112px}}
+
+/* Execução do exercício (v35) */
+.execution-box{display:grid;gap:8px;margin:0 0 14px}
+.execution-illustration{width:100%;max-width:430px;height:auto;display:block}
+.exec-ground{stroke:var(--line);stroke-width:1.4;stroke-linecap:round}
+.exec-torso{stroke:var(--ink);stroke-width:7;stroke-linecap:round}
+.exec-limb{stroke:var(--ink);stroke-width:5.4;stroke-linecap:round}
+.exec-limb-far{stroke:var(--faint);stroke-width:4.6;stroke-linecap:round;opacity:.75}
+.exec-head{fill:var(--ink)}
+.exec-equip{stroke:var(--dim);stroke-width:2.6;stroke-linecap:round}
+.exec-equip-fill{fill:var(--dim);opacity:.55}
+.exec-cable{stroke:var(--dim);stroke-width:1.6;stroke-dasharray:3 2.4}
+.exec-pulley{fill:none;stroke:var(--dim);stroke-width:2}
+.exec-bar{stroke:var(--ink);stroke-width:2.6;stroke-linecap:round}
+.exec-plate{fill:var(--accent)}
+.exec-arrow{fill:none;stroke:var(--accent);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
