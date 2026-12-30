@@ -1550,11 +1550,12 @@
           fieldHTML("professionalName", "Nome da profissional", c.professionalName, { error: "Informe seu nome." }) +
           fieldHTML("professionalRole", "Título / especialidade", c.professionalRole) +
           fieldHTML("giftSignature", "Assinatura do presente", c.giftSignature, { hint: "Aparece no rodapé do app." }) +
-          '<div class="field"><span class="field-label">Cor do tema</span><div class="theme-grid">' +
+          '<div class="field"><span class="field-label">Tema</span><div class="theme-grid">' +
             CFG.themes.map(function (t) {
-              return '<button type="button" class="theme-option" data-act="choose-theme" data-theme="' + esc(t.id) + '" aria-pressed="' + (c.defaultTheme === t.id) + '">' +
-                '<span class="swatch" style="background:' + esc(t.primary) + '"></span><span>' + esc(t.label) + '</span></button>';
-            }).join("") + '</div></div>' +
+              return '<button type="button" class="theme-option' + (t.kind === "3d" ? ' theme-option-3d' : '') + '" data-act="choose-theme" data-theme="' + esc(t.id) + '" aria-pressed="' + (c.defaultTheme === t.id) + '">' +
+                '<span class="swatch" style="background:' + esc(t.primary) + '"></span><span>' + esc(t.label) + '</span>' +
+                (t.kind === "3d" ? '<span class="theme-3d-badge">3D</span>' : '') + '</button>';
+            }).join("") + '</div><div class="small muted" style="margin-top:8px">Temas 3D têm profundidade, brilho e botões com relevo. A escolha vale na hora e fica salva neste aparelho.</div></div>' +
           '<button type="submit" class="btn btn-block">' + icon("check") + ' Salvar configurações</button>' +
         '</div></form>' +
       '<div class="card"><h3 style="margin-bottom:6px">Conta e sincronização</h3>' +
