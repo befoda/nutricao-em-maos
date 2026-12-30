@@ -2303,3 +2303,40 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
   .btn,.chip,.segmented,.shortcut,.icon-btn,.treino-chip{
     box-shadow:inset 0 0 0 1px var(--hair,rgba(0,0,0,.1))!important;transition:none!important}
 }
+
+
+/* v47 Redmi Pad 2 — ciclo seguinte (30/12): lifeOS resolveu, nutriOS não.
+   Diferença que restava: cena FIXA em tela cheia atrás de tudo, topbar
+   sticky + nav fixa flutuante repintando sobre a rolagem, sombra inset
+   (hairline) em todo card, gradientes, overflow-x:hidden criando
+   contêiner de rolagem e 100dvh recalculando com a barra do Chrome.
+   Em toque: sem cena, topbar estática, sombra vira borda, fundo sólido
+   sem gradiente, overflow clip, svh, sem animação/transição/transform
+   de toque. Desktop/iPhone com mouse: intacto. */
+@media (hover:none), (pointer:coarse){
+  html,body{overflow-x:clip!important}
+  .scene{display:none!important}
+  .app-shell{min-height:100svh!important}
+  .view{min-height:60svh!important}
+  .topbar{position:static!important}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .card,.stat,.menu-card,.dash-panel,.treino-chip-card,.treino-ex-card,
+  .mais-row,.picker-option,.dash-picker-chip,.modal,.theme-option,
+  .glass,.ghost-empty,.doc-preview,.bottom-nav,.ex-modal-item,.item,
+  .btn,.chip,.segmented,.shortcut,.icon-btn,.treino-chip,.nav-indicator{
+    box-shadow:none!important;background-image:none!important;
+  }
+  .card,.stat,.menu-card,.dash-panel,.treino-chip-card,.treino-ex-card,
+  .mais-row,.picker-option,.dash-picker-chip,.modal,.theme-option,
+  .glass,.ghost-empty,.doc-preview,.bottom-nav,.ex-modal-item,
+  .btn,.chip,.shortcut,.icon-btn,.treino-chip{border:1px solid var(--hair,rgba(0,0,0,.1))}
+  .card,.stat,.menu-card,.dash-panel,.treino-chip-card,.treino-ex-card,
+  .modal,.theme-option,.ex-modal-item{border-radius:14px!important}
+  .bottom-nav{border-radius:18px!important}
+  .nav-indicator{will-change:auto!important}
+  .treino-ex-card:active,.treino-chip-card:active,.nav-item:active,
+  .btn:active,.stat:active,.menu-card:active{transform:none!important}
+  .illustration-ring{display:none}
+  .exec-cable{stroke-dasharray:none}
+  .exercise-illustration,.execution-illustration{shape-rendering:optimizeSpeed}
+}
