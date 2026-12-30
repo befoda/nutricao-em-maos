@@ -656,8 +656,8 @@
   }
 
   // ---------- v26: dashboard iDraft + progresso do paciente ----------
-  function segBar(pct, tone, label) {
-    const total = 18;
+  function segBar(pct, tone, label, totalTicks) {
+    const total = totalTicks || 18;
     const filled = Math.max(0, Math.min(total, Math.round((Number(pct) || 0) / 100 * total)));
     let ticks = "";
     for (let i = 0; i < total; i++) ticks += '<span class="seg-tick' + (i < filled ? " on" : "") + '"></span>';
@@ -971,7 +971,7 @@
     const diff = actual - target;
     return '<div style="margin-top:12px"><div class="row-between small"><span>' + label + '</span>' +
       '<span class="strong num">' + n(actual, 0) + ' / ' + n(target, 0) + ' · ' + (diff > 0 ? "+" : "") + n(diff, 0) + '</span></div>' +
-      '<div class="progress ' + (diff > 0 ? "over" : "") + '"><span style="width:' + pct + '%"></span></div></div>';
+      '<div style="margin-top:8px">' + segBar(pct, diff > 0 ? "red" : "dark", label, 36) + '</div></div>';
   }
   function viewPlano() {
     if (!state.patients.length) return emptyState("Cadastre um paciente primeiro", "Os planos alimentares são criados para um paciente.", "Novo paciente", "new-patient");
@@ -1711,7 +1711,7 @@
           '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="use-session" data-id="' + esc(pk.id) + '">Usar sessão</button>' +
           '<button type="button" class="icon-btn" data-act="edit-package" data-id="' + esc(pk.id) + '" aria-label="Editar pacote">' + icon("edit") + '</button>' +
           '<button type="button" class="icon-btn" data-act="delete-package" data-id="' + esc(pk.id) + '" aria-label="Excluir pacote">' + icon("trash") + '</button></div></div>' +
-          '<div class="progress" style="margin-top:10px"><span style="width:' + pct + '%"></span></div></div>';
+          '<div style="margin-top:10px">' + segBar(pct, "amber", "Sessões usadas", 24) + '</div></div>';
       }).join("") : emptyState("Nenhum pacote cadastrado", "Cadastre pacotes de consultas para acompanhar sessões e vencimentos.", "Novo pacote", "new-package")) + '</div>';
   }
   function viewPayments() {
