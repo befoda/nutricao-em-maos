@@ -470,15 +470,6 @@ function executionIllustration(exercise, mini) {
     '<text class="anat-label" x="52" y="104" text-anchor="middle">INÍCIO</text><text class="anat-label" x="160" y="104" text-anchor="middle">FIM</text></svg>';
 }
 function executionCue(exercise) { const d = EXEC_POSES[executionPatternFor(exercise)]; return d ? d.cue : ''; }
-// Bonequinhos de execução (v36): faixa compacta INÍCIO -> FIM para os cards
-// do treino e para a lista de escolher exercício (antes só editor + PDF).
-function executionStripHTML(exercise, withCue) {
-  const cue = withCue ? executionCue(exercise) : '';
-  return '<div class="ex-exec-strip">' + executionIllustration(exercise, true) +
-    (cue ? '<div class="ex-exec-cue"><strong>Como executar:</strong> ' + app.esc(cue) + '</div>' : '') + '</div>';
-}
-
-
 function viewTreino() {
   const state = app.getState();
   const ui = app.getUI();
@@ -542,9 +533,8 @@ function viewTreino() {
             var meta = '';
             if (f) meta = '<span class="chip" style="font-size:.7rem">' + app.esc(f.grupo) + '</span>' + (f.musculos ? '<div class="ex-muscles">' + app.esc(f.musculos) + '</div>' : '');
             var exName = ex.name || (f ? f.name : 'Exercício');
-            return '<div class="treino-ex-card" data-ex-id="' + app.esc(ex.id) + '" style="padding:10px 12px"><div class="exercise-main">' + dragHandleHTML(w.id, s.id, ex, exIndex + 1, s.exercises.length, exName) + muscleIllustration(f) + '<div class="exercise-details"><div class="ex-head"><div class="item-title">' + app.esc(exName) + '</div>' + meta + '</div>' +
+            return '<div class="treino-ex-card" data-ex-id="' + app.esc(ex.id) + '" style="padding:10px 12px"><div class="exercise-main">' + dragHandleHTML(w.id, s.id, ex, exIndex + 1, s.exercises.length, exName) + executionIllustration(f || ex, true) + '<div class="exercise-details"><div class="ex-head"><div class="item-title">' + app.esc(exName) + '</div>' + meta + '</div>' +
               '<div class="ex-sub">' + app.esc(ex.sets || '3') + ' x ' + app.esc(ex.reps || '10-12') + ' · carga ' + app.esc(ex.load || '—') + ' · descanso ' + app.esc(ex.descanso || ex.rest || '60-90s') + (ex.notes ? ' · ' + app.esc(ex.notes) : '') + '</div></div></div>' +
-              executionStripHTML(f || ex, true) +
               '<div class="ex-actions"><button type="button" class="btn btn-sm btn-soft" data-act="edit-exercise" data-w="' + app.esc(w.id) + '" data-s="' + app.esc(s.id) + '" data-e="' + app.esc(ex.id) + '">Editar</button>' +
               '<button type="button" class="btn btn-sm btn-ghost" data-act="del-exercise" data-w="' + app.esc(w.id) + '" data-s="' + app.esc(s.id) + '" data-e="' + app.esc(ex.id) + '">Remover</button></div></div>';
           }).join('') + '</div>' : '<div class="small muted">Sem exercícios neste grupo.</div>');
@@ -590,11 +580,11 @@ function openWorkoutExercisesModal(workoutId, initialGroup) {
       var ja = false, jaEx = null;
       asObjects(w.sessions).forEach(function (s) { asObjects(s.exercises).forEach(function (ex) { var exercise = findExercise(ex); if (exercise && exercise.id === e.id) { ja = true; jaEx = ex; } }); });
       return '<div class="ex-modal-item" data-act="treino-add-ex" data-id="' + app.esc(e.id) + '" data-w="' + app.esc(w.id) + '">' +
-        muscleIllustration(e) +
-        '<div style="flex:1"><div class="exi-name">' + app.esc(e.name) + (ja ? ' <span class="badge badge-ok">adicionado</span>' : '') + '</div>' +
+        executionIllustration(e, true) +
+        '<div class="exi-info"><div class="exi-name">' + app.esc(e.name) + (ja ? ' <span class="badge badge-ok">adicionado</span>' : '') + '</div>' +
         '<span class="exi-mus">' + app.esc(e.musculos || 'Grupo ' + e.grupo) + '</span>' +
         '<div class="tiny" style="margin-top:2px;color:var(--dim)">' + app.esc(e.equipamento || 'Sem equipamento') + ' · ' + app.esc(e.series || 3) + 'x' + app.esc(e.reps || '10-12') + ' · descanso ' + app.esc(e.descanso || '60-90s') + '</div>' +
-        executionStripHTML(e, false) + '</div>' +
+        '</div>' +
         (ja ? '<button type="button" class="btn btn-sm btn-soft" data-act="treino-edit-ex" data-id="' + app.esc(e.id) + '" data-w="' + app.esc(w.id) + '" data-exid="' + app.esc(jaEx.id) + '">Editar séries</button>' : '') +
         '</div>';
     }).join('');
