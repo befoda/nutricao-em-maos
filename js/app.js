@@ -130,7 +130,7 @@
       cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.5h11L21 7H6"/>',
       dumbbell: '<path d="M6.5 6.5h1v11h-1a1.5 1.5 0 0 1 0-3H5v-5h1.5a1.5 1.5 0 0 1 0-3zm11 0h-1v11h1a1.5 1.5 0 0 0 0-3H19v-5h-1.5a1.5 1.5 0 0 0 0-3zM8 10h8v4H8z"/>'
     };
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || paths.info) + '</svg>';
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || paths.info) + '</svg>';
   }
 
   function toast(msg, isErr) {
@@ -1782,8 +1782,8 @@
   }
   function addFoodBodyHTML(plan, meal) {
     let s = '<div class="segmented" role="tablist" aria-label="Forma de adicionar">' +
-      '<button type="button" role="tab" aria-selected="' + (ui.foodTab === "buscar") + '" data-act="food-tab" data-tab="buscar">' + icon("search") + ' Buscar no banco</button>' +
-      '<button type="button" role="tab" aria-selected="' + (ui.foodTab === "frase") + '" data-act="food-tab" data-tab="frase">' + icon("mic") + ' Frase livre / voz</button>' +
+      '<button type="button" role="tab" aria-selected="' + (ui.foodTab === "buscar") + '" data-act="food-tab" data-tab="buscar">Buscar no banco</button>' +
+      '<button type="button" role="tab" aria-selected="' + (ui.foodTab === "frase") + '" data-act="food-tab" data-tab="frase">Frase livre / voz</button>' +
       '</div><div style="height:14px"></div>';
     if (ui.foodTab === "buscar") {
       s += '<div class="search-wrap">' + icon("search") + '<input type="search" id="food-search-input" data-live="food-search" value="' + esc(ui.foodSearch) + '" placeholder="Ex.: arroz, ovo, leite, banana" aria-label="Buscar alimento"></div>' +
