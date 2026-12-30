@@ -2394,3 +2394,50 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
   .scene .photo,.scene .sky-light,.scene .shade,.scene .grain{display:none!important}
   body{background:transparent!important}
 }
+
+/* v52 marker: 8 temas novos (pesquisa 2026: dark tingido, mesh/aurora,
+   earth tones, wellness teal/esmeralda) + templates PDF. Mesmo sistema
+   de variaveis dos temas v31; fundo aurora v51 e faux glass v50 valem
+   via --rgb/--scene-a/--scene-b. Sem blur novo: Redmi nao paga. */
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]){
+  --brand:var(--ac);--brand-dark:var(--ac-dark,var(--ac));--brand-soft:rgba(var(--rgb),.12);--brand-tint:rgba(var(--rgb),.07);
+  --accent:var(--ac);--accent-soft:rgba(var(--rgb),.12);
+  --glass-bg:linear-gradient(180deg,var(--card-a),var(--card-b));
+  --glass-shadow:inset 0 0 0 1px var(--hair),0 18px 42px var(--drop);
+  --lit:inset 0 0 0 1.5px rgba(var(--rgb),.65),0 12px 28px rgba(var(--rgb),.22);
+  --shadow-sm:0 8px 22px var(--drop);--shadow:0 18px 42px var(--drop);--shadow-lg:0 28px 64px var(--drop);
+}
+html[data-theme="aurora"]{color-scheme:dark;--ac:#8b5cf6;--rgb:139,92,246;--on-ac:#fff;--night:#120e24;--ink:#f3efff;--ice:#f3efff;--mist:rgba(243,239,255,.82);--dim:rgba(243,239,255,.58);--hair:rgba(255,255,255,.12);--warn:#fda4af;--ok:#6ee7b7;--card-a:rgba(43,34,82,.94);--card-b:rgba(26,20,54,.94);--drop:rgba(0,0,0,.5);--scene-a:#241a4d;--scene-b:#0d0a1f;--nav-bg:rgba(30,23,62,.9);--input-bg:rgba(22,17,46,.92);--surface:rgba(38,30,74,.9);--surface-2:rgba(28,22,58,.9);--text:#f3efff;--text-soft:var(--mist);--muted:var(--dim);--r:1.5rem}
+html[data-theme="oceano"]{--ac:#0e7490;--rgb:14,116,144;--on-ac:#fff;--night:#e3f0f4;--ink:#0c2b36;--ice:#0c2b36;--mist:rgba(12,43,54,.78);--dim:rgba(12,43,54,.56);--hair:rgba(14,116,144,.14);--card-a:rgba(255,255,255,.96);--card-b:rgba(238,248,251,.92);--drop:rgba(8,80,100,.14);--scene-a:#f2fafc;--scene-b:#c9e6ee;--nav-bg:rgba(255,255,255,.88);--input-bg:rgba(255,255,255,.95);--r:1.4rem}
+html[data-theme="esmeralda"]{--ac:#065f46;--rgb:6,95,70;--on-ac:#fff;--night:#e7f1ea;--ink:#0b2e22;--ice:#0b2e22;--mist:rgba(11,46,34,.78);--dim:rgba(11,46,34,.56);--hair:rgba(6,95,70,.14);--card-a:rgba(255,255,255,.96);--card-b:rgba(240,249,243,.92);--drop:rgba(6,80,60,.14);--scene-a:#f4fbf6;--scene-b:#cfe8d8;--nav-bg:rgba(255,255,255,.88);--input-bg:rgba(255,255,255,.95);--r:1.35rem}
+html[data-theme="terracota"]{--ac:#c2410c;--rgb:194,65,12;--on-ac:#fff;--night:#f3e7da;--ink:#331a0d;--ice:#331a0d;--mist:rgba(51,26,13,.78);--dim:rgba(51,26,13,.56);--hair:rgba(160,80,40,.15);--card-a:rgba(255,251,246,.97);--card-b:rgba(251,240,229,.93);--drop:rgba(140,70,30,.15);--scene-a:#fdf6ec;--scene-b:#ecd3ba;--nav-bg:rgba(255,250,243,.9);--input-bg:rgba(255,253,249,.96);--r:1.3rem}
+html[data-theme="areia"]{--ac:#a16207;--rgb:161,98,7;--on-ac:#fff;--night:#f1ead9;--ink:#2e2410;--ice:#2e2410;--mist:rgba(46,36,16,.78);--dim:rgba(46,36,16,.56);--hair:rgba(140,110,50,.15);--card-a:rgba(255,253,247,.97);--card-b:rgba(250,244,230,.93);--drop:rgba(130,100,40,.14);--scene-a:#fdfaf2;--scene-b:#e6dcc2;--nav-bg:rgba(255,252,244,.9);--input-bg:rgba(255,254,250,.96);--r:1.25rem}
+html[data-theme="crimson"]{color-scheme:dark;--ac:#e11d48;--rgb:225,29,72;--on-ac:#fff;--night:#160408;--ink:#fff1f2;--ice:#fff1f2;--mist:rgba(255,241,242,.82);--dim:rgba(255,241,242,.58);--hair:rgba(255,255,255,.12);--warn:#fda4af;--ok:#6ee7b7;--card-a:rgba(56,16,26,.95);--card-b:rgba(34,8,15,.95);--drop:rgba(0,0,0,.5);--scene-a:#33101a;--scene-b:#120306;--nav-bg:rgba(40,10,18,.9);--input-bg:rgba(28,6,12,.92);--surface:rgba(48,14,24,.9);--surface-2:rgba(36,9,16,.9);--text:#fff1f2;--text-soft:var(--mist);--muted:var(--dim);--r:1.2rem}
+html[data-theme="indigo"]{color-scheme:dark;--ac:#6366f1;--rgb:99,102,241;--on-ac:#fff;--night:#0a0e24;--ink:#eef0ff;--ice:#eef0ff;--mist:rgba(238,240,255,.82);--dim:rgba(238,240,255,.58);--hair:rgba(255,255,255,.12);--warn:#fda4af;--ok:#6ee7b7;--card-a:rgba(34,38,84,.94);--card-b:rgba(20,24,56,.94);--drop:rgba(0,0,0,.5);--scene-a:#1e2452;--scene-b:#070a1c;--nav-bg:rgba(24,28,64,.9);--input-bg:rgba(16,20,48,.92);--surface:rgba(30,34,76,.9);--surface-2:rgba(22,26,60,.9);--text:#eef0ff;--text-soft:var(--mist);--muted:var(--dim);--r:1.45rem}
+html[data-theme="matcha"]{--ac:#4d7c0f;--rgb:77,124,15;--on-ac:#fff;--night:#e9efe0;--ink:#22300f;--ice:#22300f;--mist:rgba(34,48,15,.78);--dim:rgba(34,48,15,.56);--hair:rgba(90,120,50,.15);--card-a:rgba(255,255,255,.96);--card-b:rgba(244,249,236,.92);--drop:rgba(80,110,40,.14);--scene-a:#f8fbf2;--scene-b:#d8e6c2;--nav-bg:rgba(255,255,255,.88);--input-bg:rgba(255,255,255,.95);--r:1.4rem}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) body{background:var(--night);color:var(--ice)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) .bottom-nav{background:var(--nav-bg);box-shadow:inset 0 0 0 1px var(--hair),0 20px 44px var(--drop)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) .topbar{background:var(--nav-bg)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) :is(.btn-soft,.btn-secondary,.nav-item[aria-current="page"],.tab[aria-selected="true"],.segmented button[aria-selected="true"],.check-chip[aria-pressed="true"],.treino-chip[aria-pressed="true"],.hero-actions .btn,.dash-ask .btn,.badge-brand,.badge-accent,.avatar,.menu-card .menu-icon){background:var(--ac);color:var(--on-ac);box-shadow:0 12px 28px rgba(var(--rgb),.28)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) :is(.btn,.icon-btn,.shortcut,.tab){background:var(--input-bg);color:var(--mist);box-shadow:inset 0 0 0 1px var(--hair)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) :is(input,select,textarea){background:var(--input-bg);color:var(--ice);box-shadow:inset 0 0 0 1px var(--hair)}
+html:is([data-theme="aurora"],[data-theme="crimson"],[data-theme="indigo"]) select option{background:#1c1838;color:#fff}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) .modal{background:linear-gradient(180deg,var(--card-a),var(--card-b));color:var(--ice)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) .dash .stat-grid{background:var(--ink);box-shadow:0 24px 48px var(--drop)}
+html:is([data-theme="aurora"],[data-theme="crimson"],[data-theme="indigo"]) .dash .stat-grid{background:#0d0a1c;box-shadow:inset 0 0 0 1px var(--hair),0 24px 48px var(--drop)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) .dash .stat-grid .stat{background:var(--card-a);color:var(--ice)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) :is(.wk-line,.ring-fg){stroke:var(--ac)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) .seg-dark .seg-tick.on{background:var(--ac)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) :is(.habit-scale-opt,.habit-trained){background:var(--input-bg)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) :is(.habit-scale-opt:has(input:checked),.habit-trained:has(input:checked)){background:var(--ac);color:var(--on-ac)}
+html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) .muscle-highlight{fill:var(--ac)}
+html:is([data-theme="aurora"],[data-theme="crimson"],[data-theme="indigo"]) .figure-head{fill:#3a3a44;stroke:#fff}
+html:is([data-theme="aurora"],[data-theme="crimson"],[data-theme="indigo"]) .figure-body{fill:#2b2b33;stroke:#fff}
+@media (prefers-reduced-transparency:reduce){html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) :is(.glass,.card){background:var(--card-a)}}
+/* faux glass escuro no Redmi pros temas dark novos */
+@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
+  html:is([data-theme="aurora"],[data-theme="crimson"],[data-theme="indigo"]) :is(.card,.stat,.treino-ex-card){
+    background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 42%),linear-gradient(180deg,var(--card-a),var(--card-b))!important;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 10px 24px -18px rgba(0,0,0,.6)!important;
+  }
+}
