@@ -1923,3 +1923,159 @@ html[data-theme] .bottom-nav .nav-item[aria-current="page"] {
   .treino-ex-card .execution-illustration-mini,.ex-modal-item .execution-illustration-mini{width:108px;max-width:38%;flex-basis:108px}
   .ex-modal-item{padding:9px 10px}
 }
+
+/* ==========================================================================
+   v38 — FONTES E CONTRASTE POR TEMA (29/12/2026, print 22:21)
+   Causa do print: cards de grupo muscular (.treino-chip-card) e outras
+   superfícies tinham fundo branco FIXO da camada clara; nos temas escuros
+   (Noite Laranja/Wise) o texto creme caía sobre branco e sumia.
+   Correção: nenhuma superfície de conteúdo fica com fundo fixo — todas
+   seguem --glass-bg/--input-bg do tema (e do translúcido ligado/desligado),
+   texto secundário (--mist/--dim) mais forte em todos os temas, acento
+   de preenchimento (--ac-strong) escurecido onde branco não passava de
+   4.5:1, e família tipográfica própria por tema (fontes do sistema,
+   sem download novo). Só CSS: nenhuma função/JS tocada.
+   ========================================================================== */
+
+/* --- variáveis de texto por tema: secundário legível (>= 4.5:1 no card) --- */
+html[data-theme="salvia"] { --mist:rgba(17,17,17,.86); --dim:rgba(17,17,17,.68); --faint:rgba(17,17,17,.16); --ac-strong:#111111; --font-display:"Albert Sans","Segoe UI Variable Display",system-ui,sans-serif; }
+html[data-theme="finexy"] { --mist:rgba(23,20,18,.86); --dim:rgba(23,20,18,.68); --faint:rgba(23,20,18,.15); --surface:rgba(255,255,255,.9); --surface-2:rgba(250,247,244,.85); --ac-strong:#b02e0d; --font:"Avenir Next","Albert Sans",system-ui,sans-serif; --font-display:"Avenir Next","Albert Sans",system-ui,sans-serif; }
+html[data-theme="noite-laranja"] { --mist:rgba(255,247,237,.88); --dim:rgba(255,247,237,.72); --faint:rgba(255,255,255,.18); --ac-strong:#ff7a1a; --font:"Albert Sans",system-ui,sans-serif; --font-display:"Albert Sans",system-ui,sans-serif; }
+html[data-theme="dropify"] { --mist:rgba(32,26,61,.86); --dim:rgba(32,26,61,.68); --faint:rgba(90,75,180,.16); --surface:rgba(255,255,255,.92); --surface-2:rgba(244,242,255,.88); --ac-strong:#5847d6; --font:ui-rounded,"SF Pro Rounded","Albert Sans",system-ui,sans-serif; --font-display:ui-rounded,"SF Pro Rounded","Albert Sans",system-ui,sans-serif; }
+html[data-theme="wise"] { --mist:rgba(255,251,230,.88); --dim:rgba(255,251,230,.72); --faint:rgba(255,255,255,.18); --ac-strong:#f5e663; --font:"Albert Sans",system-ui,sans-serif; --font-display:"Albert Sans",system-ui,sans-serif; }
+html[data-theme="skillset"] { --mist:rgba(21,21,21,.85); --dim:rgba(21,21,21,.67); --faint:rgba(21,21,21,.15); --surface:rgba(255,255,255,.94); --surface-2:rgba(247,247,247,.9); --ac-strong:#2f2f2f; --font:"Helvetica Neue",Helvetica,"Albert Sans",Arial,sans-serif; --font-display:Georgia,"Times New Roman",serif; }
+html[data-theme="webdesign"] { --mist:rgba(5,5,5,.85); --dim:rgba(5,5,5,.67); --faint:rgba(5,5,5,.15); --surface:rgba(255,255,255,.85); --surface-2:rgba(245,245,243,.78); --ac-strong:#000000; --font:"Helvetica Neue",Helvetica,"Albert Sans",Arial,sans-serif; --font-display:"Helvetica Neue",Helvetica,"Albert Sans",Arial,sans-serif; }
+html[data-theme="anjey"] { --mist:rgba(45,27,18,.86); --dim:rgba(45,27,18,.68); --faint:rgba(80,55,35,.16); --surface:rgba(255,250,240,.93); --surface-2:rgba(247,238,224,.9); --ac-strong:#3b2418; --font:"Albert Sans",system-ui,sans-serif; --font-display:Georgia,"Times New Roman",serif; }
+html[data-theme="pulsetrack"] { --mist:rgba(23,34,13,.86); --dim:rgba(23,34,13,.68); --faint:rgba(70,100,35,.16); --surface:rgba(255,255,255,.93); --surface-2:rgba(248,252,241,.9); --ac-strong:#4d7c0f; --font:system-ui,"Albert Sans",sans-serif; --font-display:system-ui,"Albert Sans",sans-serif; }
+html[data-theme="fusion"] { --mist:rgba(23,23,23,.86); --dim:rgba(23,23,23,.68); --faint:rgba(23,23,23,.15); --surface:rgba(255,255,255,.94); --surface-2:rgba(250,250,250,.9); --ac-strong:#c2410c; --font:"Avenir Next","Albert Sans",system-ui,sans-serif; --font-display:"Avenir Next","Albert Sans",system-ui,sans-serif; }
+
+/* títulos na fonte do tema; corpo continua legível */
+h1, h2, .hero-greeting h1, .topbar-title strong, .stat-value, .mais-head h2, .dash-panel .head h2 {
+  font-family: var(--font-display, var(--font));
+}
+html[data-theme="skillset"] h1, html[data-theme="skillset"] h2,
+html[data-theme="anjey"] h1, html[data-theme="anjey"] h2 { letter-spacing: -.01em; font-weight: 600; }
+html[data-theme="webdesign"] h1, html[data-theme="webdesign"] h2 { letter-spacing: -.035em; }
+html[data-theme="pulsetrack"] h1, html[data-theme="pulsetrack"] h2 { font-weight: 750; letter-spacing: -.02em; }
+
+/* --- superfícies que estavam com fundo branco fixo: agora seguem o tema --- */
+.treino-chip-card, .treino-ex-card, .ex-modal-item, .macro-box, .card-flat,
+.info-box, .dash-ask, .dash-results, .habit-scale-opt, .habit-trained,
+.habit-submit, .treino-chip, .check-chip, .segmented, .status-btn {
+  background: var(--glass-bg);
+  color: var(--ice);
+  box-shadow: inset 0 0 0 1px var(--hair), 0 .6rem 1.4rem var(--drop, rgba(17,17,17,.08));
+}
+html[data-glass="on"] .treino-chip-card, html[data-glass="on"] .treino-ex-card,
+html[data-glass="on"] .ex-modal-item, html[data-glass="on"] .macro-box,
+html[data-glass="on"] .dash-ask, html[data-glass="on"] .dash-results {
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: var(--glass-shadow);
+}
+.dash-results, .habit-submit { background: var(--card-a); }
+.treino-chip:hover, .check-chip:hover, .status-btn:hover { color: var(--ice); }
+.ex-modal-item:active { background: rgba(var(--rgb), .14); }
+.treino-ex-card .ex-meta .chip { background: rgba(var(--rgb), .1); color: var(--mist); box-shadow: inset 0 0 0 1px var(--hair); }
+
+/* print 22:21: nome/contagem do grupo muscular sempre legíveis */
+.treino-chip-name { color: var(--ice); font-weight: 700; }
+.treino-chip-count { color: var(--dim); font-size: .74rem; font-weight: 550; }
+.treino-chip-mini { color: var(--mist); }
+
+/* texto pequeno/secundário: nada abaixo do legível */
+.tiny, .small { font-size: .8rem; }
+.muted, .item-sub, .treino-ex-card .ex-sub, .stat .stat-foot,
+.dash-panel .head .meta, .glass-toggle-txt small, .mais-group h3 { color: var(--dim); }
+input::placeholder, textarea::placeholder, .dash-ask input::placeholder { color: var(--dim); opacity: 1; }
+.nav-item { color: var(--mist); }
+.bottom-nav .nav-item[aria-current="page"] { color: var(--on-ac, #fff); }
+html[data-theme="salvia"] .bottom-nav .nav-item[aria-current="page"] { color: #fff; }
+h3 { color: var(--mist); }
+
+/* stats do dashboard: cinza fixo #5c5c58 sumia nos temas escuros */
+html[data-theme] .dash .stat-grid .stat .stat-head,
+html[data-theme] .dash .stat-grid .stat .stat-foot { color: var(--mist); }
+html[data-theme] .dash .stat-grid .stat:first-child .stat-head,
+html[data-theme] .dash .stat-grid .stat:first-child .stat-foot { color: inherit; opacity: .88; }
+html[data-theme="salvia"] .dash .stat-grid .stat .stat-head,
+html[data-theme="salvia"] .dash .stat-grid .stat .stat-foot { color: #44443f; }
+
+/* preenchimento com texto: acento forte o bastante p/ branco (ou escuro) */
+html[data-theme] .btn-soft, html[data-theme] .btn-secondary,
+html[data-theme] .tab[aria-selected="true"],
+html[data-theme] .segmented button[aria-selected="true"],
+html[data-theme] .check-chip[aria-pressed="true"],
+html[data-theme] .treino-chip[aria-pressed="true"],
+html[data-theme] .hero-actions .btn, html[data-theme] .dash-ask .btn,
+html[data-theme] .badge-brand, html[data-theme] .badge-accent,
+html[data-theme] .avatar, html[data-theme] .menu-card .menu-icon,
+html[data-theme] .habit-scale-opt:has(input:checked),
+html[data-theme] .habit-trained:has(input:checked) {
+  background: var(--ac-strong, var(--ac));
+  color: var(--on-ac, #fff);
+}
+html[data-theme="pulsetrack"] .btn-soft, html[data-theme="pulsetrack"] .btn-secondary,
+html[data-theme="pulsetrack"] .hero-actions .btn {
+  background: linear-gradient(90deg, #c6f24d, #a3e635); color: #17220d;
+}
+html[data-theme]:not([data-theme="salvia"]) .nav-indicator { background: var(--ac-strong, var(--ac)); }
+html[data-theme="pulsetrack"] .nav-indicator { background: linear-gradient(90deg, #c6f24d, #a3e635); }
+.theme-dash-badge { background: var(--ac-strong, var(--ac)); color: var(--on-ac, #fff); }
+.glass-toggle[aria-checked="true"] .switch { background: var(--ac-strong, var(--ac)); }
+
+/* avisos/status nos temas escuros: âmbar/vermelho claros, não marrons */
+html[data-theme="noite-laranja"] .stat.warn .stat-value,
+html[data-theme="noite-laranja"] .stat.warn .stat-head,
+html[data-theme="noite-laranja"] .stat.warn .stat-head svg,
+html[data-theme="wise"] .stat.warn .stat-value,
+html[data-theme="wise"] .stat.warn .stat-head,
+html[data-theme="wise"] .stat.warn .stat-head svg,
+html[data-theme="noite-laranja"] .badge-warn, html[data-theme="wise"] .badge-warn,
+html[data-theme="noite-laranja"] .status-aguardando, html[data-theme="wise"] .status-aguardando,
+html[data-theme="noite-laranja"] .status-pendente, html[data-theme="wise"] .status-pendente,
+html[data-theme="noite-laranja"] .avatar-warn, html[data-theme="wise"] .avatar-warn {
+  color: #fcd34d;
+}
+html[data-theme="noite-laranja"] .badge-warn, html[data-theme="wise"] .badge-warn,
+html[data-theme="noite-laranja"] .status-aguardando, html[data-theme="wise"] .status-aguardando,
+html[data-theme="noite-laranja"] .status-pendente, html[data-theme="wise"] .status-pendente {
+  background: rgba(245, 166, 35, .16);
+}
+
+/* músculos/execução: vermelho legível também no card escuro */
+.ex-muscles { color: #c21835; }
+html[data-theme="noite-laranja"] .ex-muscles, html[data-theme="wise"] .ex-muscles { color: #ff9db0; }
+.seg-tick { background: var(--faint); }
+.progress { background: var(--faint); }
+.progress > span { background: var(--ac-strong, var(--ac)); }
+html[data-theme="noite-laranja"] .progress > span, html[data-theme="wise"] .progress > span { background: var(--ac); }
+.anat-label { opacity: .75; }
+
+/* foco visível em qualquer tema */
+:focus-visible { outline: 3px solid rgba(var(--rgb), .65); outline-offset: 2px; }
+html[data-theme="noite-laranja"] :focus-visible, html[data-theme="wise"] :focus-visible { outline-color: var(--ac); }
+
+/* v38 (cont.) — cores de estado e superfícies pontuais que a camada
+   acima não pode apagar nem deixar brancas nos temas escuros */
+.status-confirmada, .status-pago, .status-concluida { background: var(--ok-soft); color: var(--ok); }
+.status-aguardando, .status-pendente { background: var(--warn-soft); color: #92400e; }
+.status-faltou, .status-vencido { background: var(--soft-warn); color: var(--warn); }
+html[data-theme="noite-laranja"] .status-aguardando, html[data-theme="wise"] .status-aguardando,
+html[data-theme="noite-laranja"] .status-pendente, html[data-theme="wise"] .status-pendente { color: #fcd34d; background: rgba(245,166,35,.16); }
+.modal-foot .btn:first-child { background: var(--input-bg, rgba(255,255,255,.9)); color: var(--ice); }
+.treino-ex-card.is-dragging { background: var(--card-a); color: var(--ice); }
+.ex-drag-handle { background: rgba(var(--rgb), .07); color: var(--dim); }
+@media (hover: hover) and (pointer: fine) {
+  .ex-drag-handle:hover { background: rgba(var(--rgb), .14); color: var(--ice); }
+  html[data-theme] .btn:hover, html[data-theme] .icon-btn:hover,
+  html[data-theme] .shortcut:hover, html[data-theme] .tab:hover {
+    background: var(--surface); color: var(--ice);
+  }
+  html[data-theme] .btn-soft:hover, html[data-theme] .btn-secondary:hover,
+  html[data-theme] .hero-actions .btn:hover, html[data-theme] .dash-ask .btn:hover {
+    background: var(--ac-strong, var(--ac)); color: var(--on-ac, #fff); filter: brightness(1.08);
+  }
+}
+html[data-theme] .food-source-tabs .btn[aria-pressed="true"] { background: var(--ac-strong, var(--ac)); color: var(--on-ac, #fff); }
+.shopping-item input[type="checkbox"], .ex-modal-item input[type="radio"] { accent-color: var(--ac-strong, var(--ac)); }
