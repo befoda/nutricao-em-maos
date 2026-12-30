@@ -208,6 +208,38 @@
     repairTacoFoods(parsed.customFoods);
     if (!Array.isArray(parsed.workouts)) parsed.workouts = [];
     if (!Array.isArray(parsed.customExercises)) parsed.customExercises = [];
+    // v39: campo opcional em branco virava 0 e distorcia variação/gráfico.
+    parsed.evolutions.forEach(function (r) {
+      ["weight", "waist", "leanMass", "bodyFat"].forEach(function (k) {
+        if (!(Number(r[k]) > 0)) r[k] = null;
+      });
+      if (r.measurements) Object.keys(r.measurements).forEach(function (k) {
+        if (!(Number(r.measurements[k]) > 0)) delete r.measurements[k];
+      });
+    });
+    parsed.patients.forEach(function (p) {
+      if (p.target) p.target = normalizedTarget(p.target);
+      const records = parsed.evolutions.filter(function (e) { return e.patientId === p.id; })
+        .sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+      if (!(Number(p.weight) > 0)) {
+        const lw = lastValidRecord(records, "weight");
+        if (lw) p.weight = lw.weight;
+      }
+      // Ficha dizia "sem medidas" com cintura na evolução: completa o que falta.
+      p.measurements = p.measurements || {};
+      ["neck", "waist", "hip", "arm", "thigh", "calf"].forEach(function (k) {
+        if (Number(p.measurements[k]) > 0) return;
+        for (let i = records.length - 1; i >= 0; i--) {
+          const v = k === "waist" ? records[i].waist : (records[i].measurements && records[i].measurements[k]);
+          if (Number(v) > 0) {
+            p.measurements[k] = v;
+            if (!p.measurements.date) p.measurements.date = records[i].date;
+            break;
+          }
+        }
+      });
+    });
+    parsed.plans.forEach(function (pl) { if (pl.target) pl.target = normalizedTarget(pl.target); });
     return parsed;
   }
   function loadState() {
@@ -218,7 +250,7 @@
         if (parsed) return parsed;
       }
     } catch (e) { console.warn("Não foi possível ler o localStorage:", e); }
-    return D.sampleState();
+    return normalizeState(D.sampleState()) || D.sampleState();
   }
   function saveState() {
     state.updatedAt = new Date().toISOString();
@@ -322,6 +354,86 @@
   }
   function allergenLabelList(keys) {
     return keys.map(function (k) { return D.ALLERGEN_LABELS[k] || k; }).join(", ");
+  }
+  // v39: meta padrão coerente — 125*4 + 222*4 + 68*9 = 2000 kcal exatas.
+  function defaultTarget() { return { kcal: 2000, p: 125, c: 222, f: 68 }; }
+  function normalizedTarget(t) {
+    if (!t || !(Number(t.kcal) > 0)) return defaultTarget();
+    // Migra só o padrão antigo exato (2000 kcal com macros somando ~1740).
+    if (Number(t.kcal) === 2000 && Number(t.p) === 100 && Number(t.c) === 200 && Number(t.f) === 60) return defaultTarget();
+    return { kcal: Number(t.kcal) || 2000, p: Number(t.p) || 0, c: Number(t.c) || 0, f: Number(t.f) || 0 };
+  }
+  function targetMacroKcal(t) { t = normalizedTarget(t); return Math.round(t.p * 4 + t.c * 4 + t.f * 9); }
+  function targetMismatch(t) {
+    t = normalizedTarget(t);
+    const diff = targetMacroKcal(t) - t.kcal;
+    return Math.abs(diff) > Math.max(100, t.kcal * 0.10) ? diff : 0;
+  }
+  function confirmTargetMismatch(form, t, proceed) {
+    const diff = targetMismatch(t);
+    if (!diff || form._targetOk) return false;
+    confirmAction("Meta e macros não batem",
+      "Os macros somam ~" + targetMacroKcal(t) + " kcal, " + Math.abs(diff) + " kcal " + (diff > 0 ? "acima" : "abaixo") + " da meta de " + n(t.kcal, 0) + " kcal.",
+      function () { form._targetOk = true; proceed(); },
+      { okLabel: "Salvar mesmo assim", extra: "Se foi intencional (ex.: proteína alta com déficit), pode salvar. Senão, volte e ajuste os macros." });
+    return true;
+  }
+  function planAllergenConflicts(plan) {
+    const patient = plan ? getPatient(plan.patientId) : null;
+    const out = [];
+    if (!plan || !patient) return out;
+    (plan.meals || []).forEach(function (meal) {
+      (meal.items || []).forEach(function (it) {
+        const food = FOOD_MAP[it.foodId];
+        const keys = food ? allergenConflict(food, patient) : [];
+        if (food && keys.length) out.push({ food: food, meal: meal, keys: keys });
+      });
+    });
+    return out;
+  }
+  function guardPlanSafety(plan, verb, proceed, opts) {
+    if (!plan) return;
+    const conflicts = planAllergenConflicts(plan);
+    const t = planTotals(plan), target = normalizedTarget(plan.target);
+    const over = !(opts && opts.allergenOnly) && target.kcal > 0 && t.kcal > target.kcal * 1.05;
+    if (!conflicts.length && !over) { proceed(); return; }
+    const parts = [];
+    if (conflicts.length) parts.push(conflicts.map(function (c) {
+      return c.food.name + " (" + allergenLabelList(c.keys) + ", " + c.meal.name + ")";
+    }).join("; "));
+    if (over) parts.push("total de " + n(t.kcal, 0) + " kcal, " + n(t.kcal - target.kcal, 0) + " kcal acima da meta de " + n(target.kcal, 0) + " kcal");
+    confirmAction(conflicts.length ? "Alerta de alergia no plano" : "Plano acima da meta",
+      "Antes de " + verb + ": " + parts.join(" · ") + ".",
+      proceed,
+      { danger: !!conflicts.length, okLabel: verb.charAt(0).toUpperCase() + verb.slice(1) + " mesmo assim",
+        extra: conflicts.length ? "Confira a ficha de " + patientName(plan.patientId) + ". O ideal é trocar os itens marcados como alérgeno antes de entregar o plano." : "Use “Ajustar para a meta” ou revise as porções se o excesso não foi intencional." });
+  }
+  function apptDateTime(a) {
+    const d = parseISO(a && a.date);
+    const parts = String((a && a.time) || "00:00").split(":");
+    d.setHours(Number(parts[0]) || 0, Number(parts[1]) || 0, 0, 0);
+    return d;
+  }
+  function isApptLate(a) {
+    return !!a && (a.status === "aguardando" || a.status === "confirmada") && apptDateTime(a) < new Date();
+  }
+  function endOfWeekISO() {
+    const d = new Date(); d.setHours(12, 0, 0, 0);
+    const add = (7 - d.getDay()) % 7; // domingo desta semana
+    d.setDate(d.getDate() + add);
+    return D.isoDate(d);
+  }
+  function validMetric(v) { const x = Number(v); return isFinite(x) && x > 0 ? x : null; }
+  function firstValidRecord(records, field) {
+    return (records || []).find(function (r) { return validMetric(r[field]) != null; }) || null;
+  }
+  function lastValidRecord(records, field) {
+    const list = (records || []).filter(function (r) { return validMetric(r[field]) != null; });
+    return list.length ? list[list.length - 1] : null;
+  }
+  function metricText(records, field, unit) {
+    const r = lastValidRecord(records, field);
+    return r ? n(r[field], 1) + unit : "—";
   }
   function mlDensity(food) { return (food && Number(food.mlDensity) > 0) ? Number(food.mlDensity) : 1; }
   function scoopGrams(food) { return (food && Number(food.scoopGrams) > 0) ? Number(food.scoopGrams) : 30; }
@@ -500,7 +612,7 @@
         (opts.inputmode ? ' inputmode="' + esc(opts.inputmode) + '"' : '') +
         (opts.pattern ? ' pattern="' + esc(opts.pattern) + '"' : '') +
         (opts.autocomplete ? ' autocomplete="' + esc(opts.autocomplete) + '"' : '') +
-        (opts.maxlength ? ' maxlength="' + opts.maxlength + '"' : '') + '>';
+        (opts.maxlength ? ' maxlength="' + opts.maxlength + '"' : '') + (opts.required ? ' required' : '') + '>';
     }
     return '<div class="field" data-field="' + name + '"><label for="f-' + name + '">' + esc(label) + '</label>' + input +
       (opts.hint ? '<div class="field-hint">' + esc(opts.hint) + '</div>' : '') +
@@ -716,7 +828,8 @@
         "paciente-ficha": patientName(ui.patientId),
         "notes": "Notas de consulta", "retornos": "Retornos", "packages": "Pacotes",
         "payments": "Pagamentos", "shopping": "Lista de compras", "settings": "Configurações",
-        "privacy": "Privacidade", "evolucao": "Evolução"
+        "privacy": "Privacidade", "evolucao": "Evolução", "checkins": "Adesão e hábitos",
+        "foodbank": "Alimentos e receitas", "templates": "Modelos de plano"
       };
       title = subs[ui.sub] || title;
     }
@@ -769,14 +882,22 @@
         '<button type="button" class="btn" data-act="reload-app">Recarregar agora</button></div>';
     }
     view.innerHTML = html + footerNote();
+    view.removeAttribute("aria-busy");
+    const routeKey = ui.tab + "|" + (ui.sub || "") + "|" + (ui.sub === "paciente-ficha" ? ui.patientId || "" : "");
+    if (ui._routeKey && ui._routeKey !== routeKey) window.scrollTo(0, 0);
+    ui._routeKey = routeKey;
   }
 
   function statusBtn(appt) {
-    const cls = appt.status === "confirmada" ? "status-confirmada" :
+    const late = isApptLate(appt);
+    const cls = late ? "status-atrasada" :
+      appt.status === "confirmada" ? "status-confirmada" :
       appt.status === "concluida" ? "status-concluida" :
       appt.status === "faltou" ? "status-faltou" : "status-aguardando";
-    return '<button type="button" class="status-btn ' + cls + '" data-act="cycle-appt" data-id="' + esc(appt.id) + '" title="Toque para mudar o status">' +
-      esc(STATUS[appt.status] || appt.status) + '</button>';
+    const label = late ? "Atrasada" : (STATUS[appt.status] || appt.status);
+    return '<button type="button" class="status-btn ' + cls + '" data-act="cycle-appt" data-id="' + esc(appt.id) + '" title="' +
+      (late ? "Horário já passou e ainda não foi concluída. Toque para mudar o status" : "Toque para mudar o status") + '">' +
+      esc(label) + '</button>';
   }
   function dashQuickHTML(q) {
     const t = norm(q);
@@ -864,8 +985,9 @@
         '<text class="wk-day" x="' + x.toFixed(1) + '" y="' + (H - 1) + '" text-anchor="middle">' + d.label + '</text>';
     }).join("");
     const evos = evolutionsForPatient(focus.id);
-    const weightTxt = evos.length > 1 && !focus.hideWeight
-      ? variationText(evos[0].weight, evos[evos.length - 1].weight, " kg") + " desde o início"
+    const firstW = firstValidRecord(evos, "weight"), lastW = lastValidRecord(evos, "weight");
+    const weightTxt = firstW && lastW && firstW !== lastW && !focus.hideWeight
+      ? variationText(firstW.weight, lastW.weight, " kg") + " desde o início"
       : (evos.length ? "1 medição registrada" : "sem medições ainda");
     const monthPct = adh30 ? adh30 / 5 * 100 : 0;
     return '<section class="idraft-row" aria-label="Progresso do paciente">' +
@@ -904,7 +1026,7 @@
     const warnPkg = alertPackages();
     const plan = activePlan();
     const t = plan ? planTotals(plan) : null;
-    const target = plan ? (plan.target || { kcal: 2000, p: 100, c: 200, f: 60 }) : null;
+    const target = plan ? normalizedTarget(plan.target) : null;
     const planPatient = plan ? getPatient(plan.patientId) : null;
     const hour = new Date().getHours();
     const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
@@ -951,7 +1073,7 @@
                 '<div class="avatar">' + esc(initials(p ? p.name : "?")) + '</div>' +
                 '<div class="item-main"><div class="item-title">' + esc(p ? p.name : "Paciente removido") + '</div>' +
                 '<div class="item-sub">' + esc(APPT_TYPES[a.type] || a.type) + ' · ' + esc(a.time) + '</div></div>' +
-                '<div class="item-side">' + statusBtn(a) + '</div></div>';
+                '<div class="item-side row"><button type="button" class="icon-btn" data-act="edit-appt" data-id="' + esc(a.id) + '" aria-label="Editar consulta">' + icon("edit") + '</button>' + statusBtn(a) + '</div></div>';
             }).join("") : '<div class="small muted" style="padding:8px 0">Nenhuma consulta hoje. Aproveite para organizar os planos.</div>') +
             '<button type="button" class="btn btn-sm btn-soft" data-act="new-appt">' + icon("plus") + ' Adicionar consulta</button>' +
           '</div>' +
@@ -964,7 +1086,7 @@
                 return '<div class="list-item"><div class="avatar avatar-warn">' + esc(dateShort(a.date)) + '</div>' +
                   '<div class="item-main"><div class="item-title">' + esc(patientName(a.patientId)) + '</div>' +
                   '<div class="item-sub">' + esc(dateBR(a.date)) + ' · ' + esc(a.time) + ' · ' + esc(APPT_TYPES[a.type] || a.type) + '</div></div>' +
-                  '<div class="item-side">' + statusBtn(a) + '</div></div>';
+                  '<div class="item-side row"><button type="button" class="icon-btn" data-act="edit-appt" data-id="' + esc(a.id) + '" aria-label="Editar consulta">' + icon("edit") + '</button>' + statusBtn(a) + '</div></div>';
               }).join("") + '</div>';
           })() +
         '</div>' +
@@ -1033,7 +1155,7 @@
     }).join("") + '</div>';
   }
   function variationText(a, b, unit) {
-    if (a == null || b == null) return "—";
+    if (validMetric(a) == null || validMetric(b) == null) return "—";
     const d = Number(b) - Number(a);
     const arrow = d > 0 ? "↑" : d < 0 ? "↓" : "→";
     return arrow + " " + (d > 0 ? "+" : "") + n(d, 1) + unit;
@@ -1107,11 +1229,14 @@
     if (!evos.length) html += '<div class="card small muted">Nenhuma medição registrada.</div>';
     else {
       const first = evos[0], last = evos[evos.length - 1];
+      const fw = firstValidRecord(evos, "weight"), lw = lastValidRecord(evos, "weight");
+      const fc = firstValidRecord(evos, "waist"), lc = lastValidRecord(evos, "waist");
+      const fm = firstValidRecord(evos, "leanMass"), lm = lastValidRecord(evos, "leanMass");
       html += '<div class="card"><div class="small muted">De ' + esc(dateBR(first.date)) + ' a ' + esc(dateBR(last.date)) + '</div>' +
         '<div class="grid-3" style="margin-top:10px">' +
-        '<div><div class="eyebrow">Peso</div><div class="strong num">' + (p.hideWeight ? "Oculto" : n(last.weight, 1) + " kg") + '</div><div class="tiny muted">' + (p.hideWeight ? "Modo tendência" : variationText(first.weight, last.weight, " kg")) + '</div></div>' +
-        '<div><div class="eyebrow">Cintura</div><div class="strong num">' + n(last.waist, 1) + ' cm</div><div class="tiny muted">' + variationText(first.waist, last.waist, " cm") + '</div></div>' +
-        '<div><div class="eyebrow">Massa magra</div><div class="strong num">' + n(last.leanMass, 1) + ' kg</div><div class="tiny muted">' + variationText(first.leanMass, last.leanMass, " kg") + '</div></div>' +
+        '<div><div class="eyebrow">Peso</div><div class="strong num">' + (p.hideWeight ? "Oculto" : metricText(evos, "weight", " kg")) + '</div><div class="tiny muted">' + (p.hideWeight ? "Modo tendência" : variationText(fw && fw.weight, lw && lw.weight, " kg")) + '</div></div>' +
+        '<div><div class="eyebrow">Cintura</div><div class="strong num">' + metricText(evos, "waist", " cm") + '</div><div class="tiny muted">' + variationText(fc && fc.waist, lc && lc.waist, " cm") + '</div></div>' +
+        '<div><div class="eyebrow">Massa magra</div><div class="strong num">' + metricText(evos, "leanMass", " kg") + '</div><div class="tiny muted">' + variationText(fm && fm.leanMass, lm && lm.leanMass, " kg") + '</div></div>' +
         '</div></div>';
     }
     html += '</div>';
@@ -1138,7 +1263,7 @@
     const pct = target > 0 ? Math.min(100, Math.round(actual / target * 100)) : 0;
     const diff = actual - target;
     return '<div style="margin-top:12px"><div class="row-between small"><span>' + label + '</span>' +
-      '<span class="strong num">' + n(actual, 0) + ' / ' + n(target, 0) + ' · ' + (diff > 0 ? "+" : "") + n(diff, 0) + '</span></div>' +
+      '<span class="strong num' + (diff > 0 ? ' target-over' : '') + '">' + n(actual, 0) + ' / ' + n(target, 0) + ' · ' + (diff > 0 ? "+" : "") + n(diff, 0) + (diff > 0 ? ' acima da meta' : '') + '</span></div>' +
       '<div style="margin-top:8px">' + segBar(pct, diff > 0 ? "red" : "dark", label, 36) + '</div></div>';
   }
   function viewPlano() {
@@ -1150,7 +1275,7 @@
     if (!plan) return "";
     const patient = getPatient(plan.patientId);
     const t = planTotals(plan);
-    const target = plan.target || { kcal: 2000, p: 100, c: 200, f: 60 };
+    const target = normalizedTarget(plan.target);
     const alg = patientAllergenKeys(patient);
     const pidForSelect = ui.selectedPlanPatient || (patient ? patient.id : state.patients[0].id);
 
@@ -1167,13 +1292,24 @@
           }).join("") + '</select></div>' +
       '</div></div>';
 
+    const conflicts = planAllergenConflicts(plan);
+    const overKcal = t.kcal - target.kcal;
     if (patient && alg.length) {
       html += '<div class="alert-box" style="margin-bottom:14px">' + icon("alert") +
-        '<div><strong>Atenção às alergias de ' + esc(patient.name) + '</strong><div>' + esc(allergenLabelList(alg)) +
-        ' — o app avisa antes de adicionar alimentos com esses alérgenos.</div></div></div>';
+        '<div><strong>' + (conflicts.length ? "Alérgeno dentro do plano de " : "Atenção às alergias de ") + esc(patient.name) + '</strong><div>' +
+        (conflicts.length
+          ? conflicts.map(function (c) { return esc(c.food.name) + " (" + esc(allergenLabelList(c.keys)) + ", " + esc(c.meal.name) + ")"; }).join("; ") +
+            ' — troque esses itens antes de entregar. Exportar pede confirmação.'
+          : esc(allergenLabelList(alg)) + ' — o app avisa antes de adicionar alimentos com esses alérgenos.') +
+        '</div></div></div>';
+    }
+    if (overKcal > target.kcal * 0.05) {
+      html += '<div class="alert-box" style="margin-bottom:14px">' + icon("alert") +
+        '<div><strong>Plano ' + n(overKcal, 0) + ' kcal acima da meta</strong><div>Total de ' + n(t.kcal, 0) +
+        ' kcal para meta de ' + n(target.kcal, 0) + ' kcal. Use “Ajustar para a meta” ou revise as porções.</div></div></div>';
     }
 
-    html += '<div class="card card-tint" style="margin-bottom:14px"><div class="row-between">' +
+    html += '<div class="card card-tint' + ((conflicts.length || overKcal > target.kcal * 0.05) ? ' card-danger' : '') + '" style="margin-bottom:14px"><div class="row-between">' +
       '<div><div class="eyebrow">Totais do dia</div><h2 class="num">' + n(t.kcal, 0) + ' kcal</h2>' +
       '<div class="small muted">Meta: ' + n(target.kcal, 0) + ' kcal · ' +
       (t.kcal - target.kcal > 0 ? "+" : "") + n(t.kcal - target.kcal, 0) + ' kcal em relação à meta</div></div>' +
@@ -1231,7 +1367,7 @@
     const color = colors[metric] || colors.peso;
     const unit = metric === "cintura" ? "cm" : (metric === "gordura" ? "%" : "kg");
     const isTrend = metric === "tendencia";
-    const field = metric === "massa" ? "leanMass" : metric === "gordura" ? "bodyFat" : "weight";
+    const field = metric === "massa" ? "leanMass" : metric === "gordura" ? "bodyFat" : metric === "cintura" ? "waist" : "weight";
 
     let vals = records.map(function (r) { return Number(r[field]); }).filter(function (v) { return isFinite(v) && v > 0; });
     if (!vals.length) return "";
@@ -1252,11 +1388,12 @@
         s += '<text x="' + (padL - 6) + '" y="' + (gy + 4) + '" text-anchor="end" font-size="11" fill="rgba(255,255,255,.64)">' + n(gv, 1) + '</text>';
       }
     }
-    const pts = [];
-    records.forEach(function (r, i) {
+    const validRecords = records.filter(function (r) { return validMetric(r[field]) != null; });
+    const pts = validRecords.map(function (r, i) {
       let v = Number(r[field]);
       if (isTrend && base) v = v / base * 100;
-      if (isFinite(v)) pts.push({ x: x(i), y: y(v), v: v, r: r });
+      const px = padL + (validRecords.length === 1 ? innerW / 2 : (i / (validRecords.length - 1)) * innerW);
+      return { x: px, y: y(v), v: v, r: r };
     });
     if (pts.length > 1) {
       s += '<polyline fill="none" stroke="' + color + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="' +
@@ -1266,9 +1403,9 @@
       const label = (hideWeight && isTrend) ? "Tendência em " + dateBR(p.r.date) : dateBR(p.r.date) + ": " + n(p.v, 1) + unit;
       s += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="5" fill="#fff" stroke="' + color + '" stroke-width="2.5"><title>' + esc(label) + '</title></circle>';
     });
-    [0, Math.floor((records.length - 1) / 2), records.length - 1].forEach(function (idx) {
-      if (!records[idx]) return;
-      s += '<text x="' + x(idx).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="rgba(255,255,255,.64)">' + esc(dateShort(records[idx].date)) + '</text>';
+    [0, Math.floor((pts.length - 1) / 2), pts.length - 1].forEach(function (idx) {
+      if (!pts[idx]) return;
+      s += '<text x="' + pts[idx].x.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="currentColor" opacity=".65">' + esc(dateShort(pts[idx].r.date)) + '</text>';
     });
     s += '</svg>';
     return s;
@@ -1308,19 +1445,25 @@
 
     if (!records.length) return html + emptyState("Nenhuma medição registrada", "Registre peso, cintura e massa magra para acompanhar a evolução.", "Registrar medição", "new-evo", ' data-id="' + esc(p.id) + '"');
 
-    const first = records[0], last = records[records.length - 1], prev = records.length > 1 ? records[records.length - 2] : null;
+    const first = records[0], last = records[records.length - 1];
+    const fw = firstValidRecord(records, "weight"), lw = lastValidRecord(records, "weight");
+    const fc = firstValidRecord(records, "waist"), lc = lastValidRecord(records, "waist");
+    const fm = firstValidRecord(records, "leanMass"), lm = lastValidRecord(records, "leanMass");
+    const prevW = records.filter(function (r) { return validMetric(r.weight) != null && r !== lw; }).pop() || null;
+    const prevC = records.filter(function (r) { return validMetric(r.waist) != null && r !== lc; }).pop() || null;
     html += '<div class="card" style="margin-bottom:14px"><div class="row-between">' +
       '<div><div class="eyebrow">Variação desde o início</div><div class="small muted">' + esc(dateBR(first.date)) + ' → ' + esc(dateBR(last.date)) + '</div></div>' +
       '<button type="button" class="btn btn-sm btn-secondary" data-act="toggle-hide-weight" data-id="' + esc(p.id) + '" aria-pressed="' + hideWeight + '">' +
         icon(hideWeight ? "eyeOff" : "eye") + ' ' + (hideWeight ? "Mostrar peso" : "Esconder peso") + '</button></div>' +
       '<div class="grid-3" style="margin-top:12px">' +
-        '<div><div class="eyebrow">Peso</div><div class="strong num">' + (hideWeight ? "Oculto" : n(last.weight, 1) + " kg") + '</div><div class="small">' + variationText(first.weight, last.weight, " kg") + '</div></div>' +
-        '<div><div class="eyebrow">Cintura</div><div class="strong num">' + n(last.waist, 1) + ' cm</div><div class="small">' + variationText(first.waist, last.waist, " cm") + '</div></div>' +
-        '<div><div class="eyebrow">Massa magra</div><div class="strong num">' + n(last.leanMass, 1) + ' kg</div><div class="small">' + variationText(first.leanMass, last.leanMass, " kg") + '</div></div>' +
+        '<div><div class="eyebrow">Peso</div><div class="strong num">' + (hideWeight ? "Oculto" : metricText(records, "weight", " kg")) + '</div><div class="small">' + variationText(fw && fw.weight, lw && lw.weight, " kg") + '</div></div>' +
+        '<div><div class="eyebrow">Cintura</div><div class="strong num">' + metricText(records, "waist", " cm") + '</div><div class="small">' + variationText(fc && fc.waist, lc && lc.waist, " cm") + '</div></div>' +
+        '<div><div class="eyebrow">Massa magra</div><div class="strong num">' + metricText(records, "leanMass", " kg") + '</div><div class="small">' + variationText(fm && fm.leanMass, lm && lm.leanMass, " kg") + '</div></div>' +
       '</div>' +
-      (prev ? '<div class="divider"></div><div class="small muted">Desde a última medição (' + esc(dateBR(prev.date)) + '): ' +
-        '<strong>' + variationText(prev.weight, last.weight, " kg") + '</strong> no peso · ' +
-        '<strong>' + variationText(prev.waist, last.waist, " cm") + '</strong> na cintura</div>' : '') +
+      ((prevW || prevC) ? '<div class="divider"></div><div class="small muted">Desde a medição anterior: ' +
+        (prevW && lw ? '<strong>' + variationText(prevW.weight, lw.weight, " kg") + '</strong> no peso' : '') +
+        (prevW && lw && prevC && lc ? ' · ' : '') +
+        (prevC && lc ? '<strong>' + variationText(prevC.waist, lc.waist, " cm") + '</strong> na cintura' : '') + '</div>' : '') +
       '</div>';
 
     html += '<div class="card"><div class="row-between" style="margin-bottom:10px"><h3>Gráfico</h3>' +
@@ -1340,8 +1483,7 @@
     html += '<div class="section"><div class="section-head"><h2>Histórico (' + records.length + ')</h2></div><div class="card">' +
       records.slice().reverse().map(function (r) {
         return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(dateBR(r.date)) + '</div>' +
-          '<div class="item-sub">' + (hideWeight ? "Peso oculto" : n(r.weight, 1) + " kg") + ' · Cintura ' + n(r.waist, 1) + ' cm · Massa magra ' + n(r.leanMass, 1) + ' kg' +
-          (r.bodyFat ? ' · Gordura ' + n(r.bodyFat, 1) + '%' : '') +
+          '<div class="item-sub">' + [(hideWeight ? "Peso oculto" : (validMetric(r.weight) != null ? n(r.weight, 1) + " kg" : "")), (validMetric(r.waist) != null ? 'Cintura ' + n(r.waist, 1) + ' cm' : ''), (validMetric(r.leanMass) != null ? 'Massa magra ' + n(r.leanMass, 1) + ' kg' : ''), (validMetric(r.bodyFat) != null ? 'Gordura ' + n(r.bodyFat, 1) + '%' : '')].filter(Boolean).join(' · ') +
           (r.measurements ? ' · ' + [["neck","Pescoço"],["hip","Quadril"],["arm","Braço"],["thigh","Coxa"],["calf","Panturrilha"]].filter(function (l) { return Number(r.measurements[l[0]]) > 0; }).map(function (l) { return l[1] + ' ' + n(r.measurements[l[0]], 1) + ' cm'; }).join(' · ') : '') +
           '</div></div>' +
           '<button type="button" class="icon-btn" data-act="delete-evo" data-id="' + esc(r.id) + '" aria-label="Excluir medição de ' + esc(dateBR(r.date)) + '">' + icon("trash") + '</button></div>';
@@ -1876,11 +2018,11 @@
       }).join("") : emptyState("Nenhuma nota para " + p.name, "Registre observações das consultas e anonimize antes de compartilhar com uma IA.", "Nova nota", "new-note-for", ' data-id="' + esc(p.id) + '"')) + '</div>';
   }
   function viewRetornos() {
-    const today = todayISO(), weekEnd = dateOffset(7);
+    const today = todayISO(), weekEnd = endOfWeekISO();
     const list = appointmentsSorted().filter(function (a) { return a.type === "retorno" && a.status !== "concluida"; });
-    const overdue = list.filter(function (a) { return a.date < today; });
-    const thisWeek = list.filter(function (a) { return a.date >= today && a.date <= weekEnd; });
-    const later = list.filter(function (a) { return a.date > weekEnd; });
+    const overdue = list.filter(function (a) { return isApptLate(a); });
+    const thisWeek = list.filter(function (a) { return !isApptLate(a) && a.date >= today && a.date <= weekEnd; });
+    const later = list.filter(function (a) { return !isApptLate(a) && a.date > weekEnd; });
     function group(title, arr, cls) {
       if (!arr.length) return "";
       return '<div class="section"><div class="section-head"><h2>' + title + ' (' + arr.length + ')</h2></div><div class="card">' +
@@ -1888,7 +2030,7 @@
           return '<div class="list-item"><div class="avatar ' + cls + '">' + esc(dateShort(a.date)) + '</div>' +
             '<div class="item-main"><div class="item-title">' + esc(patientName(a.patientId)) + '</div>' +
             '<div class="item-sub">' + esc(dateBR(a.date)) + ' · ' + esc(a.time) + ' · ' + esc(STATUS[a.status] || a.status) + '</div></div>' +
-            '<div class="item-side row"><button type="button" class="btn btn-sm btn-soft" data-act="remind-appt" data-id="' + esc(a.id) + '">WhatsApp</button>' +
+            '<div class="item-side row"><button type="button" class="icon-btn" data-act="edit-appt" data-id="' + esc(a.id) + '" aria-label="Editar retorno">' + icon("edit") + '</button><button type="button" class="btn btn-sm btn-soft" data-act="remind-appt" data-id="' + esc(a.id) + '">WhatsApp</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-act="complete-appt" data-id="' + esc(a.id) + '">Concluir</button>' +
             statusBtn(a) + '</div></div>';
         }).join("") + '</div></div>';
@@ -1912,10 +2054,10 @@
           '<div><div class="item-title">' + esc(pk.name) + '</div><div class="small muted">' + esc(patientName(pk.patientId)) + ' · vence ' + esc(dateBR(pk.expiresAt)) + '</div></div>' +
           '<span class="badge ' + (st.key === "ok" ? "badge-ok" : (st.key === "vencido" || st.key === "acabou" ? "badge-danger" : "badge-warn")) + '">' + esc(st.label) + '</span></div>' +
           '<div class="row-between small" style="margin-top:12px"><span>' + pk.used + ' usadas de ' + pk.total + ' · <strong>' + left + ' restantes</strong></span>' +
-          '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="use-session" data-id="' + esc(pk.id) + '">Usar sessão</button>' +
+          '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="use-session" data-id="' + esc(pk.id) + '"' + ((left <= 0 || st.key === "vencido") ? ' disabled aria-disabled="true" title="' + (left <= 0 ? 'Pacote encerrado' : 'Pacote vencido') + '"' : '') + '>' + (left <= 0 ? 'Encerrado' : st.key === "vencido" ? 'Vencido' : 'Usar sessão') + '</button>' +
           '<button type="button" class="icon-btn" data-act="edit-package" data-id="' + esc(pk.id) + '" aria-label="Editar pacote">' + icon("edit") + '</button>' +
           '<button type="button" class="icon-btn" data-act="delete-package" data-id="' + esc(pk.id) + '" aria-label="Excluir pacote">' + icon("trash") + '</button></div></div>' +
-          '<div style="margin-top:10px">' + segBar(pct, "amber", "Sessões usadas", 24) + '</div></div>';
+          '<div style="margin-top:10px">' + segBar(pct, "amber", "Sessões usadas: " + pk.used + " de " + pk.total, Math.max(1, Math.min(36, Number(pk.total) || 1))) + '</div></div>';
       }).join("") : emptyState("Nenhum pacote cadastrado", "Cadastre pacotes de consultas para acompanhar sessões e vencimentos.", "Novo pacote", "new-package")) + '</div>';
   }
   function viewPayments() {
@@ -2069,8 +2211,8 @@
     const body = '<form id="form-appt" data-form="appointment" data-id="' + esc(isNew ? "" : appt.id) + '">' +
       fieldHTML("patientId", "Paciente *", appt.patientId, { type: "select", options: [{ value: "", label: "Selecione..." }].concat(state.patients.map(function (p) { return { value: p.id, label: p.name }; })) }) +
       '<div class="grid-2">' +
-        fieldHTML("date", "Data *", appt.date, { type: "date" }) +
-        fieldHTML("time", "Horário *", appt.time, { type: "time" }) +
+        fieldHTML("date", "Data *", appt.date, { type: "date", required: true, hint: "Digite a data ou toque no calendário." }) +
+        fieldHTML("time", "Horário *", appt.time, { type: "time", required: true }) +
       '</div><div class="grid-2">' +
         fieldHTML("type", "Tipo", appt.type, { type: "select", options: Object.keys(APPT_TYPES).map(function (k) { return { value: k, label: APPT_TYPES[k] }; }) }) +
         fieldHTML("status", "Status", appt.status, { type: "select", options: Object.keys(STATUS).map(function (k) { return { value: k, label: STATUS[k] }; }) }) +
@@ -2101,7 +2243,7 @@
   }
   function openPatientForm(patient) {
     const isNew = !patient;
-    patient = patient || { name: "", age: "", sex: "Feminino", height: "", weight: "", goal: "", allergies: [], intolerances: [], restrictions: "", preferences: "", observations: "", phone: "", email: "", cpf: "", hideWeight: false, activityLevel: "leve", target: { kcal: 2000, p: 100, c: 200, f: 60 } };
+    patient = patient || { name: "", age: "", sex: "Feminino", height: "", weight: "", goal: "", allergies: [], intolerances: [], restrictions: "", preferences: "", observations: "", phone: "", email: "", cpf: "", hideWeight: false, activityLevel: "leve", target: defaultTarget() };
     const tag = patient.allergies || [];
     const extraAllergies = tag.filter(function (t) { return !D.ALLERGEN_LABELS[norm(t)] && !Object.keys(D.ALLERGEN_LABELS).some(function (k) { return norm(t) === norm(k); }); });
     const body = '<form id="form-patient" data-form="patient" data-id="' + esc(isNew ? "" : patient.id) + '">' +
@@ -2144,9 +2286,9 @@
       '<div class="divider"></div><h4>Meta diária</h4><div style="height:10px"></div>' +
       '<div class="grid-2">' +
         fieldHTML("targetKcal", "Calorias (kcal)", (patient.target && patient.target.kcal) || 2000, { type: "number", min: 500, max: 12000, error: "Meta calórica inválida (500-12000)." }) +
-        fieldHTML("targetP", "Proteínas (g)", (patient.target && patient.target.p) || 100, { type: "number", min: 0, max: 600 }) +
-        fieldHTML("targetC", "Carboidratos (g)", (patient.target && patient.target.c) || 200, { type: "number", min: 0, max: 1500 }) +
-        fieldHTML("targetF", "Gorduras (g)", (patient.target && patient.target.f) || 60, { type: "number", min: 0, max: 500 }) +
+        fieldHTML("targetP", "Proteínas (g)", (patient.target && patient.target.p) || 125, { type: "number", min: 0, max: 600 }) +
+        fieldHTML("targetC", "Carboidratos (g)", (patient.target && patient.target.c) || 222, { type: "number", min: 0, max: 1500 }) +
+        fieldHTML("targetF", "Gorduras (g)", (patient.target && patient.target.f) || 68, { type: "number", min: 0, max: 500 }) +
       '</div>' +
       '<label class="check-chip" style="width:100%;justify-content:flex-start"><input type="checkbox" name="hideWeight"' + (patient.hideWeight ? " checked" : "") + ' style="width:20px;height:20px;accent-color:var(--brand)"> Esconder peso do paciente (mostrar só tendência)</label>' +
       '</form>';
@@ -2159,7 +2301,7 @@
     if (!state.patients.length) { toast("Cadastre um paciente primeiro.", true); return; }
     const pid = patientId || (getPatient(ui.patientId) ? ui.patientId : state.patients[0].id);
     const p = getPatient(pid);
-    const t = (p && p.target) || { kcal: 2000, p: 100, c: 200, f: 60 };
+    const t = normalizedTarget(p && p.target);
     const body = '<form id="form-plan" data-form="plan">' +
       fieldHTML("patientId", "Paciente *", pid, { type: "select", options: state.patients.map(function (x) { return { value: x.id, label: x.name }; }) }) +
       fieldHTML("name", "Nome do plano *", "", { placeholder: "Ex.: Plano de emagrecimento — Fase 1", error: "Dê um nome ao plano." }) +
@@ -2193,7 +2335,7 @@
   function openTargetModal(planId) {
     const plan = getPlan(planId);
     if (!plan) return;
-    const t = plan.target || { kcal: 2000, p: 100, c: 200, f: 60 };
+    const t = normalizedTarget(plan.target);
     const body = '<form id="form-target" data-form="target" data-id="' + esc(plan.id) + '">' +
       '<div class="grid-2">' +
         fieldHTML("kcal", "Calorias (kcal)", t.kcal, { type: "number", min: 0 }) +
@@ -3328,7 +3470,11 @@
     const plan = getPlan(planId);
     if (!plan) return;
     const txt = planWhatsAppText(plan);
+    const conflicts = planAllergenConflicts(plan);
     const body = '<div class="stack">' +
+      (conflicts.length ? '<div class="alert-box">' + icon("alert") + '<div><strong>Alérgeno neste plano</strong><div>' +
+        conflicts.map(function (c) { return esc(c.food.name) + " (" + esc(allergenLabelList(c.keys)) + ")"; }).join("; ") +
+        '. Exportar pede confirmação.</div></div></div>' : '') +
       '<div class="card card-flat"><strong>PDF (imprimir/salvar)</strong><div class="small muted">Abre a visualização de impressão — no celular/tablet escolha “Salvar como PDF”. Layout A4 limpo.</div>' +
       '<button type="button" class="btn btn-block" style="margin-top:10px" data-act="print-pdf" data-id="' + esc(plan.id) + '">' + icon("doc") + ' Exportar PDF</button></div>' +
       '<div class="card card-flat"><strong>Arquivo para Word</strong><div class="small muted">Gera um arquivo .doc formatado, com nome da profissional, paciente, refeições, gramas, medidas caseiras e totais do dia.</div>' +
@@ -3532,6 +3678,10 @@
       if (box) box.scrollIntoView({ behavior: "smooth", block: "start" });
     },
     "new-appt": function (el) { openAppointmentForm(null, el.dataset.type); },
+    "edit-appt": function (el) {
+      const a = state.appointments.find(function (x) { return x.id === el.dataset.id; });
+      if (a) openAppointmentForm(a);
+    },
     "cycle-appt": function (el) {
       const a = state.appointments.find(function (x) { return x.id === el.dataset.id; });
       if (!a) return;
@@ -3569,12 +3719,15 @@
     "open-plan": function (el) {
       const pl = getPlan(el.dataset.id);
       if (!pl) return;
-      ui.tab = "plano"; ui.sub = null; ui.planId = pl.id; ui.patientId = pl.patientId; ui.selectedPlanPatient = pl.patientId; render();
+      guardPlanSafety(pl, "abrir este plano", function () {
+        ui.tab = "plano"; ui.sub = null; ui.planId = pl.id; ui.patientId = pl.patientId; ui.selectedPlanPatient = pl.patientId; render();
+      }, { allergenOnly: true });
     },
     "manage-plan": function (el) { openManagePlanModal(el.dataset.id); },
     "duplicate-plan": function (el) {
       const pl = getPlan(el.dataset.id);
       if (!pl) return;
+      guardPlanSafety(pl, "duplicar este plano", function () {
       const copy = JSON.parse(JSON.stringify(pl));
       copy.id = uid("pln");
       copy.name = pl.name + " (cópia)";
@@ -3585,6 +3738,7 @@
       state.plans.push(copy);
       ui.planId = copy.id; ui.selectedPlanPatient = copy.patientId;
       closeModal(); saveState(); render(); toast("Plano duplicado.");
+      }, { allergenOnly: true });
     },
     "save-template": function (el) {
       const pl = getPlan(el.dataset.id);
@@ -3661,8 +3815,12 @@
       }, { danger: true, okLabel: "Revogar" });
     },
     "delete-checkin": function (el) {
-      state.checkins = (state.checkins || []).filter(function (x) { return x.id !== el.dataset.id; });
-      saveState(); render(); toast("Check-in excluído.");
+      const c = (state.checkins || []).find(function (x) { return x.id === el.dataset.id; });
+      if (!c) return;
+      confirmAction("Excluir check-in", "Excluir o check-in de " + dateBR(c.date) + " de " + patientName(c.patientId) + "?", function () {
+        state.checkins = (state.checkins || []).filter(function (x) { return x.id !== c.id; });
+        saveState(); render(); toast("Check-in excluído.");
+      }, { danger: true, okLabel: "Excluir" });
     },
     "remind-appt": function (el) {
       const a = state.appointments.find(function (x) { return x.id === el.dataset.id; });
@@ -3704,7 +3862,10 @@
       });
       closeModal(); saveState(); render(); toast("Porções ajustadas (com limite de segurança por item). Revise os totais.");
     },
-    "export-plan": function (el) { openExportModal(el.dataset.id); },
+    "export-plan": function (el) {
+      const plan = getPlan(el.dataset.id);
+      if (plan) guardPlanSafety(plan, "exportar", function () { openExportModal(plan.id); });
+    },
     "print-pdf": function (el) {
       const plan = getPlan(el.dataset.id);
       if (!plan) return;
@@ -3865,7 +4026,21 @@
       const r = state.evolutions.find(function (x) { return x.id === el.dataset.id; });
       if (!r) return;
       confirmAction("Excluir medição", "Excluir a medição de " + dateBR(r.date) + "?", function () {
+        const pat = getPatient(r.patientId);
         state.evolutions = state.evolutions.filter(function (x) { return x.id !== r.id; });
+        if (pat) {
+          const rest = evolutionsForPatient(pat.id);
+          const lw = lastValidRecord(rest, "weight");
+          if (lw) pat.weight = lw.weight;
+          else if (r._prevPatientWeight != null) pat.weight = r._prevPatientWeight;
+          const lm = rest.slice().reverse().find(function (x) {
+            return validMetric(x.waist) != null || (x.measurements && Object.keys(x.measurements).length);
+          });
+          if (lm) {
+            pat.measurements = Object.assign({}, lm.measurements || {}, { date: lm.date });
+            if (validMetric(lm.waist) != null) pat.measurements.waist = lm.waist;
+          } else if (r._prevMeasurements) pat.measurements = r._prevMeasurements;
+        }
         saveState(); render(); toast("Medição excluída.");
       }, { danger: true, okLabel: "Excluir" });
     },
@@ -3900,7 +4075,8 @@
     "use-session": function (el) {
       const pk = state.packages.find(function (x) { return x.id === el.dataset.id; });
       if (!pk) return;
-      if (Number(pk.used) >= Number(pk.total)) { toast("Todas as sessões deste pacote já foram usadas.", true); return; }
+      if (Number(pk.used) >= Number(pk.total)) { toast("Pacote encerrado: todas as sessões já foram usadas.", true); return; }
+      if (packageStatus(pk).key === "vencido") { toast("Pacote vencido em " + dateBR(pk.expiresAt) + ". Renove antes de usar sessão.", true); return; }
       pk.used = Number(pk.used) + 1;
       saveState(); render(); toast("Sessão registrada. " + Math.max(0, pk.total - pk.used) + " restante(s).");
     },
@@ -3967,7 +4143,7 @@
     },
     "restore-sample": function () {
       confirmAction("Restaurar dados de exemplo", "Os dados atuais serão substituídos pelos 4 pacientes fictícios de demonstração.", function () {
-        state = D.sampleState();
+        state = normalizeState(D.sampleState()) || D.sampleState();
         ui.tab = "hoje"; ui.sub = null; ui.patientId = null; ui.selectedPlanPatient = null;
         ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null;
         saveState(); render(); toast("Dados de exemplo restaurados.");
@@ -3995,12 +4171,16 @@
 
   const CHANGES = {
     "switch-plan-patient": function (el) {
-      ui.selectedPlanPatient = el.value;
       const plans = plansForPatient(el.value);
-      ui.planId = plans.length ? plans[0].id : null;
-      render();
+      const first = plans.length ? plans[0] : null;
+      const apply = function () { ui.selectedPlanPatient = el.value; ui.planId = first ? first.id : null; render(); };
+      if (first) guardPlanSafety(first, "abrir este plano", apply, { allergenOnly: true }); else apply();
     },
-    "switch-plan": function (el) { ui.planId = el.value; render(); },
+    "switch-plan": function (el) {
+      const pl = getPlan(el.value);
+      if (pl) guardPlanSafety(pl, "abrir este plano", function () { ui.planId = pl.id; render(); }, { allergenOnly: true });
+      else { ui.planId = el.value; render(); }
+    },
     "switch-evo-patient": function (el) { ui.patientId = el.value; ui.evoMetric = "peso"; render(); },
     "switch-checkin-patient": function (el) { ui.checkinPatientId = el.value; render(); },
     "switch-notes-patient": function (el) { ui.notesPatientId = el.value; render(); },
@@ -4173,6 +4353,13 @@
       selected.concat(splitCSV(form.elements.allergiesText.value)).forEach(function (v) {
         if (v && !allergies.some(function (x) { return norm(x) === norm(v); })) allergies.push(v);
       });
+      const targetData = {
+        kcal: targetKcal,
+        p: clamp(formNum(form, "targetP", 125), 0, 600),
+        c: clamp(formNum(form, "targetC", 222), 0, 1500),
+        f: clamp(formNum(form, "targetF", 68), 0, 500)
+      };
+      if (confirmTargetMismatch(form, targetData, function () { handleForm(form); })) return;
       const data = {
         name: form.elements.name.value.trim(),
         age: age,
@@ -4191,12 +4378,7 @@
         cpf: form.elements.cpf.value.trim(),
         hideWeight: !!form.elements.hideWeight.checked,
         measurements: Object.assign({}, measures, { date: todayISO() }),
-        target: {
-          kcal: targetKcal,
-          p: clamp(formNum(form, "targetP", 100), 0, 600),
-          c: clamp(formNum(form, "targetC", 200), 0, 1500),
-          f: clamp(formNum(form, "targetF", 60), 0, 500)
-        }
+        target: targetData
       };
       if (form.dataset.id) {
         const p = getPatient(form.dataset.id);
@@ -4209,10 +4391,11 @@
         if ((data.weight > 0) || measures.waist > 0) {
           state.evolutions.push({
             id: uid("evo"), patientId: np.id, date: todayISO(),
-            weight: data.weight > 0 ? data.weight : 0,
-            waist: measures.waist > 0 ? measures.waist : 0,
-            leanMass: (bf0 != null && data.weight > 0) ? Math.round(data.weight * (1 - bf0 / 100) * 10) / 10 : 0,
-            bodyFat: bf0 != null ? bf0 : 0
+            weight: data.weight > 0 ? data.weight : null,
+            waist: measures.waist > 0 ? measures.waist : null,
+            leanMass: (bf0 != null && data.weight > 0) ? Math.round(data.weight * (1 - bf0 / 100) * 10) / 10 : null,
+            bodyFat: bf0 != null ? bf0 : null,
+            measurements: Object.assign({}, measures)
           });
         }
       }
@@ -4222,6 +4405,7 @@
       const kcal=formNum(form,"kcal",0), p=formNum(form,"p",0), c=formNum(form,"c",0), f=formNum(form,"f",0);
       if(!between(kcal,500,12000)){ markInvalid(form,"kcal"); toast("Meta calórica deve estar entre 500 e 12000 kcal.", true); return; }
       if(!between(p,0,600)||!between(c,0,1500)||!between(f,0,500)){ toast("Macros fora do limite permitido.", true); return; }
+      if (confirmTargetMismatch(form, { kcal: kcal, p: p, c: c, f: f }, function () { handleForm(form); })) return;
       const pl = {
         id: uid("pln"),
         patientId: form.elements.patientId.value,
@@ -4241,6 +4425,7 @@
         const kcal=formNum(form,"kcal",0), p=formNum(form,"p",0), c=formNum(form,"c",0), f=formNum(form,"f",0);
         if(!between(kcal,500,12000)){ markInvalid(form,"kcal"); toast("Meta calórica deve estar entre 500 e 12000 kcal.", true); return; }
         if(!between(p,0,600)||!between(c,0,1500)||!between(f,0,500)){ toast("Macros fora do limite permitido.", true); return; }
+        if (confirmTargetMismatch(form, { kcal: kcal, p: p, c: c, f: f }, function () { handleForm(form); })) return;
         pl.target = { kcal:kcal, p:p, c:c, f:f };
       } else {
         if (!validateRequired(form, ["name"])) return;
@@ -4288,10 +4473,13 @@
         meal.id = uid("meal");
         (meal.items || []).forEach(function (it) { it.id = uid("ali"); it.flagged = false; });
       });
-      state.plans.push(pl);
-      ui.planId = pl.id; ui.selectedPlanPatient = pl.patientId; ui.tab = "plano"; ui.sub = null;
-      closeModal(); saveState(); render();
-      toast("Plano criado a partir do modelo. Confira alergias e metas.");
+      const createFromTemplate = function () {
+        state.plans.push(pl);
+        ui.planId = pl.id; ui.selectedPlanPatient = pl.patientId; ui.tab = "plano"; ui.sub = null;
+        closeModal(); saveState(); render();
+        toast("Plano criado a partir do modelo. Confira alergias e metas.");
+      };
+      guardPlanSafety(pl, "criar este plano para " + patientName(pl.patientId), createFromTemplate);
     } else if (kind === "patient-habit-auth") {
       const invite = habitInviteFromHash();
       if (!invite || !validateRequired(form, ["email", "password"])) return;
@@ -4408,21 +4596,28 @@
       const w = formNum(form, "weight");
       if (form.elements.weight.value && !between(w, 10, 400)) { markInvalid(form, "weight"); toast("Peso deve estar entre 10 e 400 kg.", true); return; }
       const date = form.elements.date.value || todayISO();
-      pat.measurements = Object.assign({}, measures, { date: date });
-      if (w > 0) pat.weight = w;
+      const prevWeight = pat.weight, prevMeasurements = pat.measurements ? JSON.parse(JSON.stringify(pat.measurements)) : null;
+      const isCurrent = !pat.measurements || !pat.measurements.date || date >= pat.measurements.date;
+      if (isCurrent) pat.measurements = Object.assign({}, measures, { date: date });
+      if (w > 0 && isCurrent) pat.weight = w;
       const bf = calcBodyFatNavy(pat.sex, pat.height, measures.neck, measures.waist, measures.hip);
       if (w > 0 || measures.waist > 0) {
         const rec = {
           patientId: pat.id, date: date,
-          weight: w > 0 ? w : (Number(pat.weight) || 0),
-          waist: measures.waist > 0 ? measures.waist : 0,
-          leanMass: (bf != null && w > 0) ? Math.round(w * (1 - bf / 100) * 10) / 10 : 0,
-          bodyFat: bf != null ? bf : 0,
-          measurements: Object.assign({}, measures)
+          weight: w > 0 ? w : null,
+          waist: measures.waist > 0 ? measures.waist : null,
+          leanMass: (bf != null && w > 0) ? Math.round(w * (1 - bf / 100) * 10) / 10 : null,
+          bodyFat: bf != null ? bf : null,
+          measurements: Object.assign({}, measures),
+          _prevPatientWeight: prevWeight, _prevMeasurements: prevMeasurements
         };
         const sameDay = state.evolutions.find(function (x) { return x.patientId === pat.id && x.date === date; });
-        if (sameDay) Object.assign(sameDay, rec);
-        else state.evolutions.push(Object.assign({ id: uid("evo") }, rec));
+        if (sameDay) {
+          ["weight", "waist", "leanMass", "bodyFat"].forEach(function (k) { if (rec[k] != null) sameDay[k] = rec[k]; });
+          sameDay.measurements = Object.assign({}, sameDay.measurements || {}, rec.measurements);
+          if (sameDay._prevPatientWeight == null) sameDay._prevPatientWeight = prevWeight;
+          if (!sameDay._prevMeasurements) sameDay._prevMeasurements = prevMeasurements;
+        } else state.evolutions.push(Object.assign({ id: uid("evo") }, rec));
       }
       closeModal(); saveState(); render(); toast("Medidas salvas.");
     } else if (kind === "evo") {
@@ -4435,17 +4630,25 @@
       if (form.elements.waist.value && !between(waist, 30, 250)) { markInvalid(form, "waist"); toast("Cintura inválida (30-250 cm).", true); return; }
       if (form.elements.leanMass.value && !between(leanMass, 5, 200)) { markInvalid(form, "leanMass"); toast("Massa magra inválida (5-200 kg).", true); return; }
       if (form.elements.bodyFat.value && !between(bodyFat, 1, 80)) { markInvalid(form, "bodyFat"); toast("Gordura corporal inválida (1-80%).", true); return; }
+      const p = getPatient(form.elements.patientId.value);
       const data = {
         patientId: form.elements.patientId.value,
         date: form.elements.date.value,
         weight: w,
-        waist: form.elements.waist.value ? waist : 0,
-        leanMass: form.elements.leanMass.value ? leanMass : 0,
-        bodyFat: form.elements.bodyFat.value ? bodyFat : 0
+        waist: form.elements.waist.value ? waist : null,
+        leanMass: form.elements.leanMass.value ? leanMass : null,
+        bodyFat: form.elements.bodyFat.value ? bodyFat : null,
+        _prevPatientWeight: p ? p.weight : null,
+        _prevMeasurements: p && p.measurements ? JSON.parse(JSON.stringify(p.measurements)) : null
       };
       state.evolutions.push(Object.assign({ id: uid("evo") }, data));
-      const p = getPatient(data.patientId);
-      if (p) p.weight = w;
+      if (p) {
+        const latest = lastValidRecord(evolutionsForPatient(p.id), "weight");
+        if (latest && latest.date === data.date) p.weight = w;
+        if (data.waist != null && (!p.measurements || !p.measurements.date || data.date >= p.measurements.date)) {
+          p.measurements = Object.assign({}, p.measurements || {}, { waist: data.waist, date: data.date });
+        }
+      }
       closeModal(); saveState(); render(); toast("Medição registrada.");
     } else if (kind === "package") {
       if (!validateRequired(form, ["patientId", "name", "total", "expiresAt"])) return;

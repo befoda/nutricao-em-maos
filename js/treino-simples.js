@@ -13,6 +13,25 @@ function validCustomExercises(state) {
     return typeof exercise.grupo === 'string' && exercise.grupo.trim();
   });
 }
+// v39: o banco externo trazia "Puxada na barra em T" em Peitoral, com
+// músculos de costas. Corrige em memória (não altera o arquivo do banco):
+// nome de puxada/remada ou músculo dorsal/romboides fora de Costas vai
+// para Costas. "Barra" sozinho não muda nada (supino com barra é peito).
+let exerciseBankNormalized = false;
+function normalizeExerciseBank() {
+  if (exerciseBankNormalized || !window.EXERCICIOS_DELAVIER) return;
+  exerciseBankNormalized = true;
+  const plain = function (v) {
+    return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  };
+  asObjects(window.EXERCICIOS_DELAVIER).forEach(function (exercise) {
+    const name = plain(exercise.name || exercise.nome);
+    const muscles = plain(exercise.musculos);
+    const backName = /puxada|remada|barra em t|levantamento terra/.test(name);
+    const backMuscle = /latissimo|grande dorsal|romboides|dorsal/.test(muscles);
+    if ((backName || backMuscle) && plain(exercise.grupo) !== 'costas') exercise.grupo = 'Costas';
+  });
+}
 // ============================================================
 // Reordenar exercícios com o toque (v15)
 // Alça dedicada + Pointer Events: funciona com dedo, caneta e mouse,
@@ -488,6 +507,7 @@ function viewTreino() {
   ui.workoutPatientId = pid;
   const p = app.getPatient(pid) || state.patients[0];
   const list = app.getWorkouts(p.id);
+  normalizeExerciseBank();
   const grupos = exerciciosPorGrupo() || {};
   state.customExercises = validCustomExercises(state);
   state.customExercises.forEach(function (exercise) {
@@ -550,6 +570,7 @@ function openWorkoutExercisesModal(workoutId, initialGroup) {
   const state = app.getState();
   const w = asObjects(state.workouts).find(function (x) { return x.id === workoutId; }); if (!w) return;
   w.sessions = asObjects(w.sessions);
+  normalizeExerciseBank();
   const grupos = exerciciosPorGrupo() || {};
   state.customExercises = validCustomExercises(state);
   state.customExercises.forEach(function (exercise) {
@@ -653,6 +674,7 @@ function openGroupExercisesForPatient(patientId, group) {
 }
 
 function openCustomExerciseModal(workoutId, group) {
+  normalizeExerciseBank();
   const groups = Object.keys(exerciciosPorGrupo());
   (app.getState().customExercises || []).forEach(function (exercise) {
     if (groups.indexOf(exercise.grupo) < 0) groups.push(exercise.grupo);
@@ -672,6 +694,7 @@ function openCustomExerciseModal(workoutId, group) {
 }
 
 function allExercises() {
+  normalizeExerciseBank();
   const state = app.getState();
   return asObjects(window.EXERCICIOS_DELAVIER).concat(validCustomExercises(state));
 }
