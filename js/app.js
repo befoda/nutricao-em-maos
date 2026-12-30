@@ -541,6 +541,86 @@
     return { factor: f.factor, label: f.label, kcal: Math.round(tmb * f.factor), id: f.id };
   }
 
+  // Circunferências — base científica (não é chute):
+  // % gordura: Hodgdon & Beckett (1984, Naval Health Research Center, relatórios 84-11/84-29),
+  // equações de densidade por circunferências (cm) validadas contra pesagem hidrostática,
+  // convertidas pela equação de Siri (495/D - 450). Erro padrão ~3,5 pontos percentuais.
+  // Cintura e RCQ: cortes OMS (consulta de especialistas 2008, relatório 2011).
+  // RCE: ponto de corte 0,5 (Ashwell et al.; faixas NICE NG246). IMC: classes OMS adulto.
+  function sexKind(sex) {
+    if (/masc|homem/i.test(String(sex || ""))) return "M";
+    if (/fem|mulher/i.test(String(sex || ""))) return "F";
+    return "";
+  }
+  function calcBodyFatNavy(sex, heightCm, neckCm, waistCm, hipCm) {
+    const kind = sexKind(sex), h = Number(heightCm), neck = Number(neckCm), waist = Number(waistCm), hip = Number(hipCm);
+    if (!kind || !(h > 0) || !(neck > 0) || !(waist > 0)) return null;
+    let density;
+    if (kind === "M") {
+      if (!(waist - neck > 0)) return null;
+      density = 1.0324 - 0.19077 * Math.log10(waist - neck) + 0.15456 * Math.log10(h);
+    } else {
+      if (!(hip > 0) || !(waist + hip - neck > 0)) return null;
+      density = 1.29579 - 0.35004 * Math.log10(waist + hip - neck) + 0.22100 * Math.log10(h);
+    }
+    if (!(density > 0)) return null;
+    const bf = 495 / density - 450;
+    if (!(bf >= 1 && bf <= 75)) return null;
+    return Math.round(bf * 10) / 10;
+  }
+  function measuresResultsHTML(sex, age, heightCm, weightKg, m) {
+    const kind = sexKind(sex);
+    const h = Number(heightCm), w = Number(weightKg), a = Number(age);
+    const rows = [];
+    const bf = calcBodyFatNavy(sex, h, m.neck, m.waist, m.hip);
+    if (bf != null) {
+      let extra = "";
+      if (w > 0) {
+        const fat = w * bf / 100;
+        extra = " · massa gorda ~" + n(fat, 1) + " kg · massa magra ~" + n(w - fat, 1) + " kg";
+      }
+      rows.push(["Gordura corporal (Navy)", n(bf, 1) + "%" + extra, "±3,5 p.p."]);
+    }
+    if (w > 0 && h > 0) {
+      const imc = w / Math.pow(h / 100, 2);
+      let cls = "";
+      if (a >= 18) cls = imc < 18.5 ? "abaixo do peso" : imc < 25 ? "eutrofia" : imc < 30 ? "sobrepeso" : imc < 35 ? "obesidade I" : imc < 40 ? "obesidade II" : "obesidade III";
+      rows.push(["IMC", n(imc, 1) + " kg/m²" + (cls ? " · " + cls : ""), a >= 18 ? "OMS adulto" : "menor de 18: usar curva por idade"]);
+    }
+    if (m.waist > 0 && kind) {
+      const lim1 = kind === "M" ? 94 : 80, lim2 = kind === "M" ? 102 : 88;
+      const risk = m.waist > lim2 ? "risco muito aumentado" : m.waist > lim1 ? "risco aumentado" : "sem aumento de risco";
+      rows.push(["Cintura", n(m.waist, 1) + " cm · " + risk, "OMS >" + lim1 + "/>" + lim2 + " cm"]);
+    }
+    if (m.waist > 0 && m.hip > 0) {
+      const rcq = m.waist / m.hip;
+      let note = "";
+      if (kind) {
+        const cut = kind === "M" ? 0.90 : 0.85;
+        note = rcq >= cut ? "risco muito aumentado (≥" + n(cut, 2) + ")" : "abaixo do corte " + n(cut, 2);
+      }
+      rows.push(["RCQ cintura/quadril", n(rcq, 2) + (note ? " · " + note : ""), "OMS"]);
+    }
+    if (m.waist > 0 && h > 0) {
+      const rce = m.waist / h;
+      const band = rce < 0.4 ? "abaixo da faixa saudável" : rce < 0.5 ? "faixa saudável" : rce < 0.6 ? "risco aumentado" : "risco alto";
+      rows.push(["RCE cintura/altura", n(rce, 2) + " · " + band, "corte 0,5"]);
+    }
+    if (!rows.length) {
+      return '<div class="small muted">Preencha sexo, altura e circunferências para calcular: % de gordura (método Navy), IMC, cintura, RCQ e RCE — tudo com referência, nada no chute.</div>';
+    }
+    return rows.map(function (r) {
+      return '<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--line)"><div><div class="eyebrow">' + esc(r[0]) + '</div><div class="strong num">' + esc(r[1]) + '</div></div><span class="badge">' + esc(r[2]) + '</span></div>';
+    }).join("") +
+      '<div class="small muted" style="margin-top:8px">Protocolo: cintura no ponto médio entre a última costela e a crista ilíaca, no fim de uma expiração normal, fita justa sem apertar; pescoço logo abaixo da laringe; quadril na maior circunferência dos glúteos. Braço, coxa e panturrilha ficam registrados para acompanhar evolução (sem classificação inventada). Estimativas de triagem — não substituem avaliação profissional nem DEXA/bioimpedância.</div>';
+  }
+  function measuresFromForm(form) {
+    return {
+      neck: formNum(form, "neck"), waist: formNum(form, "waist"), hip: formNum(form, "hip"),
+      arm: formNum(form, "arm"), thigh: formNum(form, "thigh"), calf: formNum(form, "calf")
+    };
+  }
+
   function navItems() {
     return [
       { id: "hoje", label: "Hoje", icon: "home" },
@@ -1935,6 +2015,17 @@
         fieldHTML("weight", "Peso atual (kg)", patient.weight, { type: "number", min: 10, max: 400, step: "0.1", error: "Peso inválido (10-400 kg)." }) +
       '</div>' +
       '<div id="energy-estimate-wrap">' + energyEstimateHTML(patient.sex, patient.weight, patient.height, patient.age, patient.activityLevel || "leve") + '</div>' +
+      '<div class="divider"></div><h4>Medidas e circunferências (opcional, cm)</h4><div style="height:10px"></div>' +
+      '<div class="grid-2">' +
+        fieldHTML("neck", "Pescoço (cm)", (patient.measurements && patient.measurements.neck) || "", { type: "number", step: "0.1", min: 20, max: 80, inputmode: "decimal" }) +
+        fieldHTML("waist", "Cintura (cm)", (patient.measurements && patient.measurements.waist) || "", { type: "number", step: "0.1", min: 30, max: 250, inputmode: "decimal" }) +
+        fieldHTML("hip", "Quadril (cm)", (patient.measurements && patient.measurements.hip) || "", { type: "number", step: "0.1", min: 40, max: 250, inputmode: "decimal" }) +
+        fieldHTML("arm", "Braço (cm)", (patient.measurements && patient.measurements.arm) || "", { type: "number", step: "0.1", min: 10, max: 80, inputmode: "decimal" }) +
+        fieldHTML("thigh", "Coxa (cm)", (patient.measurements && patient.measurements.thigh) || "", { type: "number", step: "0.1", min: 20, max: 120, inputmode: "decimal" }) +
+        fieldHTML("calf", "Panturrilha (cm)", (patient.measurements && patient.measurements.calf) || "", { type: "number", step: "0.1", min: 15, max: 80, inputmode: "decimal" }) +
+      '</div>' +
+      '<div class="card card-flat" style="margin-top:8px"><div class="row-between"><strong>Calculadora de medidas</strong><span class="badge badge-brand">com referência</span></div>' +
+      '<div id="measures-results" style="margin-top:6px">' + measuresResultsHTML(patient.sex, patient.age, patient.height, patient.weight, patient.measurements || {}) + '</div></div>' +
       fieldHTML("goal", "Objetivo", patient.goal, { placeholder: "Ex.: emagrecimento, ganho de massa" }) +
       '<div class="field"><span class="field-label">Alergias comuns (toque para selecionar)</span>' +
         '<div class="check-grid">' + Object.keys(D.ALLERGEN_LABELS).map(function (k) {
@@ -3920,6 +4011,13 @@
       if (form.elements.height.value && !between(height, 50, 260)) { markInvalid(form, "height"); toast("Altura deve estar entre 50 e 260 cm.", true); return; }
       if (form.elements.weight.value && !between(weight, 10, 400)) { markInvalid(form, "weight"); toast("Peso deve estar entre 10 e 400 kg.", true); return; }
       if (!between(targetKcal, 500, 12000)) { markInvalid(form, "targetKcal"); toast("Meta calórica deve estar entre 500 e 12000 kcal.", true); return; }
+      const measures = measuresFromForm(form);
+      const measureRanges = { neck: [20, 80], waist: [30, 250], hip: [40, 250], arm: [10, 80], thigh: [20, 120], calf: [15, 80] };
+      for (const mk of Object.keys(measureRanges)) {
+        if (form.elements[mk] && form.elements[mk].value && !between(measures[mk], measureRanges[mk][0], measureRanges[mk][1])) {
+          markInvalid(form, mk); toast("Medida fora do intervalo (" + measureRanges[mk][0] + "-" + measureRanges[mk][1] + " cm). Confira a fita.", true); return;
+        }
+      }
       const selected = Array.prototype.slice.call(form.querySelectorAll('[data-act="toggle-allergen"][aria-pressed="true"]'))
         .map(function (b) { return b.dataset.allergen; });
       const allergies = [];
@@ -3943,6 +4041,7 @@
         email: form.elements.email.value.trim(),
         cpf: form.elements.cpf.value.trim(),
         hideWeight: !!form.elements.hideWeight.checked,
+        measurements: Object.assign({}, measures, { date: todayISO() }),
         target: {
           kcal: targetKcal,
           p: clamp(formNum(form, "targetP", 100), 0, 600),
@@ -3957,6 +4056,16 @@
         const np = Object.assign({ id: uid("pat") }, data);
         state.patients.push(np);
         ui.patientId = np.id;
+        const bf0 = calcBodyFatNavy(data.sex, data.height, measures.neck, measures.waist, measures.hip);
+        if ((data.weight > 0) || measures.waist > 0) {
+          state.evolutions.push({
+            id: uid("evo"), patientId: np.id, date: todayISO(),
+            weight: data.weight > 0 ? data.weight : 0,
+            waist: measures.waist > 0 ? measures.waist : 0,
+            leanMass: (bf0 != null && data.weight > 0) ? Math.round(data.weight * (1 - bf0 / 100) * 10) / 10 : 0,
+            bodyFat: bf0 != null ? bf0 : 0
+          });
+        }
       }
       closeModal(); saveState(); render(); toast("Ficha salva.");
     } else if (kind === "plan") {
@@ -4436,11 +4545,15 @@
         ui.usdaApiKey = el.value;
       } else if (el.id === "phrase-input") {
         ui.phraseText = el.value;
-      } else if (el.form && el.form.dataset && el.form.dataset.form === "patient" && ["age", "height", "weight", "sex", "activityLevel"].includes(el.name)) {
+      } else if (el.form && el.form.dataset && el.form.dataset.form === "patient" && ["age", "height", "weight", "sex", "activityLevel", "neck", "waist", "hip", "arm", "thigh", "calf"].includes(el.name)) {
         const form = el.form;
         const wrap = form.querySelector("#energy-estimate-wrap");
         if (wrap) {
           wrap.innerHTML = energyEstimateHTML(form.elements.sex ? form.elements.sex.value : "", formNum(form, "weight"), formNum(form, "height"), formNum(form, "age"), form.elements.activityLevel ? form.elements.activityLevel.value : "leve");
+        }
+        const mbox = form.querySelector("#measures-results");
+        if (mbox) {
+          mbox.innerHTML = measuresResultsHTML(form.elements.sex ? form.elements.sex.value : "", formNum(form, "age"), formNum(form, "height"), formNum(form, "weight"), measuresFromForm(form));
         }
       } else if (el.dataset.parseGrams != null) {
         const idx = Number(el.dataset.parseGrams);
