@@ -2276,3 +2276,30 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
   .card,.panel,.stat,.treino-group-card,.treino-ex-card{content-visibility:visible!important}
   html{overscroll-behavior-y:none}
 }
+
+
+/* v46 Redmi Pad 2 (diagnóstico em loop, 30/12): iPhone roda bem porque
+   GPU/Safari aguenta vidro; Helio G100 + Chrome Android não repinta
+   cena fixa + grão feTurbulence + mix-blend + cards translúcidos +
+   216 sombras grandes a cada frame de rolagem = fantasma/buraco.
+   Em toque: cena vira cor sólida do tema, card sólido, sombra só
+   hairline, sem filter/transição de pintura. Desktop intacto. */
+@media (hover:none), (pointer:coarse){
+  html{scroll-behavior:auto!important;--card-a:#ffffff}
+  html[data-theme="noite-laranja"]{--card-a:#262422}
+  html[data-theme="wise"]{--card-a:#2a2a34}
+  body{background:var(--scene-b,#e9e9e7)!important;transition:none!important}
+  .scene{background:var(--scene-b,#e9e9e7)!important}
+  .scene .photo,.scene .sky-light,.scene .shade,.scene .grain{display:none!important}
+  *,*::before,*::after{filter:none!important;text-shadow:none!important}
+  .card,.stat,.menu-card,.dash-panel,.treino-chip-card,.treino-ex-card,
+  .mais-row,.picker-option,.dash-picker-chip,.modal,.theme-option,
+  .glass,.ghost-empty,.doc-preview,.bottom-nav,.topbar{
+    background:var(--card-a,#fff)!important;
+    box-shadow:inset 0 0 0 1px var(--hair,rgba(0,0,0,.1))!important;
+    transition:none!important;
+  }
+  .dash .stat-grid{box-shadow:none!important}
+  .btn,.chip,.segmented,.shortcut,.icon-btn,.treino-chip{
+    box-shadow:inset 0 0 0 1px var(--hair,rgba(0,0,0,.1))!important;transition:none!important}
+}
