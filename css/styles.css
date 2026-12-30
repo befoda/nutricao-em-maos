@@ -2093,7 +2093,7 @@ html[data-glass="on"] .dash-ask .btn, html[data-glass="on"] .hero-actions .btn {
 }
 .dash-ask .btn:hover, .hero-actions .btn:hover { filter: brightness(1.12); }
 
-/* Card de alerta (Total a receber) legível com vidro ligado ou desligado */
+/* Card de alerta legível com vidro ligado ou desligado */
 .stat.alert, html[data-glass="on"] .stat.alert {
   background: var(--ac-strong, #101418) !important;
   color: var(--on-ac, #ffffff) !important;
@@ -2120,7 +2120,7 @@ html[data-glass="on"] .stat.alert .stat-note { color: var(--on-ac, #ffffff) !imp
 .target-over { color: var(--red, #b3261e); }
 .card-danger { outline: 2px solid var(--red, #b3261e); outline-offset: -2px; }
 
-/* Botão desabilitado (pacote encerrado/vencido) */
+/* Botão desabilitado */
 .btn[disabled], .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; pointer-events: none; }
 
 /* Data/hora editáveis e legíveis em qualquer tema */
