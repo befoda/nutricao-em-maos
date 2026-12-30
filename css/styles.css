@@ -2093,7 +2093,7 @@ html[data-glass="on"] .dash-ask .btn, html[data-glass="on"] .hero-actions .btn {
 }
 .dash-ask .btn:hover, .hero-actions .btn:hover { filter: brightness(1.12); }
 
-/* Card de alerta legível com vidro ligado ou desligado */
+/* Card de alerta (Total a receber) legível com vidro ligado ou desligado */
 .stat.alert, html[data-glass="on"] .stat.alert {
   background: var(--ac-strong, #101418) !important;
   color: var(--on-ac, #ffffff) !important;
@@ -2120,7 +2120,7 @@ html[data-glass="on"] .stat.alert .stat-note { color: var(--on-ac, #ffffff) !imp
 .target-over { color: var(--red, #b3261e); }
 .card-danger { outline: 2px solid var(--red, #b3261e); outline-offset: -2px; }
 
-/* Botão desabilitado */
+/* Botão desabilitado (pacote encerrado/vencido) */
 .btn[disabled], .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; pointer-events: none; }
 
 /* Data/hora editáveis e legíveis em qualquer tema */
@@ -2238,3 +2238,108 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
 @media (prefers-reduced-motion: reduce) {
   .picker-btn, .picker-option, .dash-picker-chip { transition: none; }
 }
+
+/* v44 — Treino no tablet: cards de grupo sumindo/vãos (print 30/12)
+   Causa: grade auto-fill criava colunas demais e o vidro com
+   backdrop-filter + will-change da animação fazia o Chrome do tablet
+   não repintar parte dos cards (buracos na grade, barras brancas).
+   Correção: grade fixa por faixa, fundo quase sólido e sem blur/
+   will-change nos cards do treino em tela de toque. */
+.treino-grupos { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 899px) { .treino-grupos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .treino-grupos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .treino-grupos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ex-modal-groups .treino-grupos { display: flex; }
+@media (pointer: coarse) {
+  html[data-glass="on"] .treino-chip-card, html[data-glass="on"] .treino-ex-card,
+  .treino-chip-card, .treino-ex-card {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: linear-gradient(180deg, var(--card-a), var(--card-b));
+    will-change: auto;
+  }
+  .motion-rise { will-change: auto; }
+  .scene .photo { animation: none; will-change: auto; }
+}
+@media (pointer: coarse) {
+  html[data-glass="on"] .card, html[data-glass="on"] .dash-panel,
+  html[data-glass="on"] .stat, html[data-glass="on"] .menu-card {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+
+/* v45 anti-ghosting tablet: backdrop-filter + camadas animadas deixam
+   rastro/buracos ao rolar no Chrome Android. Em toque: tudo sólido. */
+@media (hover:none), (pointer:coarse){
+  *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;will-change:auto!important}
+  .scene .photo,.scene .halo,.scene .blob{display:none!important}
+  .motion-rise,.dash-results,.chart-wrap svg,.progress>span{animation:none!important}
+  .card,.panel,.stat,.treino-group-card,.treino-ex-card{content-visibility:visible!important}
+  html{overscroll-behavior-y:none}
+}
+
+
+/* v46 Redmi Pad 2 (diagnóstico em loop, 30/12): iPhone roda bem porque
+   GPU/Safari aguenta vidro; Helio G100 + Chrome Android não repinta
+   cena fixa + grão feTurbulence + mix-blend + cards translúcidos +
+   216 sombras grandes a cada frame de rolagem = fantasma/buraco.
+   Em toque: cena vira cor sólida do tema, card sólido, sombra só
+   hairline, sem filter/transição de pintura. Desktop intacto. */
+@media (hover:none), (pointer:coarse){
+  html{scroll-behavior:auto!important;--card-a:#ffffff}
+  html[data-theme="noite-laranja"]{--card-a:#262422}
+  html[data-theme="wise"]{--card-a:#2a2a34}
+  body{background:var(--scene-b,#e9e9e7)!important;transition:none!important}
+  .scene{background:var(--scene-b,#e9e9e7)!important}
+  .scene .photo,.scene .sky-light,.scene .shade,.scene .grain{display:none!important}
+  *,*::before,*::after{filter:none!important;text-shadow:none!important}
+  .card,.stat,.menu-card,.dash-panel,.treino-chip-card,.treino-ex-card,
+  .mais-row,.picker-option,.dash-picker-chip,.modal,.theme-option,
+  .glass,.ghost-empty,.doc-preview,.bottom-nav,.topbar{
+    background:var(--card-a,#fff)!important;
+    box-shadow:inset 0 0 0 1px var(--hair,rgba(0,0,0,.1))!important;
+    transition:none!important;
+  }
+  .dash .stat-grid{box-shadow:none!important}
+  .btn,.chip,.segmented,.shortcut,.icon-btn,.treino-chip{
+    box-shadow:inset 0 0 0 1px var(--hair,rgba(0,0,0,.1))!important;transition:none!important}
+}
+
+
+/* v47 Redmi Pad 2 — ciclo seguinte (30/12): lifeOS resolveu, nutriOS não.
+   Diferença que restava: cena FIXA em tela cheia atrás de tudo, topbar
+   sticky + nav fixa flutuante repintando sobre a rolagem, sombra inset
+   (hairline) em todo card, gradientes, overflow-x:hidden criando
+   contêiner de rolagem e 100dvh recalculando com a barra do Chrome.
+   Em toque: sem cena, topbar estática, sombra vira borda, fundo sólido
+   sem gradiente, overflow clip, svh, sem animação/transição/transform
+   de toque. Desktop/iPhone com mouse: intacto. */
+@media (hover:none), (pointer:coarse){
+  html,body{overflow-x:clip!important}
+  .scene{display:none!important}
+  .app-shell{min-height:100svh!important}
+  .view{min-height:60svh!important}
+  .topbar{position:static!important}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .card,.stat,.menu-card,.dash-panel,.treino-chip-card,.treino-ex-card,
+  .mais-row,.picker-option,.dash-picker-chip,.modal,.theme-option,
+  .glass,.ghost-empty,.doc-preview,.bottom-nav,.ex-modal-item,.item,
+  .btn,.chip,.segmented,.shortcut,.icon-btn,.treino-chip,.nav-indicator{
+    box-shadow:none!important;background-image:none!important;
+  }
+  .card,.stat,.menu-card,.dash-panel,.treino-chip-card,.treino-ex-card,
+  .mais-row,.picker-option,.dash-picker-chip,.modal,.theme-option,
+  .glass,.ghost-empty,.doc-preview,.bottom-nav,.ex-modal-item,
+  .btn,.chip,.shortcut,.icon-btn,.treino-chip{border:1px solid var(--hair,rgba(0,0,0,.1))}
+  .card,.stat,.menu-card,.dash-panel,.treino-chip-card,.treino-ex-card,
+  .modal,.theme-option,.ex-modal-item{border-radius:14px!important}
+  .bottom-nav{border-radius:18px!important}
+  .nav-indicator{will-change:auto!important}
+  .treino-ex-card:active,.treino-chip-card:active,.nav-item:active,
+  .btn:active,.stat:active,.menu-card:active{transform:none!important}
+  .illustration-ring{display:none}
+  .exec-cable{stroke-dasharray:none}
+  .exercise-illustration,.execution-illustration{shape-rendering:optimizeSpeed}
+}
+
+/* v48 marker: Redmi perf failsafe also in external CSS */
+@media (hover:none),(pointer:coarse){.scene{display:none!important}body{background-image:none!important}*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;animation:none!important;transition:none!important}}
