@@ -1884,3 +1884,20 @@ html[data-theme] .bottom-nav .nav-item[aria-current="page"] {
 .exec-bar{stroke:var(--ink);stroke-width:2.6;stroke-linecap:round}
 .exec-plate{fill:var(--accent)}
 .exec-arrow{fill:none;stroke:var(--accent);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* Bonequinhos nos cards e na lista (v36) */
+.ex-exec-strip{display:flex;align-items:center;gap:10px;min-width:0}
+.execution-illustration-mini{width:196px;max-width:52%;height:auto;flex:none;display:block}
+.ex-exec-cue{flex:1 1 auto;min-width:0;font-size:.78rem;color:var(--dim);line-height:1.35;overflow-wrap:break-word}
+.ex-exec-cue strong{color:inherit}
+.ex-modal-item .ex-exec-strip{margin-top:6px}
+.ex-modal-item .execution-illustration-mini{width:176px;max-width:100%}
+@media(max-width:600px){
+  .execution-illustration-mini{width:168px;max-width:50%}
+  .ex-exec-cue{font-size:.74rem}
+  .ex-modal-item .execution-illustration-mini{width:160px}
+}
+@media(max-width:420px){
+  .treino-ex-card .execution-illustration-mini{width:150px;max-width:48%}
+  .treino-ex-card .ex-exec-strip{gap:8px}
+}
