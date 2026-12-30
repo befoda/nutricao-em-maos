@@ -732,8 +732,7 @@ h3 { letter-spacing: -.015em; }
   }
 }
 
-/* ==========================================================================
-   REDESIGN 2026-12-29 — referência "Management" (branco/preto, vidro claro)
+/* ===================================================================   REDESIGN 2026-12-29 — referência "Management" (branco/preto, vidro claro)
    Camada visual apenas: nenhum seletor, layout ou comportamento foi removido.
    Substitui o tema dark glass por: fundo cinza claro, painéis de vidro
    branco, pílulas/botões pretos, cards pretos de destaque e cantos grandes.
@@ -987,8 +986,7 @@ input:focus, select:focus, textarea:focus { box-shadow: inset 0 0 0 1.5px rgba(1
 }
 
 
-/* ==========================================================================
-   FLUIDO v14 — 29/12/2026: movimento + responsivo notebook/celular/tablet
+/* ===================================================================   FLUIDO v14 — 29/12/2026: movimento + responsivo notebook/celular/tablet
    Camada visual apenas, sobre o redesign branco/preto e os grupos
    musculares. Nenhum seletor, layout ou comportamento removido; nenhuma
    regra de função (data-act, estados, modais, treino, PDF) alterada.
@@ -1122,8 +1120,7 @@ input[type="date"], input[type="time"], input[type="tel"], select, textarea {
 .item-title, .food-name, .ex-title { overflow-wrap: anywhere; }
 .grid-2 > *, .grid-3 > *, .stat-grid > *, .macro-strip > * { min-width: 0; }
 
-/* ==========================================================================
-   CELULAR (até 600px) — uma mão, polegar, nada cortado
+/* ===================================================================   CELULAR (até 600px) — uma mão, polegar, nada cortado
    ========================================================================== */
 @media (max-width: 600px) {
   .view { padding: 12px 14px calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 26px); }
@@ -1168,8 +1165,7 @@ input[type="date"], input[type="time"], input[type="tel"], select, textarea {
   .modal { max-height: 96dvh; }
 }
 
-/* ==========================================================================
-   TABLET (601–899px retrato / paisagem curta) — nem celular esticado,
+/* ===================================================================   TABLET (601–899px retrato / paisagem curta) — nem celular esticado,
    nem notebook apertado: 2 colunas onde ajuda, nav embaixo centrada
    ========================================================================== */
 @media (min-width: 601px) and (max-width: 899px) {
@@ -1187,8 +1183,7 @@ input[type="date"], input[type="time"], input[type="tel"], select, textarea {
   .theme-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
 
-/* ==========================================================================
-   NOTEBOOK (900px+) — trilho lateral já existe; aqui ele ganha fluidez
+/* ===================================================================   NOTEBOOK (900px+) — trilho lateral já existe; aqui ele ganha fluidez
    e o conteúdo para de esticar em tela larga
    ========================================================================== */
 @media (min-width: 900px) {
@@ -1240,8 +1235,7 @@ input[type="date"], input[type="time"], input[type="tel"], select, textarea {
   .scene .photo { animation: none; }
 }
 
-/* ==========================================================================
-   v15 — reordenar exercícios com o toque (alça de arrastar)
+/* ===================================================================   v15 — reordenar exercícios com o toque (alça de arrastar)
    Só a alça captura o gesto (touch-action:none); o resto da tela rola normal.
    ========================================================================== */
 .ex-reorder-hint { margin: -2px 0 8px; }
@@ -1484,8 +1478,7 @@ body.ex-reordering .treino-ex-card:hover { transform: none; }
   .habit-scale-opt, .habit-trained, .habit-trained-box { transition: none; }
 }
 
-/* ==========================================================================
-   v31 — TEMAS DASHBOARD (29/12/2026)
+/* ===================================================================   v31 — TEMAS DASHBOARD (29/12/2026)
    Temas anteriores removidos. Mantido só o Inicial (salvia,
    branco/preto/vidro). Novos temas
    das referências enviadas: Finexy, Noite Laranja, Dropify, Wise, Skillset,
@@ -1671,8 +1664,7 @@ html[data-theme="noite-laranja"] .figure-body, html[data-theme="wise"] .figure-b
   html[data-theme="anjey"] .card, html[data-theme="pulsetrack"] .card, html[data-theme="fusion"] .card { background:var(--card-a); }
 }
 
-/* ==========================================================================
-   v32 — TRANSLÚCIDO EM TODOS OS TEMAS + MAIS SIMPLES (29/12/2026)
+/* ===================================================================   v32 — TRANSLÚCIDO EM TODOS OS TEMAS + MAIS SIMPLES (29/12/2026)
    Referência CoachPro: fundo em gradiente suave, painéis de vidro fosco,
    borda clara e sombra leve. Liga/desliga em Mais e Configurações; a
    escolha fica salva em state.config.translucent (padrão: ligado).
@@ -1806,8 +1798,7 @@ html[data-glass="off"] input, html[data-glass="off"] select, html[data-glass="of
 }
 @media (prefers-reduced-motion: reduce) { .glass-toggle .switch, .glass-toggle .switch span, .mais-row { transition:none; } }
 
-/* ==========================================================================
-   v33 — navegação com pílula deslizante
+/* ===================================================================   v33 — navegação com pílula deslizante
    O fundo do item ativo vira um indicador único que viaja entre os itens:
    desce/sobe no trilho lateral e desliza na barra inferior do celular.
    ========================================================================== */
@@ -1924,8 +1915,7 @@ html[data-theme] .bottom-nav .nav-item[aria-current="page"] {
   .ex-modal-item{padding:9px 10px}
 }
 
-/* ==========================================================================
-   v38 — FONTES E CONTRASTE POR TEMA (29/12/2026, print 22:21)
+/* ===================================================================   v38 — FONTES E CONTRASTE POR TEMA (29/12/2026, print 22:21)
    Causa do print: cards de grupo muscular (.treino-chip-card) e outras
    superfícies tinham fundo branco FIXO da camada clara; nos temas escuros
    (Noite Laranja/Wise) o texto creme caía sobre branco e sumia.
@@ -2080,8 +2070,7 @@ html[data-theme="noite-laranja"] .status-pendente, html[data-theme="wise"] .stat
 html[data-theme] .food-source-tabs .btn[aria-pressed="true"] { background: var(--ac-strong, var(--ac)); color: var(--on-ac, #fff); }
 .shopping-item input[type="checkbox"], .ex-modal-item input[type="radio"] { accent-color: var(--ac-strong, var(--ac)); }
 
-/* ============================================================
-   v39 — correções do teste real (contraste, status, UX)
+/* =====================================================   v39 — correções do teste real (contraste, status, UX)
    Causa do "branco sobre branco": a regra de vidro trocava o
    fundo dos botões escuros por vidro claro e o texto branco
    ficava. Idem .stat.alert (fundo preto virava vidro claro).
@@ -2149,3 +2138,103 @@ input[type="time"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity
 .app-skeleton .sk-line.short { width: 46%; }
 @keyframes sk-pulse { from { opacity: .45; } to { opacity: .9; } }
 @media (prefers-reduced-motion: reduce) { .app-skeleton .sk-line { animation: none; } }
+
+/* v40 — contraste e alvos */
+.dash .stat-grid .stat.alert .stat-head,
+.dash .stat-grid .stat.alert .stat-value,
+.dash .stat-grid .stat.alert .stat-foot,
+.stat.alert .stat-head, .stat.alert .stat-foot { color: #3d1420 !important; }
+.stat.alert { background: #f6ddd6 !important; color: #3d1420 !important; }
+html[data-theme="noite-laranja"] .target-over,
+html[data-theme="wise"] .target-over { color: #ff8a80; }
+.btn { white-space: normal; }
+.ex-actions .btn { min-height: 44px; }
+:focus-visible { outline: 3px solid var(--brand, #111); outline-offset: 2px; }
+@media (max-width: 380px) {
+  .modal-foot { flex-wrap: wrap; }
+  .modal-foot .btn { flex: 1 1 140px; }
+}
+/* Diário do paciente (v40) */
+.diary-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.diary-filters .chip { min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card-a, transparent); color: var(--ink); font: inherit; font-size: .9rem; cursor: pointer; }
+.diary-filters .chip-on { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
+.diary-timeline { position: relative; }
+.diary-entry { display: flex; gap: 12px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.diary-entry:last-of-type { border-bottom: 0; }
+.diary-dot { flex: 0 0 auto; width: 12px; height: 12px; margin-top: 6px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft, rgba(0,0,0,.06)); }
+.diary-pinned .diary-dot { background: var(--accent, var(--brand)); }
+.diary-text { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; color: var(--ink); }
+.diary-actions { display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
+@media (min-width: 700px) { .diary-actions { flex-direction: row; } }
+
+/* Seletor bonito — todas as escolhas múltiplas (v40) */
+.picker-wrap { display: block; position: relative; width: 100%; }
+.picker-native { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; opacity: 0; pointer-events: none; }
+.picker-btn {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px;
+  padding: 8px 14px 8px 10px; border-radius: 999px; text-align: left;
+  background: var(--input-bg, var(--surface)); color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hair), var(--shadow-sm);
+  font: inherit; font-weight: 600; cursor: pointer;
+  transition: transform .14s ease, box-shadow .18s ease;
+}
+.picker-btn:hover { box-shadow: inset 0 0 0 1px rgba(var(--rgb), .45), var(--shadow-sm); }
+.picker-btn:active { transform: scale(.985); }
+.picker-btn:focus-visible { outline: 3px solid rgba(var(--rgb), .55); outline-offset: 2px; }
+.field.invalid .picker-btn { box-shadow: inset 0 0 0 1.5px var(--warn); }
+.picker-btn-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-avatar {
+  flex: none; width: 36px; height: 36px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--brand); color: #fff; font-size: .8rem; font-weight: 800; letter-spacing: .02em;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 14px rgba(0,0,0,.18);
+}
+.picker-dot { flex: none; width: 10px; height: 10px; margin: 0 6px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
+.picker-chev { flex: none; display: inline-flex; color: var(--muted); transform: rotate(90deg); }
+.picker-chev svg { width: 18px; height: 18px; }
+.picker-list { display: grid; gap: 8px; max-height: min(56vh, 520px); overflow-y: auto; padding: 2px; }
+.picker-option {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px;
+  padding: 8px 14px 8px 10px; border-radius: 18px; text-align: left;
+  background: var(--surface); color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  font: inherit; font-weight: 600; cursor: pointer;
+  transition: transform .14s ease, background-color .16s ease, box-shadow .16s ease;
+}
+.picker-option:hover { box-shadow: inset 0 0 0 1px rgba(var(--rgb), .5); }
+.picker-option:active { transform: scale(.985); }
+.picker-option.is-on { background: var(--brand); color: #fff; box-shadow: 0 12px 26px rgba(0,0,0,.22); }
+.picker-option.is-on .picker-avatar { background: rgba(255,255,255,.22); box-shadow: inset 0 0 0 1px rgba(255,255,255,.5); }
+.picker-option.is-on .picker-dot { background: #fff; box-shadow: 0 0 0 4px rgba(255,255,255,.25); }
+.picker-option-txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.picker-check { flex: none; display: inline-flex; }
+.picker-check svg { width: 20px; height: 20px; }
+.picker-search { margin-bottom: 12px; }
+.picker-empty { padding: 14px 6px; text-align: center; }
+
+/* Tela inicial: quem estou acompanhando nos hábitos */
+.dash-patient-picker { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+.dash-picker-label { flex: none; font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.dash-picker-track { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.dash-picker-track::-webkit-scrollbar { display: none; }
+.dash-picker-chip {
+  flex: none; display: flex; align-items: center; gap: 10px; min-height: 56px;
+  padding: 8px 16px 8px 10px; border-radius: 999px; text-align: left;
+  background: var(--surface); color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hair), var(--shadow-sm);
+  font: inherit; cursor: pointer;
+  transition: transform .14s ease, background-color .16s ease, box-shadow .16s ease;
+}
+.dash-picker-chip:active { transform: scale(.97); }
+.dash-picker-chip.is-on { background: var(--brand); color: #fff; box-shadow: 0 14px 30px rgba(0,0,0,.24); }
+.dash-picker-chip.is-on .picker-avatar { background: rgba(255,255,255,.22); box-shadow: inset 0 0 0 1px rgba(255,255,255,.5); }
+.dash-picker-txt { display: flex; flex-direction: column; line-height: 1.15; }
+.dash-picker-txt strong { font-size: .95rem; }
+.dash-picker-txt small { font-size: .72rem; opacity: .75; font-weight: 600; }
+@media (max-width: 600px) {
+  .dash-patient-picker { flex-direction: column; align-items: stretch; gap: 6px; }
+  .picker-btn { min-height: 54px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .picker-btn, .picker-option, .dash-picker-chip { transition: none; }
+}
