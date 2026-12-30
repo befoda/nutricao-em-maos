@@ -1901,3 +1901,25 @@ html[data-theme] .bottom-nav .nav-item[aria-current="page"] {
   .treino-ex-card .execution-illustration-mini{width:150px;max-width:48%}
   .treino-ex-card .ex-exec-strip{gap:8px}
 }
+
+
+/* Bonequinhos só à esquerda (v37): substituem a ilustração antiga no
+   mesmo lugar; informações ficam à direita, sem faixa abaixo e sem
+   rolagem horizontal. */
+.treino-ex-card .exercise-main{align-items:center;overflow:hidden}
+.treino-ex-card .execution-illustration-mini{width:148px;max-width:42%;height:auto;flex:0 1 148px}
+.treino-ex-card .exercise-details{flex:1 1 0;min-width:0}
+.treino-ex-card .item-title,.treino-ex-card .ex-muscles,.treino-ex-card .ex-sub{overflow-wrap:anywhere}
+.ex-modal-item{align-items:center;overflow:hidden;min-width:0}
+.ex-modal-item .execution-illustration-mini{width:148px;max-width:42%;height:auto;flex:0 1 148px}
+.ex-modal-item .exi-info{flex:1 1 0;min-width:0}
+.ex-modal-item .exi-name,.ex-modal-item .exi-mus,.ex-modal-item .tiny{overflow-wrap:anywhere}
+.ex-modal-item>.btn{flex:0 1 auto;min-width:0;white-space:normal}
+@media(max-width:600px){
+  .treino-ex-card .execution-illustration-mini,.ex-modal-item .execution-illustration-mini{width:124px;max-width:40%;flex-basis:124px}
+  .treino-ex-card .exercise-main,.ex-modal-item{gap:8px}
+}
+@media(max-width:420px){
+  .treino-ex-card .execution-illustration-mini,.ex-modal-item .execution-illustration-mini{width:108px;max-width:38%;flex-basis:108px}
+  .ex-modal-item{padding:9px 10px}
+}
