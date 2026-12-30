@@ -1611,3 +1611,41 @@ html[data-theme="neon3d"] .stat.warn .stat-head svg { color: #fcd34d; }
   html[data-theme="neon3d"] .modal, html[data-theme="neon3d"] .theme-option,
   html[data-theme="neon3d"] .menu-card, html[data-theme="neon3d"] .bottom-nav { background: #0d1430; }
 }
+
+/* ---------- v23: dashboard espaçado ---------- */
+.dash { display: flex; flex-direction: column; gap: 28px; padding: 8px 0 40px; }
+.dash .hero-greeting { padding: 18px 4px 0; margin: 0; }
+.dash .hero-date { margin-bottom: 10px; }
+.dash .hero-greeting h1 { margin: 0 0 24px; }
+.dash .dash-ask { max-width: none; padding: 8px 8px 8px 22px; gap: 14px; }
+.dash .dash-ask .btn { min-height: 48px; padding: 10px 22px; }
+.dash .dash-results { max-width: none; margin-top: 16px; padding: 16px 20px; }
+.dash .quick-row { padding: 13px 0; gap: 16px; }
+.dash .dash-shortcuts { gap: 14px; margin-top: 20px; }
+.dash .shortcut { min-height: 46px; padding: 10px 18px; gap: 9px; }
+.dash .stat-grid { gap: 20px; }
+.dash .stat { padding: 24px 26px; min-height: 136px; gap: 10px; }
+.dash .stat .stat-value { margin-top: 4px; }
+.dash .dash-grid { gap: 24px; }
+.dash .dash-col { gap: 24px; }
+.dash .dash-panel { padding: 28px; gap: 18px; }
+.dash .dash-panel .head { margin: 0; }
+.dash .list-item { padding-top: 14px; padding-bottom: 14px; gap: 16px; }
+.dash .macro-strip { gap: 14px; }
+.dash .macro-box { padding: 16px 18px; }
+.dash .macro-label { margin-bottom: 6px; }
+.dash .progress { margin: 4px 0; }
+.dash .row { gap: 12px; }
+@media (max-width: 700px) {
+  .dash { gap: 20px; padding-bottom: 28px; }
+  .dash .hero-greeting { padding-top: 10px; }
+  .dash .hero-greeting h1 { margin-bottom: 18px; }
+  .dash .dash-ask { padding-left: 18px; gap: 10px; }
+  .dash .dash-shortcuts { gap: 10px; margin-top: 16px; }
+  .dash .stat-grid { gap: 14px; }
+  .dash .stat { padding: 18px; min-height: 118px; }
+  .dash .dash-grid, .dash .dash-col { gap: 16px; }
+  .dash .dash-panel { padding: 20px; gap: 14px; }
+  .dash .macro-strip { gap: 10px; }
+  .dash .macro-box { padding: 12px; }
+}
