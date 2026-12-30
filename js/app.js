@@ -632,6 +632,80 @@
       { id: "mais", label: "Mais", icon: "more" }
     ];
   }
+  /* Navegação persistente: a pílula ativa desliza entre os itens
+     (lateral no notebook/tablet, inferior no celular) em vez de teleportar.
+     Os botões são construídos uma vez; trocar de aba só move o indicador. */
+  let navIndicatorReady = false;
+  let navResizeBound = false;
+  function positionNavIndicator(animate) {
+    const nav = document.getElementById("bottomnav");
+    if (!nav) return;
+    const indicator = nav.querySelector(".nav-indicator");
+    const active = nav.querySelector('.nav-item[aria-current="page"]');
+    if (!indicator || !active) return;
+    const x = active.offsetLeft, y = active.offsetTop;
+    const w = active.offsetWidth, h = active.offsetHeight;
+    if (!w || !h) return;
+    const prevX = parseFloat(indicator.dataset.x || x);
+    const prevY = parseFloat(indicator.dataset.y || y);
+    const distance = Math.hypot(x - prevX, y - prevY);
+    indicator.dataset.x = x; indicator.dataset.y = y;
+    indicator.style.setProperty("--nav-duration",
+      Math.round(Math.min(560, Math.max(320, 300 + distance * 0.55))) + "ms");
+    const apply = function () {
+      indicator.style.width = w + "px";
+      indicator.style.height = h + "px";
+      indicator.style.transform = "translate3d(" + x + "px," + y + "px,0)";
+      indicator.classList.add("is-ready");
+    };
+    if (!animate || !navIndicatorReady) {
+      indicator.classList.add("is-instant");
+      apply();
+      void indicator.offsetWidth; /* fixa a posição antes de religar a transição */
+      indicator.classList.remove("is-instant");
+      navIndicatorReady = true;
+    } else {
+      nav.classList.add("is-moving");
+      requestAnimationFrame(apply);
+      window.clearTimeout(positionNavIndicator._timer);
+      positionNavIndicator._timer = window.setTimeout(function () {
+        nav.classList.remove("is-moving");
+      }, 600);
+    }
+  }
+  function renderNav() {
+    const nav = document.getElementById("bottomnav");
+    if (!nav) return;
+    const items = navItems();
+    const signature = items.map(function (it) { return it.id; }).join(",");
+    if (nav.dataset.built !== signature) {
+      nav.innerHTML = '<span class="nav-indicator" aria-hidden="true"></span>' +
+        items.map(function (it) {
+          return '<button type="button" class="nav-item" data-act="tab" data-tab="' + it.id + '">' +
+            icon(it.icon) + '<span>' + it.label + '</span></button>';
+        }).join("");
+      nav.dataset.built = signature;
+      navIndicatorReady = false;
+    }
+    items.forEach(function (it) {
+      const btn = nav.querySelector('[data-tab="' + it.id + '"]');
+      if (!btn) return;
+      if (ui.tab === it.id) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    });
+    if (!navResizeBound) {
+      navResizeBound = true;
+      let resizeTimer = null;
+      window.addEventListener("resize", function () {
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(function () { positionNavIndicator(false); }, 60);
+      });
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () { positionNavIndicator(false); });
+      }
+    }
+    positionNavIndicator(navIndicatorReady);
+  }
   function headerInfo() {
     const c = cfg();
     if (ui.tab === "hoje") return { eyebrow: "", title: "" };
@@ -659,10 +733,7 @@
           (h.title ? '<strong>' + esc(h.title) + '</strong>' : '') + '</div>' +
         (h.back ? '' : '<span class="badge badge-brand">' + icon("shield") + ' Local</span>') +
       '</div>';
-    document.getElementById("bottomnav").innerHTML = navItems().map(function (it) {
-      return '<button type="button" class="nav-item" data-act="tab" data-tab="' + it.id + '"' +
-        (ui.tab === it.id ? ' aria-current="page"' : '') + '>' + icon(it.icon) + '<span>' + it.label + '</span></button>';
-    }).join("");
+    renderNav();
   }
   function footerNote() {
     const sig = cfg().giftSignature;
