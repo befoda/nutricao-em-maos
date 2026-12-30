@@ -1953,10 +1953,10 @@
           fieldHTML("professionalPhone", "Seu WhatsApp (para o paciente avisar)", c.professionalPhone, { type: "tel", hint: "Opcional. Entra no link de hábitos para o paciente te avisar após enviar." }) +
           '<div class="field"><span class="field-label">Tema</span><div class="theme-grid">' +
             CFG.themes.map(function (t) {
-              return '<button type="button" class="theme-option' + (t.kind === "3d" ? ' theme-option-3d' : '') + '" data-act="choose-theme" data-theme="' + esc(t.id) + '" aria-pressed="' + (c.defaultTheme === t.id) + '">' +
+              return '<button type="button" class="theme-option' + (t.kind === "dash" ? ' theme-option-dash' : '') + '" data-act="choose-theme" data-theme="' + esc(t.id) + '" aria-pressed="' + (c.defaultTheme === t.id) + '">' +
                 '<span class="swatch" style="background:' + esc(t.primary) + '"></span><span>' + esc(t.label) + '</span>' +
-                (t.kind === "3d" ? '<span class="theme-3d-badge">3D</span>' : '') + '</button>';
-            }).join("") + '</div><div class="small muted" style="margin-top:8px">Temas 3D têm profundidade, brilho e botões com relevo. A escolha vale na hora e fica salva neste aparelho.</div></div>' +
+                (t.kind === "dash" ? '<span class="theme-dash-badge">Novo</span>' : '') + '</button>';
+            }).join("") + '</div><div class="small muted" style="margin-top:8px">Tema inicial preservado. Os novos temas seguem as referências de dashboard que você mandou. A escolha vale na hora e fica salva neste aparelho.</div></div>' +
           '<button type="submit" class="btn btn-block">' + icon("check") + ' Salvar configurações</button>' +
         '</div></form>' +
       '<div class="card"><h3 style="margin-bottom:6px">Conta e sincronização</h3>' +

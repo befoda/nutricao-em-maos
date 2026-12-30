@@ -7,13 +7,15 @@ window.APP_CONFIG = {
   supabaseUrl: "https://qcdooflbskqfhtrdxrcl.supabase.co",
   supabaseAnonKey: "sb_publishable_BOx9kCG0TvRXzwYfqAhwkg_j93J_Qtk",
   themes: [
-    { id: "salvia", label: "Sálvia", primary: "#4A6F5B", accent: "#C98A5B" },
-    { id: "terracota", label: "Terracota", primary: "#9E563F", accent: "#D3A25B" },
-    { id: "sereno", label: "Azul Sereno", primary: "#3F6C88", accent: "#C58A63" },
-    { id: "lavanda", label: "Lavanda", primary: "#6A5790", accent: "#C48A6A" },
-    { id: "oliva", label: "Oliva", primary: "#5B6B3B", accent: "#C9935A" },
-    { id: "vidro3d", label: "Vidro 3D", kind: "3d", primary: "linear-gradient(145deg,#ffffff 0%,#bfe3ff 45%,#7fb7ff 100%)", accent: "#2563eb" },
-    { id: "neon3d", label: "Neon 3D", kind: "3d", primary: "linear-gradient(145deg,#22d3ee 0%,#818cf8 52%,#e879f9 100%)", accent: "#22d3ee" },
-    { id: "clay3d", label: "Clay 3D", kind: "3d", primary: "linear-gradient(145deg,#ffe3c2 0%,#ffb59e 52%,#ff8fab 100%)", accent: "#e4572e" }
+    { id: "salvia", label: "Inicial", primary: "linear-gradient(145deg,#ffffff 0%,#e9e9e7 55%,#111111 56%,#111111 100%)", accent: "#111111" },
+    { id: "finexy", label: "Finexy", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#f3f1ee 55%,#f04e23 56%,#ff7a45 100%)", accent: "#f04e23" },
+    { id: "noite-laranja", label: "Noite Laranja", kind: "dash", primary: "linear-gradient(145deg,#2b2b2b 0%,#111111 55%,#ff7a1a 56%,#ffb25e 100%)", accent: "#ff7a1a" },
+    { id: "dropify", label: "Dropify", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#e8e4fb 55%,#8b7cf6 56%,#b7aaff 100%)", accent: "#7c6cf0" },
+    { id: "wise", label: "Wise", kind: "dash", primary: "linear-gradient(145deg,#24242c 0%,#17171d 55%,#f5e663 56%,#fff59d 100%)", accent: "#f5e663" },
+    { id: "skillset", label: "Skillset", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#e8e8e8 55%,#3a3a3a 56%,#111111 100%)", accent: "#3a3a3a" },
+    { id: "webdesign", label: "Web Design", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#eeeeee 55%,#000000 56%,#555555 100%)", accent: "#000000" },
+    { id: "anjey", label: "Anjey", kind: "dash", primary: "linear-gradient(145deg,#fffaf0 0%,#eadfce 55%,#3b2418 56%,#a79bcf 100%)", accent: "#3b2418" },
+    { id: "pulsetrack", label: "PulseTrack", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#eef7df 55%,#b7e33c 56%,#d9ff70 100%)", accent: "#84cc16" },
+    { id: "fusion", label: "Fusion", kind: "dash", primary: "linear-gradient(145deg,#ffffff 0%,#fff1e8 55%,#ff6a1a 56%,#111111 100%)", accent: "#ff6a1a" }
   ]
 };
