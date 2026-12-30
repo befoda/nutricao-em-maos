@@ -1322,3 +1322,13 @@ body.ex-reordering .treino-ex-card:hover { transform: none; }
   .treino-ex-card .exercise-illustration { width: 42px; height: 42px; }
   .treino-ex-card .exercise-main { gap: 8px; }
 }
+
+
+/* v19 — fix ícones gigantes na busca de alimento (print 29/12 21:07).
+   Causa: .segmented button não tinha regra de tamanho para svg, então a
+   lupa e o microfone das abas herdavam o tamanho padrão enorme do SVG.
+   Ícones removidos das abas no JS; aqui o tamanho fica travado para
+   qualquer svg em botão/aba/avatar, nunca mais gigante. */
+.segmented button svg, .tab svg { width: 16px; height: 16px; flex: none; vertical-align: -3px; }
+.avatar svg { width: 20px; height: 20px; }
+.item-side > svg { width: 18px; height: 18px; flex: none; }
