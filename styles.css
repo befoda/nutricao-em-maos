@@ -2266,3 +2266,13 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
 }
+
+/* v45 anti-ghosting tablet: backdrop-filter + camadas animadas deixam
+   rastro/buracos ao rolar no Chrome Android. Em toque: tudo sólido. */
+@media (hover:none), (pointer:coarse){
+  *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;will-change:auto!important}
+  .scene .photo,.scene .halo,.scene .blob{display:none!important}
+  .motion-rise,.dash-results,.chart-wrap svg,.progress>span{animation:none!important}
+  .card,.panel,.stat,.treino-group-card,.treino-ex-card{content-visibility:visible!important}
+  html{overscroll-behavior-y:none}
+}
