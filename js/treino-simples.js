@@ -266,6 +266,7 @@ function dragHandleHTML(workoutId, sessionId, exercise, position, total, name) {
     '<circle cx="5" cy="19" r="1.8"/><circle cx="11" cy="19" r="1.8"/></svg></button>';
 }
 
+var TOUCH_LITE = !!(window.matchMedia && window.matchMedia('(hover: none), (pointer: coarse)').matches); /* v47 Redmi: SVG leve em toque */
 function exerciseIllustration(group) {
   // Redesign 29/12/2026: corpo frente/costas, músculo em preto sobre vidro claro.
   const highlight = {
@@ -282,11 +283,10 @@ function exerciseIllustration(group) {
   }[group] || "";
   const back = ({'Peitoral': 'front', 'Costas': 'back', 'Ombros': 'front', 'Bíceps': 'front', 'Tríceps': 'back', 'Pernas': 'front', 'Panturrilha': 'back', 'Glúteos': 'back', 'Abdominais': 'front', 'Antebraços': 'front'}[group] === "back");
   return '<svg class="exercise-illustration" viewBox="0 0 96 96" role="img" aria-label="Ilustração de ' + app.esc(group) + '">' +
-    '<rect class="illustration-backdrop" x="1" y="1" width="94" height="94" rx="22"/>' +
-    '<circle class="illustration-ring" cx="48" cy="48" r="41"/>' +
+    (TOUCH_LITE ? '' : '<rect class="illustration-backdrop" x="1" y="1" width="94" height="94" rx="22"/><circle class="illustration-ring" cx="48" cy="48" r="41"/>') +
     '<circle class="figure-head" cx="48" cy="11" r="6.5"/>' +
     '<path class="figure-body" d="M42 19 Q48 17 54 19 L58 21 Q63 23 64 28 L66 44 Q66.5 48 63.5 48.5 Q61 49 60.5 45 L59 34 L58 47 Q58 52 55 54 L56 66 L57.5 84 Q57.6 87 54.8 87 Q52.2 87 52 84 L49.5 62 Q48.7 58 48 58 Q47.3 58 46.5 62 L44 84 Q43.8 87 41.2 87 Q38.4 87 38.5 84 L40 66 L41 54 Q38 52 38 47 L37 34 L35.5 45 Q35 49 32.5 48.5 Q29.5 48 30 44 L32 28 Q33 23 38 21Z"/>' +
-    (back ? '<path class="figure-detail" d="M48 20 L48 52 M40 24 Q44 28 48 29 Q52 28 56 24"/>' : '<path class="figure-detail" d="M48 30 L48 52 M41 53 Q48 56 55 53"/>') +
+    (TOUCH_LITE ? '' : (back ? '<path class="figure-detail" d="M48 20 L48 52 M40 24 Q44 28 48 29 Q52 28 56 24"/>' : '<path class="figure-detail" d="M48 30 L48 52 M41 53 Q48 56 55 53"/>')) +
     highlight +
     '</svg>';
 }
@@ -456,7 +456,7 @@ const EXEC_POSES = {
   wristCurl: { equip: 'benchBar', cue: 'Antebraço apoiado: flexione só o punho, devagar.', a: [[44,30],[46,40],[50,62],[40,56],[34,66],[56,74],[57,90]], b: [[44,30],[46,40],[50,62],[40,56],[34,52],[56,74],[57,90]] },
   wristExt: { equip: 'benchBar', cue: 'Antebraço apoiado: estenda só o punho, devagar.', a: [[44,30],[46,40],[50,62],[40,56],[34,52],[56,74],[57,90]], b: [[44,30],[46,40],[50,62],[40,56],[34,66],[56,74],[57,90]] }
 };
-function execFigure(pose, equip, ox) {
+function execFigure(pose, equip, ox, lite) {
   const P = pose.map(function (p) { return [p[0] + ox, p[1]]; });
   const head = P[0], S = P[1], H = P[2], E = P[3], W = P[4], K = P[5], A = P[6];
   function line(a, b, cls) { return '<line class="' + cls + '" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>'; }
@@ -469,7 +469,7 @@ function execFigure(pose, equip, ox) {
   if (equip === 'cableLow') s += '<circle class="exec-pulley" cx="' + (ox + 90) + '" cy="86" r="3.4"/><line class="exec-cable" x1="' + (ox + 90) + '" y1="86" x2="' + A[0] + '" y2="' + A[1] + '"/>';
   // membros distantes (mais claros)
   const off = function (p) { return [p[0] + 5, p[1] + 1]; };
-  s += line(off(S), off(E), 'exec-limb-far') + line(off(E), off(W), 'exec-limb-far') + line(off(H), off(K), 'exec-limb-far') + line(off(K), off(A), 'exec-limb-far');
+  if (!lite) s += line(off(S), off(E), 'exec-limb-far') + line(off(E), off(W), 'exec-limb-far') + line(off(H), off(K), 'exec-limb-far') + line(off(K), off(A), 'exec-limb-far');
   s += line(S, H, 'exec-torso') + line(H, K, 'exec-limb') + line(K, A, 'exec-limb') + line(S, E, 'exec-limb') + line(E, W, 'exec-limb');
   s += '<circle class="exec-head" cx="' + head[0] + '" cy="' + head[1] + '" r="6"/>';
   if (equip === 'bar' || equip === 'benchBar') s += '<line class="exec-bar" x1="' + (W[0] - 13) + '" y1="' + W[1] + '" x2="' + (W[0] + 13) + '" y2="' + W[1] + '"/><rect class="exec-plate" x="' + (W[0] - 16) + '" y="' + (W[1] - 7) + '" width="4" height="14" rx="1.6"/><rect class="exec-plate" x="' + (W[0] + 12) + '" y="' + (W[1] - 7) + '" width="4" height="14" rx="1.6"/>';
@@ -482,9 +482,9 @@ function executionIllustration(exercise, mini) {
   const key = executionPatternFor(exercise);
   const d = EXEC_POSES[key] || EXEC_POSES.curl;
   return '<svg class="execution-illustration' + (mini ? ' execution-illustration-mini' : '') + '" viewBox="0 0 212 108" role="img" aria-label="Como executar: posição inicial e final">' +
-    '<rect class="illustration-backdrop" x="1" y="1" width="210" height="106" rx="18"/>' +
+    ((mini && TOUCH_LITE) ? '' : '<rect class="illustration-backdrop" x="1" y="1" width="210" height="106" rx="18"/>') +
     '<line class="exec-ground" x1="8" y1="93" x2="96" y2="93"/><line class="exec-ground" x1="116" y1="93" x2="204" y2="93"/>' +
-    execFigure(d.a, d.equip, 0) + execFigure(d.b, d.equip, 108) +
+    execFigure(d.a, d.equip, 0, mini && TOUCH_LITE) + execFigure(d.b, d.equip, 108, mini && TOUCH_LITE) +
     '<path class="exec-arrow" d="M99 50 L110 50 M105 44 L111 50 L105 56"/>' +
     '<text class="anat-label" x="52" y="104" text-anchor="middle">INÍCIO</text><text class="anat-label" x="160" y="104" text-anchor="middle">FIM</text></svg>';
 }

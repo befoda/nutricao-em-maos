@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   try {
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia && (window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.matchMedia("(hover: none), (pointer: coarse)").matches)) return; /* v46: tablet sem reflow forçado */
     var view = document.getElementById("view");
     if (!view || typeof MutationObserver !== "function") return;
 
@@ -22,7 +22,7 @@
     function animateEntrance() {
       var targets = view.querySelectorAll(
         ".hero-greeting, .dash-ask, .dash-shortcuts, .section-head, " +
-        ".stat, .dash-panel, .card, .menu-card, .treino-chip-card, " +
+        ".stat, .dash-panel, .card, .menu-card, " +
         ".treino-ex-card, .ghost-empty, .treino-empty"
       );
       var count = Math.min(targets.length, 14);
