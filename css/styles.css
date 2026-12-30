@@ -1710,3 +1710,8 @@ html[data-theme="neon3d"] .stat.warn .stat-head svg { color: #fcd34d; }
   .ring-wrap, .ring { width: 96px; height: 96px; }
   .seg-bar { gap: 3px; }
 }
+
+/* v27: barras de macros do plano segmentadas (ticks) */
+.card-tint .seg-bar { gap: 3px; }
+.card-tint .seg-tick { height: 9px; border-radius: 2px; }
+@media (max-width: 600px) { .card-tint .seg-bar { gap: 2px; } .card-tint .seg-tick { height: 8px; } }
