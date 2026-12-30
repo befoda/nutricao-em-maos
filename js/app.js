@@ -24,7 +24,7 @@
     patientSearch: "", foodSearch: "", dashQuick: "", foodTab: "buscar", phraseText: "", parsedItems: [],
     evoMetric: "peso", notesPatientId: null, shoppingPlanId: null, foodSource: "local", usdaApiKey: "",
     foodRemoteResults: [], foodRemoteLoading: false, foodRemoteError: "", foodRemoteQuery: "", foodRequestToken: 0,
-    modalStack: [], recognition: null, shoppingDays: 1, checkinPatientId: null, habitSyncing: false, habitLastSync: 0,
+    modalStack: [], recognition: null, shoppingDays: 1, checkinPatientId: null, habitSyncing: false, habitLastSync: 0, portalData: null, portalLoading: false, portalSessionId: null,
     diaryShowAll: false, diaryFilter: "", dashPatientId: null
   };
 
@@ -217,7 +217,7 @@
   function normalizeState(parsed) {
     if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.patients)) return null;
     parsed.patients = parsed.patients.filter(function (p) { return p && typeof p === "object" && p.id && p.name; });
-    ["appointments", "plans", "notes", "evolutions", "checkins", "packages", "payments", "recipes", "planTemplates"].forEach(function (k) {
+    ["appointments", "plans", "notes", "evolutions", "checkins", "packages", "payments", "recipes", "planTemplates", "workoutLogs"].forEach(function (k) {
       if (!Array.isArray(parsed[k])) parsed[k] = [];
     });
     if (!parsed.config || typeof parsed.config !== "object") parsed.config = {};
@@ -226,7 +226,7 @@
     repairTacoFoods(parsed.customFoods);
     if (!Array.isArray(parsed.workouts)) parsed.workouts = [];
     if (!Array.isArray(parsed.customExercises)) parsed.customExercises = [];
-    ["appointments","notes","evolutions","checkins","packages","payments","recipes","planTemplates","customFoods","customExercises"].forEach(function (k) {
+    ["appointments","notes","evolutions","checkins","packages","payments","recipes","planTemplates","customFoods","customExercises","workoutLogs"].forEach(function (k) {
       parsed[k] = parsed[k].filter(function (x) { return x && typeof x === "object"; });
     });
     parsed.plans = parsed.plans.filter(function (pl) { return pl && typeof pl === "object"; });
@@ -1979,7 +1979,7 @@
       '<div class="small muted">Resumo dos últimos 7 dias de ' + esc(p.name) + '</div></div>' +
       '<button type="button" class="btn btn-sm" data-act="new-checkin" data-id="' + esc(p.id) + '">' + icon("plus") + ' Check-in de hoje</button></div>' +
       '<div class="card card-tint" style="margin-bottom:14px"><div class="row-between"><div><strong>Paciente preenche e envia</strong>' +
-      '<div class="small muted" style="margin-top:4px">Mande o link: ele cria a conta dele no Supabase, preenche os hábitos e a resposta cai aqui.</div></div>' +
+      '<div class="small muted" style="margin-top:4px">Mande o link: ele cria a conta dele, vê hábitos + treino prescrito, registra kg/reps por série com check e tudo cai aqui.</div></div>' +
       '<div class="row"><button type="button" class="btn btn-sm btn-secondary" data-act="import-habit-submissions" data-id="' + esc(p.id) + '">Importar respostas</button>' +
       '<button type="button" class="btn btn-sm" data-act="share-habit-link" data-id="' + esc(p.id) + '">Enviar link</button></div></div></div>' +
       '<select aria-label="Paciente" id="checkin-patient-sel" data-act="switch-checkin-patient">' +
@@ -1999,6 +1999,12 @@
         '<div class="item-sub">' + [c.water ? n(c.water, 1) + ' L de água' : '', c.sleep ? n(c.sleep, 1) + ' h de sono' : '', c.hunger ? 'fome ' + c.hunger + '/5' : '', c.note || ''].filter(Boolean).map(esc).join(' · ') + '</div></div>' +
         '<button type="button" class="icon-btn" data-act="delete-checkin" data-id="' + esc(c.id) + '" aria-label="Excluir check-in">' + icon("trash") + '</button></div>';
     }).join("") + '</div>';
+    const wlogs = (state.workoutLogs || []).filter(function (x) { return x.patientId === p.id; })
+      .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 20);
+    if (wlogs.length) html += '<div class="card" style="margin-top:14px"><strong>Cargas registradas pelo aluno</strong>' + wlogs.map(function (x) {
+      const sets = (Array.isArray(x.sets) ? x.sets : []).map(function (st) { return (st.done ? '✓ ' : '') + (st.kg == null ? '—' : st.kg) + 'kg×' + (st.reps == null ? '—' : st.reps); }).join(' · ');
+      return '<div class="list-item"><div class="avatar">' + esc(dateShort(x.date)) + '</div><div class="item-main"><div class="item-title">' + esc(x.exerciseName || 'Exercício') + (x.completed ? ' · fechado' : '') + '</div><div class="item-sub">' + esc(sets) + '</div></div></div>';
+    }).join('') + '</div>';
     return html + '</div>';
   }
   function openCheckinForm(patientId) {
@@ -2075,6 +2081,18 @@
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
     return Array.from(new Uint8Array(digest)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
   }
+  function workoutSnapshotForPatient(patientId) {
+    return (state.workouts || []).filter(function (w) { return w && w.patientId === patientId; }).slice(0, 8).map(function (w) {
+      return { id: String(w.id || ""), name: String(w.name || "Treino").slice(0, 80), goal: String(w.goal || "").slice(0, 80), notes: String(w.notes || "").slice(0, 500),
+        sessions: (Array.isArray(w.sessions) ? w.sessions : []).slice(0, 12).map(function (sess) {
+          return { id: String(sess.id || ""), name: String(sess.name || "Sessão").slice(0, 80),
+            exercises: (Array.isArray(sess.exercises) ? sess.exercises : []).slice(0, 40).map(function (e) {
+              return { id: String(e.id || ""), name: String(e.name || "Exercício").slice(0, 100), sets: Math.min(12, Math.max(1, parseInt(e.sets, 10) || 3)),
+                reps: String(e.reps || "").slice(0, 30), load: String(e.load || "").slice(0, 30), rest: String(e.rest || e.descanso || "").slice(0, 30), notes: String(e.notes || "").slice(0, 300) };
+            }) };
+        }) };
+    });
+  }
   async function createHabitInvite(patient) {
     const token = randomToken();
     const tokenHash = await sha256Hex(token);
@@ -2087,7 +2105,8 @@
         patient_name: patient.name,
         token_hash: tokenHash,
         expires_at: expires,
-        active: true
+        active: true,
+        workout_snapshot: workoutSnapshotForPatient(patient.id)
       })
     });
     // owner_id é preenchido por default auth.uid() no banco.
@@ -2105,11 +2124,11 @@
     if (!p) { toast("Cadastre um paciente primeiro.", true); return; }
     const logged = !!(window.NutriCloud && window.NutriCloud.isLoggedIn());
     const body = '<div class="stack" style="gap:12px">' +
-      '<p class="small muted" style="margin:0">O paciente abre o link, cria a própria conta pelo mesmo processo do Supabase (e-mail e senha), preenche os hábitos e envia. A resposta cai aqui no acompanhamento. Ele não vê seus outros pacientes nem seus dados.</p>' +
+      '<p class="small muted" style="margin:0">O paciente abre o link, cria a própria conta pelo mesmo processo do Supabase (e-mail e senha), preenche os hábitos, vê o treino prescrito, registra kg/reps por série com check e envia. Hábitos e cargas caem aqui no acompanhamento. Ele não vê seus outros pacientes nem seus dados.</p>' +
       (logged ? '' : '<div class="info-box">' + icon("info") + '<div>Antes, entre na sua conta em <strong>Configurações → Conta e sincronização</strong>. Se ainda não tem conta, toque em “Criar conta” lá.</div></div>') +
       '<div id="habit-link-box"></div>' +
       '<div class="small muted">Link válido por 90 dias. Gerar outro link não apaga o anterior; use “Revogar links” se precisar cortar o acesso.</div></div>';
-    openModal("Hábitos do paciente · " + p.name, body,
+    openModal("Portal do aluno · " + p.name, body,
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Fechar</button>' +
       '<button type="button" class="btn btn-ghost" data-act="revoke-habit-links" data-id="' + esc(p.id) + '">Revogar links</button>' +
       '<button type="button" class="btn" data-act="create-habit-link" data-id="' + esc(p.id) + '"' + (logged ? '' : ' disabled') + '>Gerar link</button>');
@@ -2153,6 +2172,22 @@
           changed++;
         }
       });
+      try {
+        const wq = "/rest/v1/patient_workout_logs?select=patient_id,workout_id,session_id,exercise_id,exercise_name,log_date,sets,completed,created_at,updated_at" +
+          (patientId ? "&patient_id=eq." + encodeURIComponent(patientId) : "") + "&order=log_date.desc&limit=1000";
+        const wr = await supabaseRest(wq, { method: "GET" });
+        const wrows = Array.isArray(wr.body) ? wr.body : [];
+        state.workoutLogs = state.workoutLogs || [];
+        wrows.forEach(function (r) {
+          if (!getPatient(r.patient_id) || !r.log_date || !r.exercise_id) return;
+          const data = { patientId: r.patient_id, workoutId: r.workout_id || "", sessionId: r.session_id || "", exerciseId: r.exercise_id,
+            exerciseName: String(r.exercise_name || "Exercício").slice(0, 100), date: r.log_date,
+            sets: Array.isArray(r.sets) ? r.sets.slice(0, 12) : [], completed: !!r.completed, source: "paciente" };
+          const ex = state.workoutLogs.find(function (x) { return x.patientId === data.patientId && x.date === data.date && x.exerciseId === data.exerciseId; });
+          if (ex) { const b = JSON.stringify(ex); Object.assign(ex, data); if (JSON.stringify(ex) !== b) changed++; }
+          else { state.workoutLogs.push(Object.assign({ id: uid("wlog") }, data)); changed++; }
+        });
+      } catch (e2) { /* SQL v53 ainda não rodado: hábitos seguem importando */ }
       ui.habitLastSync = Date.now();
       if (changed) { saveState(); render(); }
       if (!silent) toast(changed ? changed + " resposta(s) do paciente importada(s)." : "Nenhuma resposta nova do paciente.");
@@ -2176,6 +2211,129 @@
       '<span class="habit-q-hint">' + esc(hint) + '</span></div>' +
       '<div class="habit-scale" role="radiogroup" aria-label="' + esc(label) + '">' + opts + '</div>' +
       '<div class="field-error">Escolha de 1 a 5.</div></div>';
+  }
+  // ---------- Portal do aluno gamificado (v53): hábitos + treino com check ----------
+  function portalDraftKey(invite) { return "nutrios-portal-draft-" + String(invite.patientName || "aluno") + "-" + todayISO(); }
+  async function loadPatientPortal(invite) {
+    if (ui.portalLoading || ui.portalData) return;
+    ui.portalLoading = true;
+    try {
+      const r = await supabaseRest("/rest/v1/rpc/get_patient_portal", { method: "POST", body: JSON.stringify({ p_token: invite.token }) });
+      ui.portalData = (r.body && typeof r.body === "object") ? r.body : { workouts: [], habits: [], logs: [] };
+    } catch (e) {
+      ui.portalData = { workouts: [], habits: [], logs: [], error: e.message || "Não foi possível carregar seu treino." };
+    } finally { ui.portalLoading = false; renderPatientHabits(invite); }
+  }
+  function portalStreak(habits) {
+    const days = {};
+    (habits || []).forEach(function (h) { if (h && h.checkin_date) days[h.checkin_date] = true; });
+    let streak = 0; const d = new Date(); d.setHours(12,0,0,0);
+    if (!days[d.toISOString().slice(0,10)]) d.setDate(d.getDate() - 1);
+    while (days[d.toISOString().slice(0,10)]) { streak++; d.setDate(d.getDate() - 1); }
+    return streak;
+  }
+  function portalGameHTML(invite) {
+    const data = ui.portalData || { habits: [], logs: [] };
+    const habits = Array.isArray(data.habits) ? data.habits : [];
+    const logs = Array.isArray(data.logs) ? data.logs : [];
+    let doneSets = 0, doneEx = 0;
+    logs.forEach(function (l) { (Array.isArray(l.sets) ? l.sets : []).forEach(function (st) { if (st && st.done) doneSets++; }); if (l.completed) doneEx++; });
+    const xp = habits.length * 20 + doneSets * 5 + doneEx * 15;
+    const level = Math.floor(xp / 200) + 1;
+    const pct = Math.min(100, Math.round(((xp % 200) / 200) * 100));
+    const streak = portalStreak(habits);
+    const week = [];
+    for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const iso = d.toISOString().slice(0,10);
+      week.push(habits.some(function (h) { return h.checkin_date === iso; })); }
+    const ticks = week.map(function (on) { return '<span class="portal-tick' + (on ? ' on' : '') + '"></span>'; }).join("");
+    const reminder = (function () { try { return localStorage.getItem("nutrios-portal-reminder") || "19:00"; } catch (e) { return "19:00"; } })();
+    return '<section class="portal-game" aria-label="Seu progresso">' +
+      '<div class="portal-level"><div><span class="eyebrow">Nível ' + level + '</span><strong>' + xp + ' XP</strong><small>' + (200 - (xp % 200)) + ' XP pro próximo nível</small></div>' +
+      '<div class="portal-ring" style="--pct:' + pct + '"><span>' + pct + '%</span></div></div>' +
+      '<div class="portal-stats"><div><strong>' + streak + '</strong><small>dia(s) de sequência</small></div>' +
+      '<div><strong>' + habits.length + '</strong><small>check-ins</small></div>' +
+      '<div><strong>' + doneEx + '</strong><small>exercícios fechados</small></div></div>' +
+      '<div class="portal-week"><span>Últimos 7 dias</span><div class="portal-ticks">' + ticks + '</div></div>' +
+      '<div class="portal-reminder"><label>Lembrete diário <input type="time" id="portal-reminder-time" value="' + esc(reminder) + '"></label>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-act="portal-reminder">Ativar lembrete</button>' +
+      '<small>Notificação neste aparelho com o app instalado/aberto. Sem spam: 1 por dia.</small></div></section>';
+  }
+  function previousLogFor(exerciseId) {
+    const logs = (ui.portalData && Array.isArray(ui.portalData.logs)) ? ui.portalData.logs : [];
+    return logs.filter(function (l) { return l.exercise_id === exerciseId && String(l.log_date) < todayISO(); })
+      .sort(function (a, b) { return String(b.log_date).localeCompare(String(a.log_date)); })[0] || null;
+  }
+  function numFromText(v) { const m = String(v || "").replace(",", ".").match(/\d+(\.\d+)?/); return m ? m[0] : ""; }
+  function portalWorkoutHTML(invite) {
+    if (ui.portalLoading || !ui.portalData) return '<section class="portal-workout"><h3>Seu treino</h3><p class="small muted">Carregando exercícios...</p></section>';
+    const workouts = Array.isArray(ui.portalData.workouts) ? ui.portalData.workouts : [];
+    if (ui.portalData.error) return '<section class="portal-workout"><h3>Seu treino</h3><p class="small muted">' + esc(ui.portalData.error) + ' Peça um link novo ao seu profissional se o treino não aparecer.</p></section>';
+    if (!workouts.length) return '<section class="portal-workout"><h3>Seu treino</h3><p class="small muted">Nenhum treino prescrito neste link ainda. Quando ' + esc(invite.professionalName) + ' gerar um link novo com seu treino, ele aparece aqui.</p></section>';
+    const w = workouts[0];
+    const sessions = Array.isArray(w.sessions) ? w.sessions : [];
+    if (!ui.portalSessionId || !sessions.some(function (x) { return x.id === ui.portalSessionId; })) ui.portalSessionId = sessions.length ? sessions[0].id : null;
+    const sess = sessions.find(function (x) { return x.id === ui.portalSessionId; }) || sessions[0] || { exercises: [] };
+    let draft = {};
+    try { draft = JSON.parse(localStorage.getItem(portalDraftKey(invite)) || "{}") || {}; } catch (e) { draft = {}; }
+    const chips = sessions.map(function (x) {
+      return '<button type="button" class="portal-chip' + (x.id === sess.id ? ' on' : '') + '" data-act="portal-session" data-id="' + esc(x.id) + '">' + esc(x.name) + '</button>';
+    }).join("");
+    const cards = (sess.exercises || []).map(function (e) {
+      const prev = previousLogFor(e.id);
+      const prevSets = prev && Array.isArray(prev.sets) ? prev.sets : [];
+      const prevTxt = prev ? prevSets.filter(function (st) { return st && st.done; }).map(function (st) { return (st.kg || "—") + "kg×" + (st.reps || "—"); }).join(" · ") : "";
+      const total = Math.min(12, Math.max(1, parseInt(e.sets, 10) || 3));
+      let rows = "";
+      for (let i = 0; i < total; i++) {
+        const p = prevSets[i] || {};
+        const d = (draft[e.id] && draft[e.id][i]) || {};
+        const kg = d.kg != null ? d.kg : (p.kg != null ? p.kg : numFromText(e.load));
+        const reps = d.reps != null ? d.reps : (p.reps != null ? p.reps : numFromText(e.reps));
+        const done = !!d.done;
+        rows += '<div class="portal-set" data-exercise="' + esc(e.id) + '" data-index="' + i + '">' +
+          '<span class="portal-set-n">' + (i + 1) + '</span>' +
+          '<span class="portal-prev">' + (p.kg != null || p.reps != null ? esc((p.kg || "—") + "×" + (p.reps || "—")) : "—") + '</span>' +
+          '<label><span>kg</span><input inputmode="decimal" type="number" min="0" max="1000" step="0.5" value="' + esc(kg) + '" data-portal-kg aria-label="Peso série ' + (i + 1) + '"></label>' +
+          '<label><span>reps</span><input inputmode="numeric" type="number" min="0" max="200" step="1" value="' + esc(reps) + '" data-portal-reps aria-label="Repetições série ' + (i + 1) + '"></label>' +
+          '<button type="button" class="portal-check' + (done ? ' on' : '') + '" data-act="portal-check" aria-pressed="' + done + '" aria-label="Marcar série ' + (i + 1) + ' feita">' + icon("check") + '</button></div>';
+      }
+      return '<article class="portal-ex" data-portal-exercise="' + esc(e.id) + '" data-workout="' + esc(w.id) + '" data-session="' + esc(sess.id) + '" data-name="' + esc(e.name) + '">' +
+        '<header><div><strong>' + esc(e.name) + '</strong><small>' + total + '×' + esc(e.reps || "—") + (e.load ? ' · prescrito ' + esc(e.load) : '') + (e.rest ? ' · descanso ' + esc(e.rest) : '') + '</small>' +
+        (prevTxt ? '<small class="portal-prev-line">Anterior (' + esc(dateBR(prev.log_date)) + '): ' + esc(prevTxt) + '</small>' : '<small class="portal-prev-line">Primeira vez registrada aqui</small>') +
+        (e.notes ? '<small>' + esc(e.notes) + '</small>' : '') + '</div><span class="portal-ex-done">' + icon("check") + '</span></header>' +
+        '<div class="portal-set-head"><span>Série</span><span>Anterior</span><span>Peso</span><span>Reps</span><span>Feito</span></div>' + rows + '</article>';
+    }).join("");
+    return '<section class="portal-workout"><div class="portal-workout-head"><div><span class="eyebrow">Treino de hoje</span><h3>' + esc(w.name) + '</h3></div>' +
+      '<strong id="portal-progress">0%</strong></div><div class="portal-chips">' + chips + '</div>' +
+      '<div class="portal-bar"><span id="portal-bar-fill"></span></div>' + cards +
+      '<button type="button" class="btn btn-block" data-act="portal-save-workout">Salvar treino e ganhar XP</button>' +
+      '<div id="portal-workout-result" class="small muted habit-result">Marque o check de cada série. O exercício acende quando fechar todas.</div></section>';
+  }
+  function portalCollectDraft(invite) {
+    const draft = {};
+    document.querySelectorAll("[data-portal-exercise]").forEach(function (card) {
+      const id = card.dataset.portalExercise; draft[id] = [];
+      card.querySelectorAll(".portal-set").forEach(function (row) {
+        draft[id].push({ kg: row.querySelector("[data-portal-kg]").value, reps: row.querySelector("[data-portal-reps]").value,
+          done: row.querySelector(".portal-check").classList.contains("on") });
+      });
+    });
+    try { localStorage.setItem(portalDraftKey(invite), JSON.stringify(draft)); } catch (e) {}
+    return draft;
+  }
+  function portalRefreshProgress() {
+    let total = 0, done = 0;
+    document.querySelectorAll("[data-portal-exercise]").forEach(function (card) {
+      const checks = card.querySelectorAll(".portal-check");
+      const on = card.querySelectorAll(".portal-check.on").length;
+      total += checks.length; done += on;
+      card.classList.toggle("done", checks.length > 0 && on === checks.length);
+    });
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    const label = document.getElementById("portal-progress"); if (label) label.textContent = pct + "%";
+    const fill = document.getElementById("portal-bar-fill"); if (fill) fill.style.width = pct + "%";
+    const trained = document.querySelector('input[name="trained"]'); if (trained && done > 0) trained.checked = true;
+    return { total: total, done: done, pct: pct };
   }
   function patientHabitHTML(invite) {
     const logged = !!(window.NutriCloud && window.NutriCloud.isLoggedIn());
@@ -2204,7 +2362,7 @@
     }
     return '<div class="section patient-habits"><div class="card stack habit-card">' + head +
       '<div><h2 style="margin:6px 0">Como foi seu dia, ' + esc(first) + '?</h2>' +
-      '<p class="small muted" style="margin:0">Toque nas opções, sem pensar muito. Vale o dia real, não o dia perfeito.</p></div>' +
+      '<p class="small muted" style="margin:0">Toque nas opções, sem pensar muito. Vale o dia real, não o dia perfeito.</p></div>' + portalGameHTML(invite) +
       '<form data-form="patient-habit-checkin" class="stack habit-form" style="gap:10px">' +
       fieldHTML("date", "Dia", todayISO(), { type: "date" }) +
       habitScaleHTML("adherence", "Seguiu o plano?", "1 = nada · 5 = tudo", ["Nada", "Pouco", "Metade", "Quase", "Tudo"], 4) +
@@ -2219,12 +2377,14 @@
       fieldHTML("note", "Quer contar alguma coisa? (opcional)", "", { type: "textarea", placeholder: "Ex.: troquei o jantar, viajei, senti fome à noite..." }) +
       '<div class="habit-submit"><button type="submit" class="btn btn-block">Enviar para acompanhamento</button>' +
       '<div id="patient-habit-result" class="small muted habit-result">Depois de enviar, ' + esc(invite.professionalName) + ' já vê no acompanhamento.</div></div>' +
-      '</form>' + privacy + '</div></div>';
+      '</form>' + portalWorkoutHTML(invite) + privacy + '</div></div>';
   }
   function renderPatientHabits(invite) {
     document.getElementById("topbar").innerHTML = '<div class="topbar-row"><div class="topbar-title"><span class="eyebrow">nutriOS</span><strong>Acompanhamento de hábitos</strong></div></div>';
     document.getElementById("bottomnav").innerHTML = "";
     document.getElementById("view").innerHTML = patientHabitHTML(invite);
+    portalRefreshProgress();
+    if (window.NutriCloud && window.NutriCloud.isLoggedIn() && !ui.portalData && !ui.portalLoading) loadPatientPortal(invite);
   }
 
   function waPhone(patient) {
@@ -4101,6 +4261,53 @@
       }, { danger: true, okLabel: "Excluir modelo" });
     },
     "new-checkin": function (el) { openCheckinForm(el.dataset.id); },
+    "portal-session": function (el) { const inv = habitInviteFromHash(); ui.portalSessionId = el.dataset.id; if (inv) { portalCollectDraft(inv); renderPatientHabits(inv); } },
+    "portal-check": function (el) { const inv = habitInviteFromHash(); const on = !el.classList.contains("on"); el.classList.toggle("on", on); el.setAttribute("aria-pressed", String(on)); portalRefreshProgress(); if (inv) portalCollectDraft(inv); if (navigator.vibrate) navigator.vibrate(on ? 25 : 10); },
+    "portal-reminder": async function () {
+      const input = document.getElementById("portal-reminder-time");
+      const time = input && input.value ? input.value : "19:00";
+      try { localStorage.setItem("nutrios-portal-reminder", time); } catch (e) {}
+      if (!("Notification" in window)) { toast("Este navegador não suporta notificações. Lembrete salvo para quando abrir o app.", true); return; }
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") { toast("Notificação não autorizada. Você pode ativar nas permissões do navegador.", true); return; }
+      toast("Lembrete diário às " + time + " ativado neste aparelho.");
+      if (!window.__nutriosReminderTimer) window.__nutriosReminderTimer = setInterval(function () {
+        const t = localStorage.getItem("nutrios-portal-reminder") || "19:00";
+        const now = new Date(); const hhmm = String(now.getHours()).padStart(2,"0") + ":" + String(now.getMinutes()).padStart(2,"0");
+        const key = "nutrios-portal-reminded-" + now.toISOString().slice(0,10);
+        if (hhmm === t && !localStorage.getItem(key)) { localStorage.setItem(key, "1");
+          if (navigator.serviceWorker && navigator.serviceWorker.ready) navigator.serviceWorker.ready.then(function (reg) { reg.showNotification("nutriOS · seu check-in", { body: "Registre hábitos e treino de hoje. Leva 1 minuto." }); }).catch(function () { new Notification("nutriOS · seu check-in", { body: "Registre hábitos e treino de hoje." }); });
+          else new Notification("nutriOS · seu check-in", { body: "Registre hábitos e treino de hoje." });
+        }
+      }, 30000);
+    },
+    "portal-save-workout": async function (el) {
+      const inv = habitInviteFromHash(); if (!inv) return;
+      portalCollectDraft(inv);
+      const cards = Array.from(document.querySelectorAll("[data-portal-exercise]"));
+      const payloads = cards.map(function (card) {
+        const sets = Array.from(card.querySelectorAll(".portal-set")).map(function (row) {
+          return { kg: row.querySelector("[data-portal-kg]").value === "" ? null : Number(row.querySelector("[data-portal-kg]").value),
+            reps: row.querySelector("[data-portal-reps]").value === "" ? null : Number(row.querySelector("[data-portal-reps]").value),
+            done: row.querySelector(".portal-check").classList.contains("on") };
+        });
+        return { card: card, sets: sets, completed: sets.length > 0 && sets.every(function (x) { return x.done; }) };
+      }).filter(function (x) { return x.sets.some(function (st) { return st.done || st.kg != null || st.reps != null; }); });
+      if (!payloads.length) { toast("Marque pelo menos uma série ou informe kg/reps.", true); return; }
+      el.disabled = true; el.textContent = "Salvando treino...";
+      try {
+        for (const x of payloads) {
+          await supabaseRest("/rest/v1/rpc/submit_workout_log", { method: "POST", body: JSON.stringify({
+            p_token: inv.token, p_date: todayISO(), p_workout_id: x.card.dataset.workout || "", p_session_id: x.card.dataset.session || "",
+            p_exercise_id: x.card.dataset.portalExercise, p_exercise_name: x.card.dataset.name || "Exercício", p_sets: x.sets }) });
+        }
+        const prog = portalRefreshProgress();
+        const result = document.getElementById("portal-workout-result");
+        if (result) { result.classList.add("habit-result-ok"); result.innerHTML = "<strong>Treino salvo. +" + (prog.done * 5) + " XP pelas séries marcadas.</strong> Seu profissional já pode ver as cargas."; }
+        ui.portalData = null; toast("Treino salvo.");
+      } catch (e) { toast(e.message || "Não foi possível salvar o treino.", true); }
+      finally { el.disabled = false; el.textContent = "Salvar treino e ganhar XP"; }
+    },
     "share-habit-link": function (el) { openHabitShare(el.dataset.id); },
     "import-habit-submissions": function (el) { importHabitSubmissions(el.dataset.id, false); },
     "create-habit-link": async function (el) {
@@ -4129,7 +4336,7 @@
       const input = document.getElementById("habit-link-input");
       if (!p || !input) return;
       const first = String(p.name || "").split(" ")[0];
-      openWhatsAppTo(p, "Olá, " + first + "! Este é seu link de acompanhamento de hábitos: " + input.value + "\n\nAbre, cria sua conta com e-mail e senha, preenche como foi seu dia e toca em enviar. Leva menos de um minuto. — " + cfg().professionalName);
+      openWhatsAppTo(p, "Olá, " + first + "! Este é seu portal de acompanhamento (hábitos + treino): " + input.value + "\n\nAbre, cria sua conta com e-mail e senha, preenche como foi seu dia, registra as cargas do treino série a série e toca em enviar. — " + cfg().professionalName);
     },
     "revoke-habit-links": function (el) {
       const p = getPatient(el.dataset.id);
