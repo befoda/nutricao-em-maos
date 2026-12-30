@@ -493,7 +493,11 @@
         (opts.step ? ' step="' + opts.step + '"' : '') +
         (opts.min != null ? ' min="' + opts.min + '"' : '') +
         (opts.max != null ? ' max="' + opts.max + '"' : '') +
-        (opts.placeholder ? ' placeholder="' + esc(opts.placeholder) + '"' : '') + '>';
+        (opts.placeholder ? ' placeholder="' + esc(opts.placeholder) + '"' : '') +
+        (opts.inputmode ? ' inputmode="' + esc(opts.inputmode) + '"' : '') +
+        (opts.pattern ? ' pattern="' + esc(opts.pattern) + '"' : '') +
+        (opts.autocomplete ? ' autocomplete="' + esc(opts.autocomplete) + '"' : '') +
+        (opts.maxlength ? ' maxlength="' + opts.maxlength + '"' : '') + '>';
     }
     return '<div class="field" data-field="' + name + '"><label for="f-' + name + '">' + esc(label) + '</label>' + input +
       (opts.hint ? '<div class="field-hint">' + esc(opts.hint) + '</div>' : '') +
@@ -2485,7 +2489,7 @@
     const body = '<div class="stack"><p class="small muted">' + (rec ? "PIN ativo neste aparelho. Você pode alterá-lo ou desativá-lo." : "Defina um PIN numérico (4 a 8 dígitos) para exigir ao abrir o app neste navegador.") + '</p>' +
       '<div class="info-box">' + icon("shield") + '<div class="small">O PIN é guardado apenas como hash neste navegador. Se esquecer, só será possível desbloquear importando um backup em outro navegador (não substitui a senha do celular).</div></div>' +
       '<form data-form="pin" class="stack">' +
-        fieldHTML("pin", rec ? "Novo PIN (4–8 dígitos)" : "PIN (4–8 dígitos)", "", { type: "password", placeholder: "Ex.: 1234" }) +
+        fieldHTML("pin", rec ? "Novo PIN (4–8 dígitos)" : "PIN (4–8 dígitos)", "", { type: "password", placeholder: "Ex.: 1234", inputmode: "numeric", pattern: "[0-9]*", autocomplete: "off", maxlength: 8 }) +
         '<label class="check-chip" style="width:100%;justify-content:flex-start"><input type="checkbox" name="pinNow" style="width:20px;height:20px;accent-color:var(--brand)"> Exigir PIN agora ao abrir o app</label>' +
       '</form></div>';
     const extra = rec ? '<button type="button" class="btn btn-danger" data-act="remove-pin">Remover PIN</button>' : '';
@@ -2506,7 +2510,7 @@
     }
     overlay.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="App bloqueado"><div class="modal-head"><h2>App bloqueado</h2></div>' +
       '<div class="modal-body"><form id="form-unlock" class="stack" data-form="unlock">' +
-      fieldHTML("unlockPin", "Digite seu PIN", "", { type: "password", placeholder: "••••" }) +
+      fieldHTML("unlockPin", "Digite seu PIN", "", { type: "password", placeholder: "••••", inputmode: "numeric", pattern: "[0-9]*", autocomplete: "one-time-code", maxlength: 8 }) +
       '<div class="small muted">Os dados estão protegidos por PIN local neste navegador.</div></form></div>' +
       '<div class="modal-foot"><button type="submit" form="form-unlock" class="btn">Desbloquear</button></div></div>';
     const inp = overlay.querySelector("input");
