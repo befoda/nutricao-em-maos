@@ -24,7 +24,8 @@
     patientSearch: "", foodSearch: "", dashQuick: "", foodTab: "buscar", phraseText: "", parsedItems: [],
     evoMetric: "peso", notesPatientId: null, shoppingPlanId: null, foodSource: "local", usdaApiKey: "",
     foodRemoteResults: [], foodRemoteLoading: false, foodRemoteError: "", foodRemoteQuery: "", foodRequestToken: 0,
-    modalStack: [], recognition: null, checkinPatientId: null, habitSyncing: false, habitLastSync: 0
+    modalStack: [], recognition: null, shoppingDays: 1, checkinPatientId: null, habitSyncing: false, habitLastSync: 0,
+    diaryShowAll: false, diaryFilter: "", dashPatientId: null
   };
 
   function esc(v) {
@@ -45,7 +46,16 @@
     return x.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
   }
   function money(v) {
-    return Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const x = Number(v);
+    return (isFinite(x) ? x : 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+  function numOr(v, fallback) { const x = Number(v); return isFinite(x) ? x : (fallback || 0); }
+  function weightText(v) { return Number(v) > 0 ? n(v, 1) + " kg" : "—"; }
+  function snapshotState(reason) {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) localStorage.setItem(STORAGE_KEY + "_snapshot", JSON.stringify({ at: new Date().toISOString(), reason: reason || "", raw: raw }));
+    } catch (e) {}
   }
   function todayISO() { return D.isoDate(new Date()); }
   function parseISO(iso) {
@@ -83,12 +93,22 @@
     return ((parts[0] || "")[0] || "?") + ((parts.length > 1 ? parts[parts.length - 1][0] : "") || "");
   }
   function uid(prefix) { return D.uid(prefix); }
+  const DIARY_CATEGORIES = ["Observação", "Consulta", "Alimentação", "Treino", "Humor e energia", "Sintoma", "Outro"];
+  function diaryEntries(p) {
+    if (!p) return [];
+    if (!Array.isArray(p.diary)) p.diary = [];
+    return p.diary.slice().sort(function (a, b) {
+      if (!!b.pinned !== !!a.pinned) return b.pinned ? 1 : -1;
+      return String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+    });
+  }
   function cfg() {
     return Object.assign({
       professionalName: CFG.professionalName || "Nutricionista",
       professionalRole: CFG.professionalRole || "Nutricionista",
       giftSignature: CFG.giftSignature || "",
       professionalPhone: CFG.professionalPhone || "",
+      professionalRegistration: CFG.professionalRegistration || "",
       defaultTheme: CFG.defaultTheme || "salvia",
       translucent: CFG.translucent !== false,
       appName: CFG.appName || "nutriOS"
@@ -198,7 +218,8 @@
   }
 
   function normalizeState(parsed) {
-    if (!parsed || !Array.isArray(parsed.patients)) return null;
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.patients)) return null;
+    parsed.patients = parsed.patients.filter(function (p) { return p && typeof p === "object" && p.id && p.name; });
     ["appointments", "plans", "notes", "evolutions", "checkins", "packages", "payments", "recipes", "planTemplates"].forEach(function (k) {
       if (!Array.isArray(parsed[k])) parsed[k] = [];
     });
@@ -208,6 +229,37 @@
     repairTacoFoods(parsed.customFoods);
     if (!Array.isArray(parsed.workouts)) parsed.workouts = [];
     if (!Array.isArray(parsed.customExercises)) parsed.customExercises = [];
+    ["appointments","notes","evolutions","checkins","packages","payments","recipes","planTemplates","customFoods","customExercises"].forEach(function (k) {
+      parsed[k] = parsed[k].filter(function (x) { return x && typeof x === "object"; });
+    });
+    parsed.plans = parsed.plans.filter(function (pl) { return pl && typeof pl === "object"; });
+    parsed.plans.forEach(function (pl) {
+      if (!Array.isArray(pl.meals)) pl.meals = [];
+      pl.meals = pl.meals.filter(function (m) { return m && typeof m === "object"; });
+      pl.meals.forEach(function (m) {
+        if (!Array.isArray(m.items)) m.items = [];
+        m.items = m.items.filter(function (it) { return it && typeof it === "object" && it.foodId; });
+        m.items.forEach(function (it) { it.grams = Math.min(5000, Math.max(0, numOr(it.grams, 0))); });
+      });
+    });
+    parsed.packages.forEach(function (pk) {
+      pk.total = Math.max(0, Math.round(numOr(pk.total, 0)));
+      pk.used = Math.min(pk.total, Math.max(0, Math.round(numOr(pk.used, 0))));
+      if (!Array.isArray(pk.sessionLog)) pk.sessionLog = [];
+    });
+    parsed.payments.forEach(function (py) { py.amount = numOr(py.amount, 0); });
+    parsed.checkins.forEach(function (ck) {
+      if (ck.adherence != null) ck.adherence = Math.min(5, Math.max(1, numOr(ck.adherence, 3)));
+      if (ck.hunger != null) ck.hunger = Math.min(5, Math.max(1, numOr(ck.hunger, 3)));
+      if (ck.water != null) ck.water = Math.min(10, Math.max(0, numOr(ck.water, 0)));
+      if (ck.sleep != null) ck.sleep = Math.min(24, Math.max(0, numOr(ck.sleep, 0)));
+    });
+    parsed.workouts = parsed.workouts.filter(function (w) { return w && typeof w === "object"; });
+    parsed.workouts.forEach(function (w) {
+      if (!Array.isArray(w.sessions)) w.sessions = [];
+      w.sessions = w.sessions.filter(function (x) { return x && typeof x === "object"; });
+      w.sessions.forEach(function (sess) { if (!Array.isArray(sess.exercises)) sess.exercises = []; });
+    });
     // v39: campo opcional em branco virava 0 e distorcia variação/gráfico.
     parsed.evolutions.forEach(function (r) {
       ["weight", "waist", "leanMass", "bodyFat"].forEach(function (k) {
@@ -243,13 +295,21 @@
     return parsed;
   }
   function loadState() {
+    let raw = null;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = normalizeState(JSON.parse(raw));
         if (parsed) return parsed;
+        throw new Error("estrutura inválida");
       }
-    } catch (e) { console.warn("Não foi possível ler o localStorage:", e); }
+    } catch (e) {
+      console.warn("Não foi possível ler o localStorage:", e);
+      if (raw) {
+        try { localStorage.setItem(STORAGE_KEY + "_corrompido_" + todayISO(), raw); } catch (e2) {}
+        setTimeout(function () { toast("Dados locais ilegíveis foram guardados em quarentena. Restaure um backup em Configurações.", true); }, 600);
+      }
+    }
     return normalizeState(D.sampleState()) || D.sampleState();
   }
   function saveState() {
@@ -262,6 +322,8 @@
 
   let cloudTimer = null;
   let cloudSyncing = false;
+  let cloudDirty = false;
+  let syncPromise = null;
   function cloudStatus() { return window.__cloudStatus || { mode: "local" }; }
   function setCloudStatus(patch) {
     window.__cloudStatus = Object.assign({ mode: "local", lastSync: "", error: "" }, window.__cloudStatus || {}, patch || {});
@@ -284,7 +346,8 @@
   }
   async function pushToCloud() {
     const cloud = window.NutriCloud;
-    if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn() || cloudSyncing) return;
+    if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn()) return;
+    if (cloudSyncing) { cloudDirty = true; return; }
     cloudSyncing = true;
     setCloudStatus({ mode: "syncing", error: "" });
     try {
@@ -293,9 +356,17 @@
       setCloudStatus({ mode: "online", lastSync: String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"), error: "" });
     } catch (e) {
       setCloudStatus({ mode: "error", error: e.message || "Falha ao sincronizar." });
-    } finally { cloudSyncing = false; }
+    } finally {
+      cloudSyncing = false;
+      if (cloudDirty) { cloudDirty = false; scheduleCloudPush(); }
+    }
   }
   async function syncFromCloud(opts) {
+    if (syncPromise) return syncPromise;
+    syncPromise = syncFromCloudInner(opts).finally(function () { syncPromise = null; });
+    return syncPromise;
+  }
+  async function syncFromCloudInner(opts) {
     const cloud = window.NutriCloud;
     if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn()) return;
     opts = opts || {};
@@ -309,9 +380,11 @@
           const remoteUpdated = Date.parse(remoteState.updatedAt || remote.updated_at || "") || 0;
           const localHasData = (state.patients || []).length || (state.appointments || []).length || (state.plans || []).length;
           if (!localHasData || remoteUpdated >= localUpdated) {
+            snapshotState("antes-de-sincronizar");
             state = remoteState;
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-            render();
+            if (!ui.modalStack.length) render();
+            else toast("Dados atualizados da nuvem. Feche esta janela para ver.");
           } else {
             await cloud.pushState(state);
           }
@@ -407,6 +480,11 @@
       proceed,
       { danger: !!conflicts.length, okLabel: verb.charAt(0).toUpperCase() + verb.slice(1) + " mesmo assim",
         extra: conflicts.length ? "Confira a ficha de " + patientName(plan.patientId) + ". O ideal é trocar os itens marcados como alérgeno antes de entregar o plano." : "Use “Ajustar para a meta” ou revise as porções se o excesso não foi intencional." });
+    if (opts && opts.onCancel) {
+      const wrap = ui.modalStack[ui.modalStack.length - 1];
+      const cancelBtn = wrap && wrap.querySelector("[data-act='close-modal']");
+      if (cancelBtn) cancelBtn.addEventListener("click", function () { setTimeout(opts.onCancel, 0); });
+    }
   }
   function apptDateTime(a) {
     const d = parseISO(a && a.date);
@@ -505,6 +583,8 @@
   }
   function activePlan() {
     if (ui.planId) { const p = getPlan(ui.planId); if (p) return p; }
+    const pid = ui.selectedPlanPatient || ui.patientId;
+    if (pid) return state.plans.find(function (p) { return p.patientId === pid; }) || null;
     return state.plans[0] || null;
   }
   function plansForPatient(pid) { return state.plans.filter(function (p) { return p.patientId === pid; }); }
@@ -518,7 +598,7 @@
     });
   }
   function packageStatus(pkg) {
-    const left = Math.max(0, Number(pkg.total) - Number(pkg.used));
+    const left = Math.max(0, Math.round(numOr(pkg.total, 0)) - Math.round(numOr(pkg.used, 0)));
     const days = daysBetween(pkg.expiresAt, todayISO());
     if (left <= 0) return { key: "acabou", label: "Encerrado" };
     if (days < 0) return { key: "vencido", label: "Vencido" };
@@ -537,6 +617,109 @@
   }
   function pendingPayments() { return state.payments.filter(function (p) { return !p.paid; }); }
 
+
+  // ---------- Seletor bonito (todas as escolhas múltiplas) ----------
+  // Todo <select> do app vira botão + folha de opções; o select nativo fica
+  // oculto guardando o valor, então formulário/handler existente não muda.
+  function pickerLabelFor(sel) {
+    if (sel.getAttribute("aria-label")) return sel.getAttribute("aria-label");
+    if (sel.id) {
+      const lab = document.querySelector('label[for="' + sel.id + '"]');
+      if (lab) return lab.textContent.replace(/\s*\*\s*$/, "").trim();
+    }
+    const field = sel.closest(".field");
+    const fl = field && field.querySelector("label, .field-label");
+    if (fl) return fl.textContent.replace(/\s*\*\s*$/, "").trim();
+    const prev = sel.parentElement && sel.parentElement.querySelector(".field-label");
+    if (prev) return prev.textContent.trim();
+    return "Escolher";
+  }
+  function pickerPatientOf(value) {
+    return state && Array.isArray(state.patients) ? getPatient(value) : null;
+  }
+  function pickerBtnHTML(sel) {
+    const opt = sel.options[sel.selectedIndex];
+    const label = opt ? opt.textContent : "Escolher";
+    const pat = opt ? pickerPatientOf(opt.value) : null;
+    const lead = pat
+      ? '<span class="picker-avatar" aria-hidden="true">' + esc(initials(pat.name)) + '</span>'
+      : '<span class="picker-dot" aria-hidden="true"></span>';
+    return lead + '<span class="picker-btn-txt">' + esc(label) + '</span>' +
+      '<span class="picker-chev" aria-hidden="true">' + icon("chevron") + '</span>';
+  }
+  function openPickerSheet(sel, btn) {
+    const title = pickerLabelFor(sel);
+    const opts = Array.prototype.slice.call(sel.options);
+    const searchable = opts.length > 8;
+    const body =
+      (searchable ? '<div class="search-wrap picker-search">' + icon("search") +
+        '<input type="search" id="picker-search" placeholder="Buscar…" aria-label="Buscar opção"></div>' : '') +
+      '<div class="picker-list" role="listbox" aria-label="' + esc(title) + '">' +
+      opts.map(function (o, i) {
+        const pat = pickerPatientOf(o.value);
+        const selOn = o.value === sel.value;
+        return '<button type="button" class="picker-option' + (selOn ? " is-on" : "") + '" role="option" aria-selected="' + selOn + '" data-picker-idx="' + i + '">' +
+          (pat ? '<span class="picker-avatar" aria-hidden="true">' + esc(initials(pat.name)) + '</span>'
+               : '<span class="picker-dot" aria-hidden="true"></span>') +
+          '<span class="picker-option-txt">' + esc(o.textContent) + '</span>' +
+          (selOn ? '<span class="picker-check" aria-hidden="true">' + icon("check") + '</span>' : '') +
+        '</button>';
+      }).join("") +
+      '<div class="picker-empty small muted" hidden>Nada encontrado.</div></div>';
+    const wrap = openModal(title, body, '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>');
+    wrap.classList.add("picker-sheet");
+    const search = wrap.querySelector("#picker-search");
+    if (search) search.addEventListener("input", function () {
+      const q = norm(search.value);
+      let visible = 0;
+      wrap.querySelectorAll(".picker-option").forEach(function (b) {
+        const show = !q || norm(b.textContent).includes(q);
+        b.hidden = !show; if (show) visible++;
+      });
+      wrap.querySelector(".picker-empty").hidden = visible > 0;
+    });
+    wrap.querySelectorAll(".picker-option").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const o = opts[Number(b.dataset.pickerIdx)];
+        closeModal(wrap);
+        if (!o || sel.value === o.value) { btn.focus(); return; }
+        sel.value = o.value;
+        btn.innerHTML = pickerBtnHTML(sel);
+        sel.dispatchEvent(new Event("input", { bubbles: true }));
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        if (document.contains(btn)) btn.focus();
+      });
+    });
+    const on = wrap.querySelector(".picker-option.is-on");
+    if (on && !searchable) setTimeout(function () { on.focus(); }, 60);
+  }
+  function enhancePickers(rootEl) {
+    const scope = rootEl || document;
+    scope.querySelectorAll("select:not([data-picker-done])").forEach(function (sel) {
+      sel.dataset.pickerDone = "1";
+      const wrap = document.createElement("span");
+      wrap.className = "picker-wrap";
+      sel.parentNode.insertBefore(wrap, sel);
+      wrap.appendChild(sel);
+      sel.classList.add("picker-native");
+      sel.setAttribute("tabindex", "-1");
+      sel.setAttribute("aria-hidden", "true");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "picker-btn";
+      btn.setAttribute("aria-haspopup", "listbox");
+      btn.setAttribute("aria-label", pickerLabelFor(sel));
+      btn.innerHTML = pickerBtnHTML(sel);
+      wrap.appendChild(btn);
+      btn.addEventListener("click", function () { openPickerSheet(sel, btn); });
+      if (sel.id) {
+        const lab = document.querySelector('label[for="' + sel.id + '"]');
+        if (lab) { lab.removeAttribute("for"); lab.addEventListener("click", function () { btn.click(); }); }
+      }
+      sel.addEventListener("change", function () { btn.innerHTML = pickerBtnHTML(sel); });
+    });
+  }
+
   function openModal(title, bodyHTML, footHTML, opts) {
     opts = opts || {};
     const root = document.getElementById("modal-root");
@@ -551,9 +734,11 @@
         '<div class="modal-body">' + bodyHTML + '</div>' +
         (footHTML ? '<div class="modal-foot">' + footHTML + '</div>' : '') +
       '</div>';
+    wrap._returnFocus = document.activeElement;
     root.appendChild(wrap);
     ui.modalStack.push(wrap);
-    const focusEl = wrap.querySelector("input:not([type=hidden]), textarea, select, button:not([data-act='close-modal'])");
+    enhancePickers(wrap);
+    const focusEl = wrap.querySelector("input:not([type=hidden]), textarea, .picker-btn, button:not([data-act='close-modal'])");
     if (focusEl && !opts.noFocus) setTimeout(function () { focusEl.focus(); }, 40);
     return wrap;
   }
@@ -566,6 +751,10 @@
     } else if (ui.modalStack.length) {
       ui.modalStack.pop().remove();
     }
+    const lastClosed = modalEl || null;
+    if (lastClosed && lastClosed._returnFocus && document.contains(lastClosed._returnFocus)) {
+      try { lastClosed._returnFocus.focus(); } catch (e) {}
+    }
     if (!root.querySelector(".modal-backdrop") && ui.recognition) {
       try { ui.recognition.stop(); } catch (e) {}
       ui.recognition = null;
@@ -576,7 +765,7 @@
     const requireType = opts.requireType || null;
     const body =
       '<div class="' + (opts.danger ? "alert-box" : "info-box") + '">' + icon(opts.danger ? "alert" : "info") +
-        '<div><strong>' + esc(message) + '</strong>' + (opts.extra ? '<div style="margin-top:8px">' + opts.extra + '</div>' : '') + '</div></div>' +
+        '<div><strong>' + esc(message) + '</strong>' + (opts.extra ? '<div style="margin-top:8px">' + esc(opts.extra) + '</div>' : '') + '</div></div>' +
       (requireType ? '<div class="field" style="margin-top:14px"><label for="confirm-type">Digite <strong>' + esc(requireType) + '</strong> para confirmar</label><input type="text" id="confirm-type" autocomplete="off"></div>' : '');
     const foot =
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
@@ -620,7 +809,7 @@
   }
   function markInvalid(form, name) {
     const f = form.querySelector('[data-field="' + name + '"]');
-    if (f) { f.classList.add("invalid"); const inp = f.querySelector("input,select,textarea"); if (inp) inp.focus(); }
+    if (f) { f.classList.add("invalid"); const inp = f.querySelector(".picker-btn") || f.querySelector("input,select,textarea"); if (inp) inp.focus(); }
   }
   function clearInvalid(form) { form.querySelectorAll(".field.invalid").forEach(function (f) { f.classList.remove("invalid"); }); }
   function formNum(form, name, fallback) {
@@ -882,6 +1071,7 @@
         '<button type="button" class="btn" data-act="reload-app">Recarregar agora</button></div>';
     }
     view.innerHTML = html + footerNote();
+    enhancePickers(view);
     view.removeAttribute("aria-busy");
     const routeKey = ui.tab + "|" + (ui.sub || "") + "|" + (ui.sub === "paciente-ficha" ? ui.patientId || "" : "");
     if (ui._routeKey && ui._routeKey !== routeKey) window.scrollTo(0, 0);
@@ -990,7 +1180,22 @@
       ? variationText(firstW.weight, lastW.weight, " kg") + " desde o início"
       : (evos.length ? "1 medição registrada" : "sem medições ainda");
     const monthPct = adh30 ? adh30 / 5 * 100 : 0;
-    return '<section class="idraft-row" aria-label="Progresso do paciente">' +
+    const picker = state.patients.length > 1
+      ? '<div class="dash-patient-picker" role="group" aria-label="Paciente acompanhado nos hábitos">' +
+          '<span class="dash-picker-label">Acompanhando</span>' +
+          '<div class="dash-picker-track">' +
+          state.patients.slice().sort(function (a, b) { return a.name.localeCompare(b.name, "pt-BR"); }).map(function (x) {
+            const on = x.id === focus.id;
+            const ck = checkinsForPatient(x.id)[0];
+            return '<button type="button" class="dash-picker-chip' + (on ? " is-on" : "") + '" data-act="dash-patient" data-id="' + esc(x.id) + '" aria-pressed="' + on + '">' +
+              '<span class="picker-avatar" aria-hidden="true">' + esc(initials(x.name)) + '</span>' +
+              '<span class="dash-picker-txt"><strong>' + esc(x.name.split(" ")[0]) + '</strong>' +
+              '<small>' + (ck ? "adesão " + esc(ck.adherence || "—") + "/5 · " + esc(dateShort(ck.date)) : "sem check-in") + '</small></span>' +
+              (on ? '<span class="picker-check" aria-hidden="true">' + icon("check") + '</span>' : '') +
+            '</button>';
+          }).join("") + '</div></div>'
+      : "";
+    return picker + '<section class="idraft-row" aria-label="Progresso do paciente">' +
       '<div class="card idraft-card idraft-week">' +
         '<div class="head"><h2>Progresso da semana</h2><span class="meta">' + esc(focus.name) + '</span></div>' +
         '<div class="wk-legend"><span><i class="dot dot-dark"></i>Adesão</span><span><i class="dot dot-amber"></i>Treinou</span></div>' +
@@ -1022,7 +1227,7 @@
       return a.type === "retorno" && a.date >= today && daysBetween(a.date, today) <= 7 && a.status !== "concluida";
     });
     const pend = pendingPayments();
-    const pendTotal = pend.reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
+    const pendTotal = pend.reduce(function (s, p) { return s + numOr(p.amount, 0); }, 0);
     const warnPkg = alertPackages();
     const plan = activePlan();
     const t = plan ? planTotals(plan) : null;
@@ -1062,7 +1267,7 @@
           '<div class="stat-head"><span>A receber</span>' + icon("wallet") + '</div>' +
           '<div class="stat-value num">' + n(pendTotal, 0) + '</div><div class="stat-foot">' + pend.length + ' pendente' + (pend.length === 1 ? "" : "s") + ' · ' + money(pendTotal) + '</div></button>' +
       '</section>' +
-      patientProgressHTML(planPatient || state.patients[0] || null) +
+      patientProgressHTML(getPatient(ui.dashPatientId) || getPatient(ui.checkinPatientId) || planPatient || state.patients[0] || null) +
       '<section class="dash-grid">' +
         '<div class="dash-col">' +
           '<div class="card dash-panel" id="consultas">' +
@@ -1177,7 +1382,7 @@
       '<button type="button" class="icon-btn" data-act="delete-patient" data-id="' + esc(p.id) + '" aria-label="Excluir paciente">' + icon("trash") + '</button></div>' +
       '</div><div class="divider"></div><div class="grid-3">' +
         '<div><div class="eyebrow">Altura</div><div class="strong num">' + esc(p.height || "—") + ' cm</div></div>' +
-        '<div><div class="eyebrow">Peso atual</div><div class="strong num">' + (p.hideWeight ? "Oculto" : n(p.weight, 1) + " kg") + '</div></div>' +
+        '<div><div class="eyebrow">Peso atual</div><div class="strong num">' + (p.hideWeight ? "Oculto" : weightText(p.weight)) + '</div></div>' +
         '<div><div class="eyebrow">Meta diária</div><div class="strong num">' + n((p.target && p.target.kcal) || 0, 0) + ' kcal</div></div>' +
       '</div></div>';
     if (alg.length) {
@@ -1188,6 +1393,30 @@
     }
     html += '</div>';
 
+    (function () {
+      const today = todayISO();
+      const nextAppt = appointmentsSorted().find(function (a) { return a.patientId === p.id && a.date >= today && a.status !== "concluida" && a.status !== "faltou"; });
+      const myCheckins = state.checkins.filter(function (c) { return c.patientId === p.id; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+      const lastCk = myCheckins[0] || null;
+      const daysNoCk = lastCk ? daysBetween(today, lastCk.date) : null;
+      const myWorkout = (state.workouts || []).find(function (w) { return w.patientId === p.id; });
+      const last7 = myCheckins.filter(function (c) { return daysBetween(today, c.date) >= 0 && daysBetween(today, c.date) < 7; });
+      html += '<div class="section"><div class="card"><div class="head"><h2>Resumo para atender</h2></div>' +
+        '<div class="grid-3">' +
+        '<div><div class="eyebrow">Próxima consulta</div><div class="strong">' + (nextAppt ? esc(dateBR(nextAppt.date)) + " · " + esc(nextAppt.time) : "Nenhuma agendada") + '</div></div>' +
+        '<div><div class="eyebrow">Hábitos</div><div class="strong">' + (lastCk ? "Adesão " + esc(lastCk.adherence || "—") + "/5 · " + esc(dateBR(lastCk.date)) : "Sem check-in") + '</div>' +
+          '<div class="tiny muted">' + last7.length + '/7 dias na semana' + (daysNoCk != null && daysNoCk >= 3 ? ' · <strong>sem enviar há ' + daysNoCk + ' dias</strong>' : "") + '</div></div>' +
+        '<div><div class="eyebrow">Treino atual</div><div class="strong">' + (myWorkout ? esc(myWorkout.name) : "Nenhum treino") + '</div></div>' +
+        '</div>' +
+        (p.conditions ? '<div class="alert-box" style="margin-top:12px">' + icon("alert") + '<div><strong>Condições / medicamentos:</strong> ' + esc(p.conditions) + '</div></div>' : "") +
+        '<div class="row" style="margin-top:12px;flex-wrap:wrap">' +
+          '<button type="button" class="btn btn-sm" data-act="go-tab" data-tab="plano">Dieta</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" data-act="go-tab" data-tab="treino">Treino</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" data-act="go-sub" data-tab="mais" data-sub="checkins">Hábitos</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" data-act="open-evo-for" data-id="' + esc(p.id) + '">Evolução</button>' +
+          (p.phone ? '<button type="button" class="btn btn-sm btn-soft" data-act="whatsapp-patient" data-id="' + esc(p.id) + '">WhatsApp</button>' : "") +
+        '</div></div></div>';
+    })();
     const pm = p.measurements || {};
     const hasMeasures = ["neck","waist","hip","arm","thigh","calf"].some(function (k) { return Number(pm[k]) > 0; });
     html += '<div class="section"><div class="section-head"><h2>Medidas e circunferências</h2>' +
@@ -1212,6 +1441,40 @@
         '<div class="item-sub">' + n(t.kcal, 0) + ' kcal · ' + n(t.p, 0) + ' g proteína · ' + (pl.meals || []).length + ' refeições</div></div>' +
         '<button type="button" class="btn btn-sm btn-secondary" data-act="open-plan" data-id="' + esc(pl.id) + '">Abrir</button></div>';
     }).join("") + '</div>';
+    html += '</div>';
+
+    const diaryAll = diaryEntries(p);
+    const diaryFiltered = ui.diaryFilter ? diaryAll.filter(function (e) { return e.category === ui.diaryFilter; }) : diaryAll;
+    const diaryShown = ui.diaryShowAll ? diaryFiltered : diaryFiltered.slice(0, 8);
+    html += '<div class="section"><div class="section-head"><div><h2>Diário do paciente (' + diaryAll.length + ')</h2>' +
+      '<div class="section-sub">Observações do dia a dia, em linha do tempo — só para você, não vai para o paciente</div></div>' +
+      '<button type="button" class="btn btn-sm" data-act="new-diary-for" data-id="' + esc(p.id) + '">' + icon("plus") + ' Nova entrada</button></div>';
+    if (diaryAll.length) {
+      html += '<div class="diary-filters" role="group" aria-label="Filtrar diário por categoria">' +
+        '<button type="button" class="chip' + (!ui.diaryFilter ? " chip-on" : "") + '" data-act="diary-filter" data-cat="">Todas</button>' +
+        DIARY_CATEGORIES.filter(function (c) { return diaryAll.some(function (e) { return e.category === c; }); }).map(function (c) {
+          return '<button type="button" class="chip' + (ui.diaryFilter === c ? " chip-on" : "") + '" data-act="diary-filter" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
+        }).join("") + '</div>';
+    }
+    if (!diaryAll.length) html += '<div class="card small muted">Nenhuma entrada ainda. Registre aqui o que observar entre consultas: adesão, fome, sono, treino, sintomas, humor, dificuldades e combinados.</div>';
+    else if (!diaryFiltered.length) html += '<div class="card small muted">Nenhuma entrada nesta categoria.</div>';
+    else html += '<div class="card diary-timeline">' + diaryShown.map(function (e) {
+      return '<div class="diary-entry' + (e.pinned ? " diary-pinned" : "") + '">' +
+        '<div class="diary-dot" aria-hidden="true"></div>' +
+        '<div class="item-main"><div class="row" style="flex-wrap:wrap;gap:6px;align-items:center">' +
+          '<span class="strong">' + esc(dateBR(e.date)) + '</span>' +
+          '<span class="badge">' + esc(e.category || "Observação") + '</span>' +
+          (e.pinned ? '<span class="badge badge-warn">Fixada</span>' : '') + '</div>' +
+          (e.title ? '<div class="item-title" style="margin-top:4px">' + esc(e.title) + '</div>' : '') +
+          '<div class="diary-text">' + esc(e.text || "") + '</div></div>' +
+        '<div class="diary-actions">' +
+          '<button type="button" class="icon-btn" data-act="pin-diary" data-id="' + esc(e.id) + '" aria-label="' + (e.pinned ? "Desafixar" : "Fixar") + ' entrada" title="' + (e.pinned ? "Desafixar" : "Fixar no topo") + '">' + icon("check") + '</button>' +
+          '<button type="button" class="icon-btn" data-act="edit-diary" data-id="' + esc(e.id) + '" aria-label="Editar entrada">' + icon("edit") + '</button>' +
+          '<button type="button" class="icon-btn" data-act="delete-diary" data-id="' + esc(e.id) + '" aria-label="Excluir entrada">' + icon("trash") + '</button>' +
+        '</div></div>';
+    }).join("") +
+    (diaryFiltered.length > 8 ? '<button type="button" class="btn btn-sm btn-ghost" style="margin-top:8px" data-act="diary-toggle-all">' + (ui.diaryShowAll ? "Mostrar menos" : "Ver todas as " + diaryFiltered.length + " entradas") + '</button>' : '') +
+    '</div>';
     html += '</div>';
 
     html += '<div class="section"><div class="section-head"><h2>Notas de consulta (' + notes.length + ')</h2>' +
@@ -1363,7 +1626,7 @@
   function buildChart(records, metric, hideWeight) {
     const W = 620, H = 250, padL = hideWeight ? 16 : 48, padR = 18, padT = 18, padB = 32;
     const innerW = W - padL - padR, innerH = H - padT - padB;
-    const colors = { peso: "#63efb0", cintura: "#ffd5a8", massa: "#58a9e0", gordura: "#ffb3ad", tendencia: "#63efb0" };
+    const colors = { peso: "#0f7a4d", cintura: "#b35c00", massa: "#1565a8", gordura: "#b3261e", tendencia: "#0f7a4d" };
     const color = colors[metric] || colors.peso;
     const unit = metric === "cintura" ? "cm" : (metric === "gordura" ? "%" : "kg");
     const isTrend = metric === "tendencia";
@@ -1439,7 +1702,7 @@
     let html = '<div class="section"><div class="row-between" style="margin-bottom:12px"><div class="eyebrow">Paciente</div>' +
       '<div class="row"><button type="button" class="btn btn-sm btn-secondary" data-act="patient-measures" data-id="' + esc(p.id) + '">Medidas</button>' +
       '<button type="button" class="btn btn-sm" data-act="new-evo" data-id="' + esc(p.id) + '">' + icon("plus") + ' Nova medição</button></div></div>' +
-      '<select id="evo-patient-sel" data-act="switch-evo-patient">' +
+      '<select aria-label="Paciente" id="evo-patient-sel" data-act="switch-evo-patient">' +
         state.patients.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; }).join("") +
       '</select></div>';
 
@@ -1587,11 +1850,11 @@
     let itemsHtml = (recipe.items || []).map(function (it, idx) {
       const f = FOOD_MAP[it.foodId];
       return '<div class="list-item" style="padding:6px 0"><div class="item-main"><div class="item-title small">' + esc(f ? f.name : "Alimento removido") + '</div></div>' +
-        '<div class="row"><input type="number" class="input" style="width:92px" min="1" max="5000" value="' + it.grams + '" data-recipe-idx="' + idx + '" aria-label="Quantidade em gramas"> <span class="small muted">g</span>' +
+        '<div class="row"><input type="number" class="input" style="width:92px" min="1" max="5000" value="' + esc(it.grams) + '" data-recipe-idx="' + idx + '" aria-label="Quantidade em gramas"> <span class="small muted">g</span>' +
         '<button type="button" class="icon-btn" data-act="recipe-remove-ing" data-idx="' + idx + '" aria-label="Remover ingrediente">' + icon("close") + '</button></div></div>';
     }).join("");
     const body = '<form id="form-recipe" data-form="recipe" data-id="' + esc(isNew ? "" : recipe.id) + '">' +
-      '<input type="hidden" name="draftItems" value="' + esc(JSON.stringify(recipe.items || [])).replace(/&quot;/g, "'") + '"> ' +
+      '<input type="hidden" name="draftItems" value="' + esc(JSON.stringify(recipe.items || [])) + '"> ' +
       fieldHTML("name", "Nome da receita *", recipe.name, { placeholder: "Ex.: Panqueca de banana e aveia" }) +
       '<div class="grid-2">' + fieldHTML("servings", "Rende quantas porções? *", recipe.servings, { type: "number", min: 1, max: 50 }) +
         fieldHTML("newFoodId", "Adicionar ingrediente", "", { type: "select", options: [{ value: "", label: "Escolha um alimento..." }].concat(foodOptions) }) + '</div>' +
@@ -1617,7 +1880,7 @@
     box.innerHTML = items.length ? items.map(function (it, idx) {
       const f = FOOD_MAP[it.foodId];
       return '<div class="list-item" style="padding:6px 0"><div class="item-main"><div class="item-title small">' + esc(f ? f.name : "Alimento") + '</div></div>' +
-        '<div class="row"><input type="number" class="input" style="width:92px" min="1" max="5000" value="' + it.grams + '" data-recipe-idx="' + idx + '" aria-label="Quantidade em gramas"> <span class="small muted">g</span>' +
+        '<div class="row"><input type="number" class="input" style="width:92px" min="1" max="5000" value="' + esc(it.grams) + '" data-recipe-idx="' + idx + '" aria-label="Quantidade em gramas"> <span class="small muted">g</span>' +
         '<button type="button" class="icon-btn" data-act="recipe-remove-ing" data-idx="' + idx + '" aria-label="Remover ingrediente">' + icon("close") + '</button></div></div>';
     }).join("") : '<div class="small muted">Nenhum ingrediente adicionado ainda.</div>';
   }
@@ -1735,7 +1998,7 @@
       '<div class="small muted" style="margin-top:4px">Mande o link: ele cria a conta dele no Supabase, preenche os hábitos e a resposta cai aqui.</div></div>' +
       '<div class="row"><button type="button" class="btn btn-sm btn-secondary" data-act="import-habit-submissions" data-id="' + esc(p.id) + '">Importar respostas</button>' +
       '<button type="button" class="btn btn-sm" data-act="share-habit-link" data-id="' + esc(p.id) + '">Enviar link</button></div></div></div>' +
-      '<select id="checkin-patient-sel" data-act="switch-checkin-patient">' +
+      '<select aria-label="Paciente" id="checkin-patient-sel" data-act="switch-checkin-patient">' +
         state.patients.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; }).join("") + '</select>' +
       '<div class="grid-2" style="margin:14px 0">' +
       '<div class="stat"><div class="stat-head"><span>Adesão média</span>' + icon("heart") + '</div><div class="stat-value num">' + (adh ? n(adh, 1) + ' / 5' : '—') + '</div></div>' +
@@ -1884,18 +2147,22 @@
       state.checkins = state.checkins || [];
       rows.forEach(function (r) {
         if (!getPatient(r.patient_id) || !r.checkin_date) return;
+        const clampN = function (v, lo, hi) { const x = Number(v); return v == null || !isFinite(x) ? "" : Math.min(hi, Math.max(lo, x)); };
         const data = {
           patientId: r.patient_id, date: r.checkin_date,
-          adherence: r.adherence == null ? "" : Number(r.adherence),
-          hunger: r.hunger == null ? "" : Number(r.hunger),
-          water: r.water == null ? "" : Number(r.water),
-          sleep: r.sleep == null ? "" : Number(r.sleep),
-          trained: !!r.trained, note: String(r.note || ""), source: "paciente"
+          adherence: clampN(r.adherence, 1, 5),
+          hunger: clampN(r.hunger, 1, 5),
+          water: clampN(r.water, 0, 10),
+          sleep: clampN(r.sleep, 0, 24),
+          trained: !!r.trained, note: String(r.note || "").slice(0, 500), source: "paciente"
         };
         const existing = state.checkins.find(function (x) { return x.patientId === data.patientId && x.date === data.date; });
         if (existing) {
+          if (existing.source && existing.source !== "paciente") return;
           const before = JSON.stringify(existing);
-          Object.assign(existing, data);
+          Object.keys(data).forEach(function (k) {
+            if (data[k] !== "" && data[k] != null) existing[k] = data[k];
+          });
           if (JSON.stringify(existing) !== before) changed++;
         } else {
           state.checkins.push(Object.assign({ id: uid("chk") }, data));
@@ -1993,7 +2260,8 @@
     return '<div class="section"><div class="card stack">' +
       '<h3>Seus dados ficam com você</h3>' +
       '<p class="small">Todas as informações (pacientes, planos, notas, medições, pagamentos e configurações) são salvas apenas no <strong>localStorage</strong> deste navegador, neste aparelho.</p>' +
-      '<p class="small">Não há servidor, login, banco de dados online nem envio automático de dados para fora do aparelho. O botão "Anonimizar para IA" apenas gera uma cópia local com marcadores no lugar de dados pessoais — a decisão de copiar e colar é inteiramente sua.</p>' +
+      '<p class="small">Sem conta conectada, nada sai do aparelho. Se você entrar em <strong>Configurações → Conta e sincronização</strong>, os dados sincronizam na sua conta privada para usar em outro aparelho. O link de hábitos envia só as respostas daquele paciente para a sua conta. Buscas externas de alimentos (Open Food Facts/USDA) enviam só o termo ou código pesquisado.</p>' +
+      '<p class="small">O PIN é uma trava de tela deste aparelho — ele não criptografa os dados. Para guardar cópia fora do aparelho, exporte o backup com senha.</p>' +
       '<div class="info-box">' + icon("info") + '<div><strong>Ferramenta de apoio</strong><div>Este aplicativo organiza informações e faz cálculos de apoio, mas não substitui o julgamento, a avaliação clínica nem a responsabilidade profissional da nutricionista.</div></div></div>' +
       '<p class="small muted">Dica: faça exports periódicos do backup em JSON nas Configurações, especialmente se usar o app no celular.</p>' +
       '</div></div>';
@@ -2006,7 +2274,7 @@
     const notes = state.notes.filter(function (x) { return x.patientId === p.id; }).sort(function (a, b) { return b.date.localeCompare(a.date); });
     return '<div class="section"><div class="row-between" style="margin-bottom:12px"><div class="eyebrow">Filtrar por paciente</div>' +
       '<button type="button" class="btn btn-sm" data-act="new-note-for" data-id="' + esc(p.id) + '">' + icon("plus") + ' Nova nota</button></div>' +
-      '<select id="notes-patient-sel" data-act="switch-notes-patient">' +
+      '<select aria-label="Paciente" id="notes-patient-sel" data-act="switch-notes-patient">' +
         state.patients.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; }).join("") + '</select></div>' +
       '<div class="section">' + (notes.length ? notes.map(function (nt) {
         return '<div class="card" style="margin-bottom:10px"><div class="row-between"><div><strong>' + esc(dateBR(nt.date)) + '</strong>' +
@@ -2020,9 +2288,10 @@
   function viewRetornos() {
     const today = todayISO(), weekEnd = endOfWeekISO();
     const list = appointmentsSorted().filter(function (a) { return a.type === "retorno" && a.status !== "concluida"; });
-    const overdue = list.filter(function (a) { return isApptLate(a); });
-    const thisWeek = list.filter(function (a) { return !isApptLate(a) && a.date >= today && a.date <= weekEnd; });
-    const later = list.filter(function (a) { return !isApptLate(a) && a.date > weekEnd; });
+    const overdue = list.filter(function (a) { return isApptLate(a) && a.status !== "faltou"; });
+    const thisWeek = list.filter(function (a) { return !isApptLate(a) && a.date >= today && a.date <= weekEnd && a.status !== "faltou"; });
+    const later = list.filter(function (a) { return !isApptLate(a) && a.date > weekEnd && a.status !== "faltou"; });
+    const missed = list.filter(function (a) { return a.status === "faltou"; });
     function group(title, arr, cls) {
       if (!arr.length) return "";
       return '<div class="section"><div class="section-head"><h2>' + title + ' (' + arr.length + ')</h2></div><div class="card">' +
@@ -2037,7 +2306,7 @@
     }
     let html = '<div class="row-between" style="margin-bottom:14px"><div class="small muted">Atrasados em vermelho · esta semana em destaque</div>' +
       '<button type="button" class="btn btn-sm" data-act="new-appt" data-type="retorno">' + icon("plus") + ' Agendar retorno</button></div>';
-    html += group("Atrasados", overdue, "avatar-danger") + group("Esta semana", thisWeek, "avatar-warn") + group("Mais adiante", later, "");
+    html += group("Atrasados", overdue, "avatar-danger") + group("Esta semana", thisWeek, "avatar-warn") + group("Mais adiante", later, "") + group("Faltaram — reagendar?", missed, "");
     if (!list.length) html += emptyState("Nenhum retorno pendente", "Agende um retorno quando quiser acompanhar um paciente.", "Agendar retorno", "new-appt", ' data-type="retorno"');
     return html;
   }
@@ -2054,7 +2323,7 @@
           '<div><div class="item-title">' + esc(pk.name) + '</div><div class="small muted">' + esc(patientName(pk.patientId)) + ' · vence ' + esc(dateBR(pk.expiresAt)) + '</div></div>' +
           '<span class="badge ' + (st.key === "ok" ? "badge-ok" : (st.key === "vencido" || st.key === "acabou" ? "badge-danger" : "badge-warn")) + '">' + esc(st.label) + '</span></div>' +
           '<div class="row-between small" style="margin-top:12px"><span>' + pk.used + ' usadas de ' + pk.total + ' · <strong>' + left + ' restantes</strong></span>' +
-          '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="use-session" data-id="' + esc(pk.id) + '"' + ((left <= 0 || st.key === "vencido") ? ' disabled aria-disabled="true" title="' + (left <= 0 ? 'Pacote encerrado' : 'Pacote vencido') + '"' : '') + '>' + (left <= 0 ? 'Encerrado' : st.key === "vencido" ? 'Vencido' : 'Usar sessão') + '</button>' +
+          '<div class="row">' + (pk.used > 0 ? '<button type="button" class="btn btn-sm btn-ghost" data-act="undo-session" data-id="' + esc(pk.id) + '">Desfazer sessão</button>' : '') + '<button type="button" class="btn btn-sm btn-soft" data-act="use-session" data-id="' + esc(pk.id) + '"' + ((left <= 0 || st.key === "vencido") ? ' disabled aria-disabled="true" title="' + (left <= 0 ? 'Pacote encerrado' : 'Pacote vencido') + '"' : '') + '>' + (left <= 0 ? 'Encerrado' : st.key === "vencido" ? 'Vencido' : 'Usar sessão') + '</button>' +
           '<button type="button" class="icon-btn" data-act="edit-package" data-id="' + esc(pk.id) + '" aria-label="Editar pacote">' + icon("edit") + '</button>' +
           '<button type="button" class="icon-btn" data-act="delete-package" data-id="' + esc(pk.id) + '" aria-label="Excluir pacote">' + icon("trash") + '</button></div></div>' +
           '<div style="margin-top:10px">' + segBar(pct, "amber", "Sessões usadas: " + pk.used + " de " + pk.total, Math.max(1, Math.min(36, Number(pk.total) || 1))) + '</div></div>';
@@ -2063,8 +2332,8 @@
   function viewPayments() {
     const today = todayISO(), monthPrefix = today.slice(0, 7);
     const received = state.payments.filter(function (p) { return p.paid && String(p.paidAt || p.dueDate).slice(0, 7) === monthPrefix; })
-      .reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
-    const toReceive = pendingPayments().reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
+      .reduce(function (s, p) { return s + numOr(p.amount, 0); }, 0);
+    const toReceive = pendingPayments().reduce(function (s, p) { return s + numOr(p.amount, 0); }, 0);
     const list = state.payments.slice().sort(function (a, b) {
       return ((a.paid ? "1" : "0") + a.dueDate).localeCompare((b.paid ? "1" : "0") + b.dueDate);
     });
@@ -2074,6 +2343,12 @@
       '<div class="stat-value num" style="color:var(--ok)">' + money(received) + '</div></div>' +
       '<div class="stat alert"><div class="stat-head"><span>Total a receber</span>' + icon("wallet") + '</div>' +
       '<div class="stat-value num">' + money(toReceive) + '</div></div></div>' +
+      (function () {
+        const overdue = pendingPayments().filter(function (p) { return paymentStatus(p).key === "vencido"; });
+        const overdueTotal = overdue.reduce(function (s2, p) { return s2 + numOr(p.amount, 0); }, 0);
+        return overdue.length ? '<div class="alert-box" style="margin-bottom:14px">' + icon("alert") + '<div><strong>' + money(overdueTotal) + ' vencido</strong> em ' + overdue.length + ' pagamento(s). Toque em Cobrar para mandar o lembrete.</div></div>' : "";
+      })() +
+      '<div class="row" style="margin-bottom:14px"><button type="button" class="btn btn-sm btn-secondary" data-act="export-payments-csv">' + icon("download") + ' Exportar CSV</button></div>' +
       '<div class="info-box" style="margin-bottom:14px">' + icon("info") + '<div>Controle manual. Sem integração bancária nem Pix automático.</div></div>' +
       (list.length ? '<div class="card">' + list.map(function (py) {
         const st = paymentStatus(py);
@@ -2100,18 +2375,24 @@
       if (!groups[f.category]) groups[f.category] = [];
       groups[f.category].push({ food: f, grams: Math.round(sums[fid]) });
     });
-    D.SHOPPING_CATEGORIES.forEach(function (cat) {
-      if (groups[cat]) groups[cat].sort(function (a, b) { return a.food.name.localeCompare(b.food.name, "pt-BR"); });
+    Object.keys(groups).forEach(function (cat) {
+      groups[cat].sort(function (a, b) { return a.food.name.localeCompare(b.food.name, "pt-BR"); });
     });
     return groups;
   }
+  function shoppingCats(groups) {
+    const known = D.SHOPPING_CATEGORIES.filter(function (c) { return groups[c] && groups[c].length; });
+    const rest = Object.keys(groups).filter(function (c) { return known.indexOf(c) < 0 && groups[c].length; }).sort();
+    return known.concat(rest);
+  }
   function shoppingText(plan, groups) {
-    const lines = ["Lista de compras — " + plan.name, "Paciente: " + patientName(plan.patientId), ""];
-    D.SHOPPING_CATEGORIES.forEach(function (cat) {
+    const days = Math.max(1, Math.min(30, Number(ui.shoppingDays) || 1));
+    const lines = ["Lista de compras — " + plan.name + (days > 1 ? " (" + days + " dias)" : ""), "Paciente: " + patientName(plan.patientId), ""];
+    shoppingCats(groups).forEach(function (cat) {
       if (!groups[cat] || !groups[cat].length) return;
       lines.push(cat.toUpperCase());
       groups[cat].forEach(function (e) {
-        lines.push("- " + e.food.name + ": " + n(e.grams, 0) + " g (" + bestMeasure(e.food, e.grams) + ")");
+        lines.push("- " + e.food.name + ": " + n(e.grams * days, 0) + " g (" + bestMeasure(e.food, e.grams * days) + ")");
       });
       lines.push("");
     });
@@ -2124,20 +2405,24 @@
     const groups = shoppingData(plan);
     let html = '<div class="section"><div class="row-between" style="margin-bottom:12px"><div class="eyebrow">Plano de origem</div>' +
       '<button type="button" class="btn btn-sm btn-soft" data-act="copy-shopping" data-id="' + esc(plan.id) + '">' + icon("copy") + ' Copiar lista</button></div>' +
-      '<select id="shopping-plan-sel" data-act="switch-shopping-plan">' +
+      '<select aria-label="Plano de origem" id="shopping-plan-sel" data-act="switch-shopping-plan">' +
         state.plans.map(function (pl) { return '<option value="' + esc(pl.id) + '"' + (pl.id === plan.id ? " selected" : "") + '>' + esc(patientName(pl.patientId)) + ' · ' + esc(pl.name) + '</option>'; }).join("") +
       '</select></div>';
+    const days = Math.max(1, Math.min(30, Number(ui.shoppingDays) || 1));
+    html += '<div class="row" style="margin:12px 0;flex-wrap:wrap" role="group" aria-label="Dias da lista">' +
+      [1, 3, 7, 14].map(function (d) {
+        return '<button type="button" class="btn btn-sm ' + (days === d ? "" : "btn-secondary") + '" data-act="shopping-days" data-days="' + d + '" aria-pressed="' + (days === d) + '">' + (d === 1 ? "1 dia" : d + " dias") + '</button>';
+      }).join("") + '<span class="small muted">Quantidades multiplicadas pelos dias.</span></div>';
     let totalItems = 0;
-    D.SHOPPING_CATEGORIES.forEach(function (cat) { if (groups[cat]) totalItems += groups[cat].length; });
+    shoppingCats(groups).forEach(function (cat) { totalItems += groups[cat].length; });
     if (!totalItems) return html + emptyState("Plano sem alimentos", "Adicione alimentos ao plano para gerar a lista de compras.", "Abrir plano", "open-plan", ' data-id="' + esc(plan.id) + '"');
-    D.SHOPPING_CATEGORIES.forEach(function (cat) {
-      if (!groups[cat] || !groups[cat].length) return;
+    shoppingCats(groups).forEach(function (cat) {
       html += '<div class="card shopping-group"><h3>' + esc(cat) + '</h3>' + groups[cat].map(function (e) {
         const key = plan.id + "::" + e.food.id;
         const done = !!state.shoppingChecked[key];
         return '<label class="shopping-item' + (done ? " done" : "") + '"><input type="checkbox" data-act="shopping-check" data-key="' + esc(key) + '"' + (done ? " checked" : "") + '>' +
           '<span class="shopping-name">' + esc(e.food.name) + '</span>' +
-          '<span class="shopping-qty num">' + n(e.grams, 0) + ' g</span></label>';
+          '<span class="shopping-qty num">' + n(e.grams * days, 0) + ' g</span></label>';
       }).join("") + '</div>';
     });
     return html;
@@ -2173,6 +2458,7 @@
           fieldHTML("professionalRole", "Título / especialidade", c.professionalRole) +
           fieldHTML("giftSignature", "Assinatura do presente", c.giftSignature, { hint: "Aparece no rodapé do app." }) +
           fieldHTML("professionalPhone", "Seu WhatsApp (para o paciente avisar)", c.professionalPhone, { type: "tel", hint: "Opcional. Entra no link de hábitos para o paciente te avisar após enviar." }) +
+          fieldHTML("professionalRegistration", "Registro profissional (CRN/CREF)", c.professionalRegistration || "", { hint: "Opcional. Sai na capa/rodapé dos PDFs quando preenchido." }) +
           '<div class="field"><span class="field-label">Tema</span><div class="theme-grid">' +
             CFG.themes.map(function (t) {
               return '<button type="button" class="theme-option' + (t.kind === "dash" ? ' theme-option-dash' : '') + '" data-act="choose-theme" data-theme="' + esc(t.id) + '" aria-pressed="' + (c.defaultTheme === t.id) + '">' +
@@ -2190,7 +2476,14 @@
         '<div class="row"><button type="button" class="btn btn-secondary" data-act="pin-settings">' + icon("shield") + ' ' + (getPinRecord() ? 'Alterar / remover PIN' : 'Criar PIN de acesso') + '</button>' +
         (getPinRecord() ? '<button type="button" class="btn btn-ghost" data-act="lock-now">Bloquear agora</button>' : '') + '</div></div>' +
       '<div class="card"><h3 style="margin-bottom:6px">Backup e restauração</h3>' +
-        '<p class="small muted" style="margin-bottom:14px">Exporte em JSON com criptografia por senha (recomendado) ou sem senha. Importar substitui os dados atuais.</p>' +
+        '<p class="small muted" style="margin-bottom:14px">Exporte em JSON com criptografia por senha (recomendado) ou sem senha. Importar substitui os dados atuais.' +
+        (function () {
+          let last = "";
+          try { last = localStorage.getItem("nutrios_last_backup") || ""; } catch (e) {}
+          if (!last) return ' <strong>Você ainda não exportou backup neste aparelho.</strong>';
+          const days = daysBetween(todayISO(), last);
+          return days > 30 ? ' <strong>Último backup há ' + days + ' dias — exporte um novo.</strong>' : ' Último backup: ' + esc(dateBR(last)) + '.';
+        })() + '</p>' +
         '<div class="row"><button type="button" class="btn btn-secondary" data-act="export-backup">' + icon("download") + ' Exportar backup</button>' +
         '<button type="button" class="btn btn-secondary" data-act="import-backup">' + icon("upload") + ' Importar backup</button>' +
         '<input type="file" id="backup-file" accept="application/json,.json" style="display:none"></div></div>' +
@@ -2204,9 +2497,35 @@
       '</div>';
   }
 
+  function openCloseAppointment(apptId) {
+    const a = state.appointments.find(function (x) { return x.id === apptId; });
+    if (!a) return;
+    const pat = getPatient(a.patientId);
+    const pkg = state.packages.find(function (pk) {
+      const st = packageStatus(pk);
+      return pk.patientId === a.patientId && st.key !== "acabou" && st.key !== "vencido";
+    });
+    const body = '<form id="form-close-appt" data-form="close-appt" data-id="' + esc(a.id) + '">' +
+      '<div class="info-box">' + icon("check") + '<div><strong>Fechar consulta de ' + esc(pat ? pat.name : "") + '</strong><div class="small muted">Marque o que já quer deixar pronto. Nada é criado sem você marcar.</div></div></div>' +
+      '<label class="check-chip" style="width:100%;justify-content:flex-start;margin-top:12px"><input type="checkbox" name="makeNote" checked style="width:20px;height:20px"> Criar nota da consulta</label>' +
+      '<div class="grid-2" style="margin-top:10px">' +
+        fieldHTML("returnDays", "Agendar retorno em", "30", { type: "select", options: [
+          { value: "0", label: "Não agendar" }, { value: "15", label: "15 dias" },
+          { value: "30", label: "30 dias" }, { value: "45", label: "45 dias" }, { value: "60", label: "60 dias" }] }) +
+        fieldHTML("returnTime", "Horário do retorno", a.time || "09:00", { type: "time" }) +
+      '</div>' +
+      (pkg ? '<label class="check-chip" style="width:100%;justify-content:flex-start"><input type="checkbox" name="usePackage" checked style="width:20px;height:20px"> Usar 1 sessão do pacote ' + esc(pkg.name) + ' (' + Math.max(0, pkg.total - pkg.used) + ' restantes)</label>'
+           : '<div class="small muted">Sem pacote ativo para este paciente.</div>') +
+      '<label class="check-chip" style="width:100%;justify-content:flex-start;margin-top:10px"><input type="checkbox" name="makePayment" style="width:20px;height:20px"> Lançar pagamento pendente</label>' +
+      fieldHTML("paymentAmount", "Valor (R$)", "", { type: "number", min: 0, step: "0.01", inputmode: "decimal" }) +
+      '</form>';
+    openModal("Concluir consulta", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-close-appt" class="btn">Concluir e fechar</button>');
+  }
   function openAppointmentForm(appt, presetType) {
     const isNew = !appt;
-    appt = appt || { date: todayISO(), time: "09:00", type: presetType || "primeira", status: "confirmada", patientId: ui.patientId || (state.patients[0] && state.patients[0].id) || "" };
+    appt = appt || { date: todayISO(), time: "09:00", duration: 60, type: presetType || "primeira", status: "confirmada", patientId: ui.patientId || (state.patients[0] && state.patients[0].id) || "" };
     if (!state.patients.length) { toast("Cadastre um paciente antes de agendar consultas.", true); return; }
     const body = '<form id="form-appt" data-form="appointment" data-id="' + esc(isNew ? "" : appt.id) + '">' +
       fieldHTML("patientId", "Paciente *", appt.patientId, { type: "select", options: [{ value: "", label: "Selecione..." }].concat(state.patients.map(function (p) { return { value: p.id, label: p.name }; })) }) +
@@ -2216,7 +2535,11 @@
       '</div><div class="grid-2">' +
         fieldHTML("type", "Tipo", appt.type, { type: "select", options: Object.keys(APPT_TYPES).map(function (k) { return { value: k, label: APPT_TYPES[k] }; }) }) +
         fieldHTML("status", "Status", appt.status, { type: "select", options: Object.keys(STATUS).map(function (k) { return { value: k, label: STATUS[k] }; }) }) +
-      '</div></form>';
+      '</div>' +
+      fieldHTML("duration", "Duração", String(appt.duration || 60), { type: "select", options: [
+        { value: "30", label: "30 minutos" }, { value: "45", label: "45 minutos" },
+        { value: "60", label: "1 hora" }, { value: "90", label: "1h30" }] }) +
+      '</form>';
     const foot = '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
       '<button type="submit" form="form-appt" class="btn">' + (isNew ? "Adicionar consulta" : "Salvar consulta") + '</button>';
     openModal(isNew ? "Nova consulta" : "Editar consulta", body, foot);
@@ -2277,6 +2600,8 @@
         fieldHTML("allergiesText", "Outras alergias", extraAllergies.join(", "), { hint: "Separadas por vírgula" }) +
         fieldHTML("intolerances", "Intolerâncias", (patient.intolerances || []).join(", "), { hint: "Separadas por vírgula" }) +
       '</div>' +
+      fieldHTML("conditions", "Condições de saúde / medicamentos", patient.conditions || "", { type: "textarea", hint: "Aparece em destaque na ficha. Ex.: hipotireoidismo, metformina." }) +
+      fieldHTML("birthDate", "Data de nascimento (opcional)", patient.birthDate || "", { type: "date", hint: "Se preencher, a idade é calculada daqui e não envelhece errada." }) +
       fieldHTML("restrictions", "Restrições", patient.restrictions, { type: "textarea" }) +
       fieldHTML("preferences", "Preferências alimentares", patient.preferences, { type: "textarea" }) +
       fieldHTML("observations", "Observações", patient.observations, { type: "textarea" }) +
@@ -2324,6 +2649,11 @@
       '<form data-form="rename-plan" data-id="' + esc(plan.id) + '" style="margin-top:8px"><div class="row">' +
       '<input type="text" name="name" value="' + esc(plan.name) + '" aria-label="Nome do plano">' +
       '<button type="submit" class="btn btn-sm">Salvar</button></div></form></div>' +
+      '<div class="card card-flat"><div class="eyebrow">Orientações para o paciente (saem no PDF)</div>' +
+      '<form data-form="plan-guidance" data-id="' + esc(plan.id) + '" style="margin-top:8px">' +
+      fieldHTML("guidance", "Orientações gerais", plan.guidance || "", { type: "textarea", placeholder: "Ex.: mastigar devagar, pesar 1x/semana..." }) +
+      fieldHTML("waterGoal", "Meta de água", plan.waterGoal || "", { placeholder: "Ex.: 2,5 L/dia" }) +
+      '<button type="submit" class="btn btn-sm">Salvar orientações</button></form></div>' +
       '<div class="card card-flat"><strong>Ações</strong><div class="row" style="margin-top:10px">' +
       '<button type="button" class="btn btn-soft" data-act="save-template" data-id="' + esc(plan.id) + '">' + icon("copy") + ' Salvar como modelo</button>' +
       '<button type="button" class="btn btn-soft" data-act="duplicate-plan" data-id="' + esc(plan.id) + '">' + icon("copy") + ' Duplicar plano</button>' +
@@ -3341,7 +3671,7 @@
       const mt = mealTotals(m);
       const share = t.kcal ? Math.round(mt.kcal / t.kcal * 100) : 0;
       meals += '<section class="meal"><div class="meal-head"><div class="meal-num">' + (mi + 1) + '</div><div class="meal-title"><h2>' + esc(m.name) + '</h2>' +
-        '<div class="meal-sub">' + (m.items || []).length + ' itens · ' + share + '% do dia</div></div>' +
+        '<div class="meal-sub">' + (m.time ? esc(m.time) + ' · ' : '') + (m.items || []).length + ' itens · ' + share + '% do dia</div></div>' +
         '<div class="meal-kcal">' + n(mt.kcal, 0) + '<span> kcal</span></div></div>';
       if (!(m.items || []).length) {
         meals += '<p class="muted">Sem alimentos cadastrados nesta refeição.</p>';
@@ -3388,11 +3718,14 @@
       '@media print{.no-print{display:none}}' +
       '</style></head><body>' +
       '<div class="cover"><div class="brand">nutriOS · Plano alimentar</div><h1>' + esc(plan.name) + '</h1>' +
-      '<div class="meta"><span>Paciente <b>' + esc(patient ? patient.name : "—") + '</b></span><span>Profissional <b>' + esc(c.professionalName) + '</b>' + (c.professionalRole ? ' · ' + esc(c.professionalRole) : '') + '</span><span>Emitido em <b>' + esc(dateBR(todayISO())) + '</b></span></div>' +
+      '<div class="meta"><span>Paciente <b>' + esc(patient ? patient.name : "—") + '</b></span><span>Profissional <b>' + esc(c.professionalName) + '</b>' + (c.professionalRole ? ' · ' + esc(c.professionalRole) : '') + (c.professionalRegistration ? ' · ' + esc(c.professionalRegistration) : '') + '</span><span>Emitido em <b>' + esc(dateBR(todayISO())) + '</b></span>' +
+      (function () { const nx = appointmentsSorted().find(function (a) { return a.patientId === plan.patientId && a.date >= todayISO() && a.status !== "concluida" && a.status !== "faltou"; }); return nx ? '<span>Próximo retorno <b>' + esc(dateBR(nx.date)) + ' · ' + esc(nx.time) + '</b></span>' : ''; })() + '</div>' +
       '<div class="accent-bar"></div></div>' +
       '<div class="kpis">' + macroCard("Energia", t.kcal, target.kcal, "kcal") + macroCard("Proteínas", t.p, target.p, "g") + macroCard("Carboidratos", t.c, target.c, "g") + macroCard("Gorduras", t.fat, target.f, "g") + '</div>' +
       (pctKcal !== null ? '<p style="font-size:9pt;color:' + th.muted + ';margin:-6pt 0 12pt">O plano entrega <strong style="color:' + th.text + '">' + pctKcal + '%</strong> da meta energética do dia.</p>' : '') +
       meals +
+      (plan.guidance ? '<section class="meal"><h2 style="font-size:13pt;margin:0 0 6pt">Orientações</h2><p style="white-space:pre-wrap;margin:0">' + esc(plan.guidance) + '</p></section>' : '') +
+      (plan.waterGoal ? '<p style="font-size:10pt"><strong>Meta de água:</strong> ' + esc(plan.waterGoal) + '</p>' : '') +
       '<div class="footer"><p><strong>Prescrita por:</strong> ' + esc(c.professionalName) + (c.professionalRole ? ' — ' + esc(c.professionalRole) : '') + '</p>' +
       '<p><em>Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada. Quantidades e valores podem ser ajustados conforme a evolução do paciente.</em></p></div>' +
       '</body></html>';
@@ -3439,11 +3772,13 @@
           '<div class="presc"><strong>' + esc(ex.sets || '3') + ' séries × ' + esc(ex.reps || '10-12') + '</strong> · carga ' + esc(ex.load || '—') + ' · descanso ' + esc(ex.descanso || ex.rest || '60-90s') + '</div>' +
           (f && f.equipamento ? '<div class="note">Equipamento: ' + esc(f.equipamento) + '</div>' : '') +
           (ex.notes ? '<div class="note">' + esc(ex.notes) + '</div>' : '') +
+          '<div class="note">Registro: carga feita ______ · reps feitas ______</div>' +
           (execIllus ? '<div class="exec">' + execIllus + (cue ? '<div class="cue"><strong>Como executar:</strong> ' + esc(cue) + '</div>' : '') + '</div>' : '') +
           '</div></div>';
       });
     });
-    body += '<div class="footer">Gerado pelo nutriOS — ferramenta de apoio ao profissional de Educação Física e Nutrição. Ilustrações esquemáticas dos músculos solicitados; não substituem avaliação individualizada.</div>';
+    if (w.notes) body += '<div class="ex"><div class="info"><div class="ex-name">Orientações gerais</div><div class="note" style="white-space:pre-wrap">' + esc(w.notes) + '</div></div></div>';
+    body += '<div class="footer">' + (cfg().professionalRegistration ? esc(cfg().professionalName) + ' · ' + esc(cfg().professionalRegistration) + '<br>' : '') + 'Gerado pelo nutriOS — ferramenta de apoio ao profissional de Educação Física e Nutrição. Ilustrações esquemáticas dos músculos solicitados; não substituem avaliação individualizada.</div>';
     const html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Treino — ' + esc(w.name) + '</title><style>' +
       '@page{size:A4;margin:16mm 15mm 18mm;@bottom-center{content:"Página " counter(page) " de " counter(pages);font-family:Arial,sans-serif;font-size:8pt;color:#888}}' +
       'body{font-family:"Segoe UI",Arial,sans-serif;color:#171717;margin:0;font-size:10.5pt}' +
@@ -3511,6 +3846,25 @@
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
       '<button type="submit" form="form-note" class="btn">Salvar nota</button>');
   }
+  function openDiaryForm(entry, patientId) {
+    const p = getPatient(patientId) || getPatient(ui.patientId);
+    if (!p) { toast("Cadastre um paciente primeiro.", true); return; }
+    const isNew = !entry;
+    entry = entry || { id: null, date: todayISO(), category: "Observação", title: "", text: "", pinned: false };
+    const body = '<form id="form-diary" data-form="diary" data-id="' + esc(isNew ? "" : entry.id) + '" data-patient="' + esc(p.id) + '">' +
+      '<div class="small muted" style="margin-bottom:10px">Diário de <strong>' + esc(p.name) + '</strong> — observação privada do profissional.</div>' +
+      '<div class="grid-2">' +
+        fieldHTML("date", "Data *", entry.date, { type: "date" }) +
+        fieldHTML("category", "Categoria", entry.category || "Observação", { type: "select", options: DIARY_CATEGORIES.map(function (c) { return { value: c, label: c }; }) }) +
+      '</div>' +
+      fieldHTML("title", "Título (opcional)", entry.title || "", { placeholder: "Ex.: relatou muita fome à noite" }) +
+      fieldHTML("text", "Observação *", entry.text || "", { type: "textarea", error: "Escreva a observação." }) +
+      '<label class="check-chip" style="width:100%;justify-content:flex-start;margin-top:10px"><input type="checkbox" name="pinned"' + (entry.pinned ? " checked" : "") + ' style="width:20px;height:20px;accent-color:var(--brand)"> Fixar no topo do diário</label>' +
+      '</form>';
+    openModal(isNew ? "Nova entrada do diário" : "Editar entrada do diário", body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
+      '<button type="submit" form="form-diary" class="btn">Salvar entrada</button>');
+  }
   function openAnonymizeModal(noteId) {
     const note = state.notes.find(function (x) { return x.id === noteId; });
     if (!note) return;
@@ -3573,6 +3927,7 @@
         fieldHTML("total", "Sessões compradas *", pkg.total, { type: "number", min: 1, error: "Informe um número maior que zero." }) +
         fieldHTML("used", "Sessões usadas", pkg.used, { type: "number", min: 0 }) +
       '</div>' +
+      fieldHTML("price", "Preço do pacote (R$)", pkg.price || "", { type: "number", min: 0, step: "0.01", inputmode: "decimal" }) +
       fieldHTML("expiresAt", "Data de vencimento *", pkg.expiresAt, { type: "date" }) +
       '</form>';
     openModal(isNew ? "Novo pacote" : "Editar pacote", body,
@@ -3590,6 +3945,10 @@
         fieldHTML("amount", "Valor (R$) *", pay.amount, { type: "number", step: "0.01", min: 0, error: "Informe um valor válido." }) +
         fieldHTML("dueDate", "Vencimento *", pay.dueDate, { type: "date" }) +
       '</div>' +
+      fieldHTML("method", "Forma de pagamento", pay.method || "", { type: "select", options: [
+        { value: "", label: "Não informado" }, { value: "Pix", label: "Pix" },
+        { value: "Cartão", label: "Cartão" }, { value: "Dinheiro", label: "Dinheiro" },
+        { value: "Transferência", label: "Transferência" }] }) +
       '<label class="check-chip" style="width:100%;justify-content:flex-start"><input type="checkbox" name="paid"' + (pay.paid ? " checked" : "") + ' style="width:20px;height:20px;accent-color:var(--brand)"> Já foi pago</label>' +
       '</form>';
     openModal(isNew ? "Novo pagamento" : "Editar pagamento", body,
@@ -3602,7 +3961,10 @@
     if (!parsed || !Array.isArray(parsed.patients) || !Array.isArray(parsed.plans)) {
       toast("Este arquivo não parece ser um backup do app.", true); return;
     }
-    confirmAction("Importar backup", "Os dados atuais serão substituídos pelos dados do arquivo selecionado. Deseja continuar?", function () {
+    const counts = parsed.patients.length + " paciente(s), " + parsed.plans.length + " plano(s), " +
+      parsed.appointments.length + " consulta(s), " + (parsed.workouts || []).length + " treino(s)";
+    confirmAction("Importar backup", "O arquivo traz " + counts + ". Os dados atuais serão substituídos (também no outro aparelho, se sincronizar). Uma cópia de segurança do estado atual fica guardada neste navegador.", function () {
+      snapshotState("antes-de-importar-backup");
       state = parsed;
       ui.sub = null; ui.tab = "hoje"; ui.planId = null; ui.patientId = null; ui.shoppingPlanId = null; ui.workoutPatientId = null;
       rebuildFoodMap(); saveState(); render(); toast("Backup importado com sucesso.");
@@ -3672,6 +4034,20 @@
     "go-tab": function (el) { ui.tab = el.dataset.tab; ui.sub = null; render(); },
     "go-sub": function (el) { ui.tab = el.dataset.tab || "mais"; ui.sub = el.dataset.sub; render(); },
     "back": function () { ui.sub = null; render(); },
+    "shopping-days": function (el) { ui.shoppingDays = Math.max(1, Math.min(30, Number(el.dataset.days) || 1)); render(); },
+    "whatsapp-patient": function (el) {
+      const pat = getPatient(el.dataset.id);
+      if (pat) openWhatsAppTo(pat, "Oi, " + String(pat.name || "").split(" ")[0] + "! Tudo bem?");
+    },
+    "export-payments-csv": function () {
+      const rows = [["paciente","descricao","valor","vencimento","status","pago_em","forma"]];
+      state.payments.slice().sort(function (a,b) { return String(a.dueDate).localeCompare(String(b.dueDate)); }).forEach(function (py) {
+        rows.push([patientName(py.patientId), py.description || "", String(numOr(py.amount,0)).replace(".", ","), py.dueDate || "", py.paid ? "pago" : paymentStatus(py).label, py.paidAt || "", py.method || ""]);
+      });
+      const csv = "\uFEFF" + rows.map(function (r) { return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(";"); }).join("\n");
+      downloadFile("pagamentos-nutrios-" + todayISO() + ".csv", csv, "text/csv;charset=utf-8");
+      toast("CSV de pagamentos exportado.");
+    },
     "close-modal": function (el) { closeModal(el.closest(".modal-backdrop")); },
     "scroll-consultas": function () {
       const box = document.getElementById("consultas");
@@ -3689,11 +4065,7 @@
       a.status = STATUS_ORDER[(i + 1) % STATUS_ORDER.length];
       saveState(); render();
     },
-    "complete-appt": function (el) {
-      const a = state.appointments.find(function (x) { return x.id === el.dataset.id; });
-      if (!a) return;
-      a.status = "concluida"; saveState(); render(); toast("Consulta concluída.");
-    },
+    "complete-appt": function (el) { openCloseAppointment(el.dataset.id); },
     "new-patient": function () { openPatientForm(); },
     "open-patient": function (el) { ui.tab = "pacientes"; ui.sub = "paciente-ficha"; ui.patientId = el.dataset.id; render(); },
     "open-evo-for": function (el) { ui.tab = "evolucao"; ui.sub = null; ui.patientId = el.dataset.id; render(); },
@@ -3702,6 +4074,7 @@
       const p = getPatient(el.dataset.id);
       if (!p) return;
       confirmAction("Excluir paciente", "Excluir " + p.name + " e todos os planos, notas, medições, pacotes e pagamentos vinculados?", function () {
+        snapshotState("antes-de-excluir-paciente");
         const id = p.id;
         state.patients = state.patients.filter(function (x) { return x.id !== id; });
         ["appointments", "plans", "notes", "evolutions", "checkins", "packages", "payments", "workouts"].forEach(function (k) {
@@ -3709,7 +4082,7 @@
         });
         if (ui.patientId === id) { ui.patientId = null; ui.sub = null; }
         if (ui.selectedPlanPatient === id) ui.selectedPlanPatient = null;
-        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null;
+        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null; ui.dashPatientId = null; ui.checkinPatientId = null;
         saveState(); render(); toast("Paciente excluído.");
       }, { danger: true, requireType: p.name, okLabel: "Excluir definitivamente" });
     },
@@ -4009,7 +4382,14 @@
       const form = el.closest("form");
       if (!form) return;
       const sex = form.elements.sex ? form.elements.sex.value : "";
-      const age = formNum(form, "age");
+      let age = formNum(form, "age");
+      const birthDate = form.elements.birthDate ? form.elements.birthDate.value : "";
+      if (birthDate) {
+        const bd = parseISO(birthDate), nowD = new Date();
+        let calcAge = nowD.getFullYear() - bd.getFullYear();
+        if (nowD.getMonth() < bd.getMonth() || (nowD.getMonth() === bd.getMonth() && nowD.getDate() < bd.getDate())) calcAge--;
+        if (calcAge >= 1 && calcAge <= 120) age = calcAge;
+      }
       const height = formNum(form, "height");
       const weight = formNum(form, "weight");
       const activity = form.elements.activityLevel ? form.elements.activityLevel.value : "leve";
@@ -4057,6 +4437,31 @@
         saveState(); render(); toast("Nota excluída.");
       }, { danger: true, okLabel: "Excluir nota" });
     },
+    "dash-patient": function (el) { ui.dashPatientId = el.dataset.id; ui.checkinPatientId = el.dataset.id; render(); },
+    "new-diary-for": function (el) { openDiaryForm(null, el.dataset.id); },
+    "edit-diary": function (el) {
+      const p = getPatient(ui.patientId); if (!p) return;
+      const e = diaryEntries(p).find(function (x) { return x.id === el.dataset.id; });
+      if (e) openDiaryForm(e, p.id);
+    },
+    "pin-diary": function (el) {
+      const p = getPatient(ui.patientId); if (!p || !Array.isArray(p.diary)) return;
+      const e = p.diary.find(function (x) { return x.id === el.dataset.id; });
+      if (!e) return;
+      e.pinned = !e.pinned; saveState(); render();
+      toast(e.pinned ? "Entrada fixada no topo." : "Entrada desafixada.");
+    },
+    "delete-diary": function (el) {
+      const p = getPatient(ui.patientId); if (!p || !Array.isArray(p.diary)) return;
+      const e = p.diary.find(function (x) { return x.id === el.dataset.id; });
+      if (!e) return;
+      confirmAction("Excluir entrada do diário", "Excluir a entrada de " + dateBR(e.date) + "? Esta ação não pode ser desfeita.", function () {
+        p.diary = p.diary.filter(function (x) { return x.id !== e.id; });
+        saveState(); render(); toast("Entrada excluída.");
+      }, { danger: true, okLabel: "Excluir entrada" });
+    },
+    "diary-filter": function (el) { ui.diaryFilter = el.dataset.cat || ""; ui.diaryShowAll = false; render(); },
+    "diary-toggle-all": function () { ui.diaryShowAll = !ui.diaryShowAll; render(); },
     "anonymize-note": function (el) { openAnonymizeModal(el.dataset.id); },
     "copy-anonymized": function (el) { copyText(el.dataset.text || ""); },
     "new-package": function () { openPackageForm(); },
@@ -4077,8 +4482,17 @@
       if (!pk) return;
       if (Number(pk.used) >= Number(pk.total)) { toast("Pacote encerrado: todas as sessões já foram usadas.", true); return; }
       if (packageStatus(pk).key === "vencido") { toast("Pacote vencido em " + dateBR(pk.expiresAt) + ". Renove antes de usar sessão.", true); return; }
-      pk.used = Number(pk.used) + 1;
+      pk.used = Math.round(numOr(pk.used, 0)) + 1;
+      pk.sessionLog = Array.isArray(pk.sessionLog) ? pk.sessionLog : [];
+      pk.sessionLog.push({ date: todayISO(), at: new Date().toISOString() });
       saveState(); render(); toast("Sessão registrada. " + Math.max(0, pk.total - pk.used) + " restante(s).");
+    },
+    "undo-session": function (el) {
+      const pk = state.packages.find(function (x) { return x.id === el.dataset.id; });
+      if (!pk || !(Number(pk.used) > 0)) return;
+      pk.used = Math.max(0, Math.round(numOr(pk.used, 0)) - 1);
+      if (Array.isArray(pk.sessionLog) && pk.sessionLog.length) pk.sessionLog.pop();
+      saveState(); render(); toast("Última sessão desfeita.");
     },
     "new-payment": function () { openPaymentForm(); },
     "new-workout": function (el) { openWorkoutForm(null, el.dataset.id || ui.workoutPatientId); },
@@ -4087,8 +4501,27 @@
     "edit-workout-exercises": function (el) { workoutModule.openWorkoutExercisesModal(el.dataset.id); },
     "treino-grupo": function (el) { workoutModule.openGroupExercisesForPatient(ui.workoutPatientId, el.dataset.grupo); },
     "add-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; (w.sessions=w.sessions||[]).push({id:uid("ws"),name:"Sessão "+((w.sessions.length||0)+1),exercises:[]}); saveState(); closeModal(); render(); workoutModule.openWorkoutExercisesModal(w.id); },
-    "del-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; w.sessions.splice(Number(el.dataset.si),1); saveState(); closeModal(); render(); workoutModule.openWorkoutExercisesModal(w.id); },
-    "del-exercise": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.w;}); if(!w) return; const s=(w.sessions||[]).find(function(x){return x.id===el.dataset.s;}); if(!s) return; s.exercises.splice(Number(el.dataset.e),1); saveState(); closeModal(); render(); workoutModule.openWorkoutExercisesModal(w.id); },
+    "del-session": function (el) { const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return; const idx=(w.sessions||[]).findIndex(function(x){return x.id===el.dataset.si;}); if(idx<0) return; w.sessions.splice(idx,1); saveState(); closeModal(); render(); workoutModule.openWorkoutExercisesModal(w.id); },
+    "del-exercise": function (el) {
+      const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.w;}); if(!w) return;
+      const sess=(w.sessions||[]).find(function(x){return x.id===el.dataset.s;}); if(!sess) return;
+      const idx=(sess.exercises||[]).findIndex(function(x){return x.id===el.dataset.e;}); if(idx<0) return;
+      const exName=sess.exercises[idx].name || "exercício";
+      const wasModal=ui.modalStack.length>0;
+      confirmAction("Remover exercício", "Remover \"" + exName + "\" deste treino?", function () {
+        const i2=(sess.exercises||[]).findIndex(function(x){return x.id===el.dataset.e;});
+        if(i2<0) return;
+        sess.exercises.splice(i2,1); saveState(); render(); toast("Exercício removido.");
+        if(wasModal) workoutModule.openWorkoutExercisesModal(w.id);
+      }, { danger:true, okLabel:"Remover" });
+    },
+    "duplicate-workout": function (el) {
+      const w=(state.workouts||[]).find(function(x){return x.id===el.dataset.id;}); if(!w) return;
+      const copy=JSON.parse(JSON.stringify(w));
+      copy.id=uid("wrk"); copy.name=w.name+" (cópia)";
+      (copy.sessions||[]).forEach(function(sess){ sess.id=uid("ws"); (sess.exercises||[]).forEach(function(ex){ ex.id=uid("we"); }); });
+      state.workouts.push(copy); saveState(); render(); toast("Treino duplicado.");
+    },
     "edit-exercise": function (el) { workoutModule.openEditExerciseModal(el.dataset.w, el.dataset.s, el.dataset.e); },
     "edit-payment": function (el) {
       const py = state.payments.find(function (x) { return x.id === el.dataset.id; });
@@ -4143,18 +4576,20 @@
     },
     "restore-sample": function () {
       confirmAction("Restaurar dados de exemplo", "Os dados atuais serão substituídos pelos 4 pacientes fictícios de demonstração.", function () {
+        snapshotState("antes-de-restaurar-exemplo");
         state = normalizeState(D.sampleState()) || D.sampleState();
         ui.tab = "hoje"; ui.sub = null; ui.patientId = null; ui.selectedPlanPatient = null;
-        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null;
+        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null; ui.dashPatientId = null; ui.checkinPatientId = null;
         saveState(); render(); toast("Dados de exemplo restaurados.");
       }, { danger: true, requireType: "EXEMPLO", okLabel: "Restaurar exemplo" });
     },
     "wipe-all": function () {
       confirmAction("Apagar todos os dados", "Todos os pacientes, planos, notas, treinos e registros serão removidos deste navegador. Faça um backup antes, se precisar.", function () {
+        snapshotState("antes-de-apagar-tudo");
         const keepConfig = cfg();
         state = { patients: [], appointments: [], plans: [], notes: [], evolutions: [], packages: [], payments: [], workouts: [], customFoods: [], recipes: [], config: keepConfig, shoppingChecked: {} };
         ui.tab = "hoje"; ui.sub = null; ui.patientId = null; ui.selectedPlanPatient = null;
-        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null; ui.workoutPatientId = null;
+        ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null; ui.dashPatientId = null; ui.checkinPatientId = null; ui.workoutPatientId = null;
         saveState(); render(); toast("Todos os dados foram apagados.");
       }, { danger: true, requireType: "APAGAR", okLabel: "Apagar tudo" });
     },
@@ -4174,7 +4609,7 @@
       const plans = plansForPatient(el.value);
       const first = plans.length ? plans[0] : null;
       const apply = function () { ui.selectedPlanPatient = el.value; ui.planId = first ? first.id : null; render(); };
-      if (first) guardPlanSafety(first, "abrir este plano", apply, { allergenOnly: true }); else apply();
+      if (first) guardPlanSafety(first, "abrir este plano", apply, { allergenOnly: true, onCancel: function () { render(); } }); else apply();
     },
     "switch-plan": function (el) {
       const pl = getPlan(el.value);
@@ -4182,7 +4617,7 @@
       else { ui.planId = el.value; render(); }
     },
     "switch-evo-patient": function (el) { ui.patientId = el.value; ui.evoMetric = "peso"; render(); },
-    "switch-checkin-patient": function (el) { ui.checkinPatientId = el.value; render(); },
+    "switch-checkin-patient": function (el) { ui.checkinPatientId = el.value; ui.dashPatientId = el.value; render(); },
     "switch-notes-patient": function (el) { ui.notesPatientId = el.value; render(); },
     "switch-shopping-plan": function (el) { ui.shoppingPlanId = el.value; render(); },
     "new-custom-food": function () { openCustomFoodForm(null); },
@@ -4215,6 +4650,7 @@
       list.push({ foodId: sel.value, grams: 100 });
       setRecipeDraftItems(list);
       sel.value = "";
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
     },
     "recipe-remove-ing": function (el) {
       const list = recipeDraftItems();
@@ -4279,7 +4715,7 @@
     if (kind === "unlock") {
       const rec = getPinRecord();
       const pin = String(form.elements.unlockPin.value || "").trim();
-      if (!rec || hashPin(pin, rec.salt) === rec.hash) { hideLockScreen(); toast("Bem-vindo(a) de volta."); }
+      if (!rec || hashPin(pin, rec.salt) === rec.hash) { hideLockScreen(); render(); toast("Bem-vindo(a) de volta."); }
       else { markInvalid(form, "unlockPin"); toast("PIN incorreto.", true); }
     } else if (kind === "backup-export") {
       const pass = String(form.elements.password.value || "").trim();
@@ -4288,7 +4724,7 @@
         closeModal();
         confirmAction("Exportar sem senha?", "O arquivo ficará legível para qualquer pessoa que o abrir. Para proteger os dados dos pacientes, prefira informar uma senha.", function () {
           const data = JSON.stringify(state, null, 2);
-          downloadFile("backup-nutricao-" + todayISO() + ".json", data, "application/json;charset=utf-8");
+          try { localStorage.setItem("nutrios_last_backup", todayISO()); } catch (e) {} downloadFile("backup-nutricao-" + todayISO() + ".json", data, "application/json;charset=utf-8");
           toast("Backup exportado sem senha. Guarde em local seguro.");
         }, { okLabel: "Exportar sem senha" });
         return;
@@ -4296,9 +4732,40 @@
       if (!subtleAvailable()) { toast("Criptografia indisponível em HTTP simples. Abra o app por HTTPS para exportar com senha.", true); return; }
       closeModal();
       encryptBackupJSON(pass).then(function (out) {
-        downloadFile("backup-nutricao-criptografado-" + todayISO() + ".json", out, "application/json;charset=utf-8");
+        try { localStorage.setItem("nutrios_last_backup", todayISO()); } catch (e) {} downloadFile("backup-nutricao-criptografado-" + todayISO() + ".json", out, "application/json;charset=utf-8");
         toast("Backup criptografado exportado!");
       }).catch(function (e) { toast("Não foi possível criptografar: " + e.message, true); });
+    } else if (kind === "close-appt") {
+      const a = state.appointments.find(function (x) { return x.id === form.dataset.id; });
+      if (!a) return;
+      a.status = "concluida";
+      const made = ["consulta concluída"];
+      if (form.elements.makeNote && form.elements.makeNote.checked) {
+        state.notes.push({ id: uid("note"), patientId: a.patientId, date: todayISO(), text: "Consulta de " + dateBR(a.date) + " (" + (APPT_TYPES[a.type] || a.type) + ").\n\nConduta / observações: " });
+        made.push("nota criada");
+      }
+      const returnDays = Number(form.elements.returnDays && form.elements.returnDays.value) || 0;
+      if (returnDays > 0) {
+        state.appointments.push({ id: uid("apt"), patientId: a.patientId, date: dateOffset(returnDays), time: (form.elements.returnTime && form.elements.returnTime.value) || a.time || "09:00", duration: a.duration || 60, type: "retorno", status: "confirmada" });
+        made.push("retorno em " + returnDays + " dias");
+      }
+      if (form.elements.usePackage && form.elements.usePackage.checked) {
+        const pk = state.packages.find(function (x) { const st = packageStatus(x); return x.patientId === a.patientId && st.key !== "acabou" && st.key !== "vencido"; });
+        if (pk) {
+          pk.used = Math.round(numOr(pk.used, 0)) + 1;
+          pk.sessionLog = Array.isArray(pk.sessionLog) ? pk.sessionLog : [];
+          pk.sessionLog.push({ date: todayISO(), at: new Date().toISOString(), appointmentId: a.id });
+          made.push("sessão do pacote usada");
+        }
+      }
+      if (form.elements.makePayment && form.elements.makePayment.checked) {
+        const amt = Number(String(form.elements.paymentAmount.value || "").replace(",", "."));
+        if (amt > 0) {
+          state.payments.push({ id: uid("pay"), patientId: a.patientId, description: "Consulta " + dateBR(a.date), amount: Math.round(amt * 100) / 100, dueDate: todayISO(), paid: false, paidAt: "", method: "" });
+          made.push("pagamento lançado");
+        }
+      }
+      closeModal(); saveState(); render(); toast("Fechado: " + made.join(" · ") + ".");
     } else if (kind === "appointment") {
       if (!validateRequired(form, ["patientId", "date", "time"])) return;
       const data = {
@@ -4306,10 +4773,15 @@
         date: form.elements.date.value,
         time: form.elements.time.value,
         type: form.elements.type.value || "primeira",
-        status: form.elements.status.value || "confirmada"
+        status: form.elements.status.value || "confirmada",
+        duration: Math.max(15, Math.min(240, Number(form.elements.duration && form.elements.duration.value) || 60))
       };
+      const toMin = function (t) { const pp = String(t || "0:0").split(":"); return Number(pp[0]) * 60 + Number(pp[1] || 0); };
       const conflict = state.appointments.find(function (x) {
-        return x.id !== form.dataset.id && x.date === data.date && x.time === data.time && x.status !== "faltou";
+        if (x.id === form.dataset.id || x.date !== data.date || x.status === "faltou" || x.status === "concluida") return false;
+        const a0 = toMin(data.time), a1 = a0 + data.duration;
+        const b0 = toMin(x.time), b1 = b0 + (Number(x.duration) || 60);
+        return a0 < b1 && b0 < a1;
       });
       if (conflict && !form._conflictOk) {
         confirmAction("Conflito de horário", "Já existe consulta nesse horário (" + patientName(conflict.patientId) + ", " + dateBR(conflict.date) + " " + conflict.time + "). Deseja agendar mesmo assim?", function () {
@@ -4370,6 +4842,8 @@
         goal: form.elements.goal.value.trim(),
         allergies: allergies,
         intolerances: splitCSV(form.elements.intolerances.value),
+        conditions: form.elements.conditions ? form.elements.conditions.value.trim() : "",
+        birthDate: birthDate || "",
         restrictions: form.elements.restrictions.value.trim(),
         preferences: form.elements.preferences.value.trim(),
         observations: form.elements.observations.value.trim(),
@@ -4377,7 +4851,16 @@
         email: form.elements.email.value.trim(),
         cpf: form.elements.cpf.value.trim(),
         hideWeight: !!form.elements.hideWeight.checked,
-        measurements: Object.assign({}, measures, { date: todayISO() }),
+        measurements: (function () {
+          const prev = form.dataset.id ? (getPatient(form.dataset.id) || {}).measurements : null;
+          const same = prev && ["neck","waist","hip","arm","thigh","calf"].every(function (k) {
+            return (Number(prev[k]) > 0 ? Number(prev[k]) : null) === (Number(measures[k]) > 0 ? Number(measures[k]) : null);
+          });
+          const clean = {};
+          Object.keys(measures).forEach(function (k) { if (Number(measures[k]) > 0) clean[k] = measures[k]; });
+          if (Object.keys(clean).length) clean.date = same && prev.date ? prev.date : todayISO();
+          return clean;
+        })(),
         target: targetData
       };
       if (form.dataset.id) {
@@ -4432,6 +4915,12 @@
         pl.name = form.elements.name.value.trim();
       }
       closeModal(); saveState(); render(); toast("Plano atualizado.");
+    } else if (kind === "plan-guidance") {
+      const pl = getPlan(form.dataset.id);
+      if (!pl) return;
+      pl.guidance = form.elements.guidance.value.trim();
+      pl.waterGoal = form.elements.waterGoal.value.trim();
+      closeModal(); saveState(); render(); toast("Orientações salvas. Elas saem no PDF.");
     } else if (kind === "add-meal") {
       const pl = getPlan(form.dataset.id);
       if (!pl) return;
@@ -4451,14 +4940,14 @@
       const unitKind = (food && food.unit) || "g";
       const rawQty = Number(form.elements.grams.value) || 0;
       const rawGrams = unitKind === "ml" ? rawQty * mlDensity(food) : (unitKind === "scoop" ? rawQty * scoopGrams(food) : rawQty);
-      const grams = Math.max(1, Math.round(rawGrams * 10) / 10);
-      if (!pl || !meal || !food || grams <= 0) { toast("Informe uma quantidade válida.", true); return; }
+      const grams = Math.round(rawGrams * 10) / 10;
+      if (!pl || !meal || !food || !(grams > 0) || grams > 5000) { markInvalid(form, "grams"); toast("Quantidade deve ser maior que zero (máx. 5000 g).", true); return; }
       closeModal();
       addItemWithAllergyCheck(pl, meal, food, grams);
     } else if (kind === "edit-item") {
       const found = findMealItem(form.dataset.plan, form.dataset.meal, form.dataset.item);
-      const grams = Math.max(1, Number(form.elements.grams.value) || 0);
-      if (!found || grams <= 0) { toast("Informe uma quantidade válida.", true); return; }
+      const grams = Number(String(form.elements.grams.value).replace(",", "."));
+      if (!found || !(grams > 0) || grams > 5000) { markInvalid(form, "grams"); toast("Quantidade deve ser maior que zero (máx. 5000 g).", true); return; }
       found.item.grams = grams;
       closeModal(); saveState(); render(); toast("Quantidade atualizada.");
     } else if (kind === "apply-template") {
@@ -4583,6 +5072,23 @@
         if (nt) Object.assign(nt, data);
       } else state.notes.push(Object.assign({ id: uid("nte") }, data));
       closeModal(); saveState(); render(); toast("Nota salva.");
+    } else if (kind === "diary") {
+      if (!validateRequired(form, ["date", "text"])) return;
+      const pat = getPatient(form.dataset.patient);
+      if (!pat) return;
+      if (!Array.isArray(pat.diary)) pat.diary = [];
+      const data = {
+        date: form.elements.date.value,
+        category: DIARY_CATEGORIES.includes(form.elements.category.value) ? form.elements.category.value : "Observação",
+        title: String(form.elements.title.value || "").trim(),
+        text: String(form.elements.text.value || "").trim(),
+        pinned: !!form.elements.pinned.checked
+      };
+      if (form.dataset.id) {
+        const e = pat.diary.find(function (x) { return x.id === form.dataset.id; });
+        if (e) Object.assign(e, data, { updatedAt: new Date().toISOString() });
+      } else pat.diary.push(Object.assign({ id: uid("dia"), createdAt: new Date().toISOString() }, data));
+      closeModal(); saveState(); render(); toast("Entrada do diário salva.");
     } else if (kind === "patient-measures") {
       const pat = getPatient(form.dataset.id);
       if (!pat) return;
@@ -4654,7 +5160,7 @@
       if (!validateRequired(form, ["patientId", "name", "total", "expiresAt"])) return;
       const total = Math.max(1, Math.round(formNum(form, "total", 1)));
       const used = Math.min(total, Math.max(0, Math.round(formNum(form, "used", 0))));
-      const data = { patientId: form.elements.patientId.value, name: form.elements.name.value.trim(), total: total, used: used, expiresAt: form.elements.expiresAt.value };
+      const data = { patientId: form.elements.patientId.value, name: form.elements.name.value.trim(), total: total, used: used, expiresAt: form.elements.expiresAt.value, price: form.elements.price ? Math.max(0, formNum(form, "price", 0)) : 0 };
       if (form.dataset.id) {
         const pk = state.packages.find(function (x) { return x.id === form.dataset.id; });
         if (pk) Object.assign(pk, data);
@@ -4665,13 +5171,15 @@
       const amt = Number(String(form.elements.amount.value).replace(",", "."));
       if (!(amt > 0) || !isFinite(amt) || amt > 100000) { markInvalid(form, "amount"); toast("Valor deve ser maior que zero (máx. R$ 100.000).", true); return; }
       const paid = !!form.elements.paid.checked;
+      const existingPay = form.dataset.id ? state.payments.find(function (x) { return x.id === form.dataset.id; }) : null;
       const data = {
         patientId: form.elements.patientId.value,
         description: form.elements.description.value.trim(),
         amount: Math.round(amt * 100) / 100,
         dueDate: form.elements.dueDate.value,
         paid: paid,
-        paidAt: paid ? todayISO() : ""
+        method: form.elements.method ? form.elements.method.value : (existingPay ? existingPay.method || "" : ""),
+        paidAt: paid ? (existingPay && existingPay.paid && existingPay.paidAt ? existingPay.paidAt : todayISO()) : ""
       };
       if (form.dataset.id) {
         const py = state.payments.find(function (x) { return x.id === form.dataset.id; });
@@ -4722,21 +5230,29 @@
       const portions = Math.min(20, Math.max(0.25, formNum(form, "portions", 1) || 1));
       if (!pl || !meal) { toast("Selecione uma refeição válida.", true); return; }
       const factor = portions / Math.max(1, Number(recipe.servings) || 1);
-      let conflicts = 0;
       const patient = getPatient(pl.patientId);
+      const prepared = [];
+      let conflicts = 0;
       (recipe.items || []).forEach(function (it) {
         const f = FOOD_MAP[it.foodId];
         if (!f) return;
-        const grams = Math.max(5, Math.round(it.grams * factor));
+        const grams = Math.round(numOr(it.grams, 0) * factor * 10) / 10;
+        if (!(grams > 0)) return;
         const cf = allergenConflict(f, patient);
         if (cf.length) conflicts++;
-        meal.items.push({ id: uid("it"), foodId: f.id, grams: grams, flagged: cf.length > 0, recipeName: recipe.name });
+        prepared.push({ id: uid("it"), foodId: f.id, grams: grams, flagged: cf.length > 0, recipeName: recipe.name });
       });
-      closeModal(); saveState();
-      ui.tab = "plano"; ui.planId = pl.id; ui.selectedPlanPatient = pl.patientId; ui.sub = null;
-      render();
-      if (conflicts) toast("Receita adicionada com " + conflicts + " item(ns) marcado(s) por alérgeno. Confira o plano.", true);
-      else toast("Receita adicionada à refeição (" + portions + " porção/ões).");
+      const doAdd = function () {
+        prepared.forEach(function (it) { meal.items.push(it); });
+        closeModal(); saveState();
+        ui.tab = "plano"; ui.planId = pl.id; ui.selectedPlanPatient = pl.patientId; ui.sub = null;
+        render(); toast("Receita adicionada à refeição (" + portions + " porção/ões).");
+      };
+      if (conflicts && !form._allergyOk) {
+        confirmAction("Alerta de alergia", "Esta receita tem " + conflicts + " item(ns) com alérgeno da ficha de " + patientName(pl.patientId) + ". Adicionar mesmo assim?", function () { form._allergyOk = true; doAdd(); }, { danger: true, okLabel: "Adicionar mesmo assim" });
+        return;
+      }
+      doAdd();
     } else if (kind === "workout-exercise-new") {
       if (!validateRequired(form, ["name", "group"])) return;
       const w = (state.workouts || []).find(function (x) { return x.id === form.dataset.w; });
@@ -4795,7 +5311,8 @@
         professionalName: form.elements.professionalName.value.trim(),
         professionalRole: form.elements.professionalRole.value.trim(),
         giftSignature: form.elements.giftSignature.value.trim(),
-        professionalPhone: form.elements.professionalPhone ? form.elements.professionalPhone.value.trim() : ""
+        professionalPhone: form.elements.professionalPhone ? form.elements.professionalPhone.value.trim() : "",
+        professionalRegistration: form.elements.professionalRegistration ? form.elements.professionalRegistration.value.trim() : ""
       });
       closeModal(); saveState(); render(); toast("Configurações salvas.");
     } else if (kind === "cloud-auth") {
@@ -4958,15 +5475,21 @@
       if (e.key === "Escape" && ui.modalStack.length) closeModal();
     });
     if (patientInvite) renderPatientHabits(patientInvite);
-    else {
-      render();
-      if (getPinRecord()) showLockScreen();
-    }
+    else if (getPinRecord()) {
+      // PIN antes de renderizar: dado real não entra no DOM atrás da trava.
+      showLockScreen();
+    } else render();
+    let hiddenAt = 0;
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 2 * 60 * 1000 && getPinRecord() && !patientInvite) showLockScreen();
+    });
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
       const hadController = !!navigator.serviceWorker.controller;
       let reloadingForUpdate = false;
       navigator.serviceWorker.addEventListener("controllerchange", function () {
         if (!hadController || reloadingForUpdate) return;
+        if (ui.modalStack.length) { toast("Nova versão pronta. Feche esta janela e reabra o app para atualizar."); return; }
         reloadingForUpdate = true;
         window.location.reload();
       });

@@ -518,7 +518,7 @@ function viewTreino() {
 
   let html = '<div class="section"><div class="row-between" style="margin-bottom:10px"><div><div class="eyebrow">Paciente · Educação Física</div><h2>Treinos</h2></div>' +
     '<button type="button" class="btn btn-sm" data-act="new-workout" data-id="' + app.esc(p.id) + '">' + app.icon('plus') + ' Novo treino</button></div>' +
-    '<select id="workout-patient-sel" data-act="switch-workout-patient">' + state.patients.map(function (x) { return '<option value="' + app.esc(x.id) + '"' + (x.id === p.id ? ' selected' : '') + '>' + app.esc(x.name) + '</option>'; }).join('') + '</select></div>';
+    '<select aria-label="Paciente" id="workout-patient-sel" data-act="switch-workout-patient">' + state.patients.map(function (x) { return '<option value="' + app.esc(x.id) + '"' + (x.id === p.id ? ' selected' : '') + '>' + app.esc(x.name) + '</option>'; }).join('') + '</select></div>';
 
   html += '<div class="treino-grupos">' + grupoIds.map(function (g) {
     return '<button type="button" class="treino-chip treino-chip-card" data-act="treino-grupo" data-grupo="' + app.esc(g) + '">' + exerciseIllustration(g) + '<span class="treino-chip-name">' + app.esc(g) + '</span><span class="treino-chip-count">' + grupos[g].length + ' exercícios</span></button>';
@@ -541,7 +541,23 @@ function viewTreino() {
     var ttF = { sessions: sessionsFiltro.length, exercises: sessionsFiltro.reduce(function (a, s) { return a + s.exercises.length; }, 0) };
 
     return '<div class="card" style="margin-bottom:10px"><div class="row-between"><div><div class="item-title">' + app.esc(w.name) + '</div><div class="small muted">' + app.esc(w.goal || 'Sem objetivo') + ' · ' + ttF.sessions + ' sessão(ões) · ' + ttF.exercises + ' exercício(s)' + (ui.treinoGrupoFiltro ? ' (filtrado: ' + app.esc(ui.treinoGrupoFiltro) + ')' : '') + '</div></div>' +
-    '<div class="row"><button type="button" class="btn btn-sm btn-soft" data-act="edit-workout-exercises" data-id="' + app.esc(w.id) + '">Editar exercícios</button>' +
+    (function () {
+      var vol = {};
+      asObjects(w.sessions).forEach(function (sess) {
+        asObjects(sess.exercises).forEach(function (ex) {
+          var f = findExercise(ex);
+          var g = f ? f.grupo : 'Outros';
+          var sets = parseInt(String(ex.sets || '3'), 10);
+          if (!isFinite(sets) || sets < 0) sets = 0;
+          vol[g] = (vol[g] || 0) + sets;
+        });
+      });
+      var keys = Object.keys(vol).filter(function (g) { return vol[g] > 0; }).sort(function (a, b) { return vol[b] - vol[a]; });
+      if (!keys.length) return '';
+      return '<div class="small muted" style="margin-top:8px"><strong>Volume semanal:</strong> ' +
+        keys.map(function (g) { return app.esc(g) + ' ' + vol[g] + ' séries'; }).join(' · ') + '</div>';
+    })() +
+    '<div class="row"><button type="button" class="btn btn-sm btn-ghost" data-act="duplicate-workout" data-id="' + app.esc(w.id) + '">Duplicar</button><button type="button" class="btn btn-sm btn-soft" data-act="edit-workout-exercises" data-id="' + app.esc(w.id) + '">Editar exercícios</button>' +
     '<button type="button" class="btn btn-sm btn-secondary" data-act="print-treino-pdf" data-id="' + app.esc(w.id) + '">' + app.icon('doc') + ' PDF paciente</button>' +
     '<button type="button" class="icon-btn" data-act="edit-workout" data-id="' + app.esc(w.id) + '" aria-label="Editar treino">' + app.icon('edit') + '</button>' +
     '<button type="button" class="icon-btn" data-act="delete-workout" data-id="' + app.esc(w.id) + '" aria-label="Excluir treino">' + app.icon('trash') + '</button></div></div>' +
