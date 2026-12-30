@@ -24,7 +24,7 @@
     patientSearch: "", foodSearch: "", dashQuick: "", foodTab: "buscar", phraseText: "", parsedItems: [],
     evoMetric: "peso", notesPatientId: null, shoppingPlanId: null, foodSource: "local", usdaApiKey: "",
     foodRemoteResults: [], foodRemoteLoading: false, foodRemoteError: "", foodRemoteQuery: "", foodRequestToken: 0,
-    modalStack: [], recognition: null, checkinPatientId: null
+    modalStack: [], recognition: null, checkinPatientId: null, habitSyncing: false, habitLastSync: 0
   };
 
   function esc(v) {
@@ -88,6 +88,7 @@
       professionalName: CFG.professionalName || "Nutricionista",
       professionalRole: CFG.professionalRole || "Nutricionista",
       giftSignature: CFG.giftSignature || "",
+      professionalPhone: CFG.professionalPhone || "",
       defaultTheme: CFG.defaultTheme || "salvia",
       appName: CFG.appName || "nutriOS"
     }, state.config || {});
@@ -1323,6 +1324,10 @@
     let html = '<div class="section"><div class="row-between" style="margin-bottom:12px"><div><div class="eyebrow">Adesão e hábitos</div>' +
       '<div class="small muted">Resumo dos últimos 7 dias de ' + esc(p.name) + '</div></div>' +
       '<button type="button" class="btn btn-sm" data-act="new-checkin" data-id="' + esc(p.id) + '">' + icon("plus") + ' Check-in de hoje</button></div>' +
+      '<div class="card card-tint" style="margin-bottom:14px"><div class="row-between"><div><strong>Paciente preenche e envia</strong>' +
+      '<div class="small muted" style="margin-top:4px">Mande o link: ele cria a conta dele no Supabase, preenche os hábitos e a resposta cai aqui.</div></div>' +
+      '<div class="row"><button type="button" class="btn btn-sm btn-secondary" data-act="import-habit-submissions" data-id="' + esc(p.id) + '">Importar respostas</button>' +
+      '<button type="button" class="btn btn-sm" data-act="share-habit-link" data-id="' + esc(p.id) + '">Enviar link</button></div></div></div>' +
       '<select id="checkin-patient-sel" data-act="switch-checkin-patient">' +
         state.patients.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === p.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; }).join("") + '</select>' +
       '<div class="grid-2" style="margin:14px 0">' +
@@ -1330,10 +1335,13 @@
       '<div class="stat"><div class="stat-head"><span>Treinos (7 dias)</span>' + icon("dumbbell") + '</div><div class="stat-value num">' + trained + '</div></div>' +
       '<div class="stat"><div class="stat-head"><span>Água média</span>' + icon("info") + '</div><div class="stat-value num">' + (water ? n(water, 1) + ' L' : '—') + '</div></div>' +
       '<div class="stat"><div class="stat-head"><span>Sono médio</span>' + icon("eye") + '</div><div class="stat-value num">' + (sleep ? n(sleep, 1) + ' h' : '—') + '</div></div></div>';
+    if (window.NutriCloud && window.NutriCloud.isLoggedIn() && Date.now() - ui.habitLastSync > 60000) {
+      setTimeout(function () { importHabitSubmissions(p.id, true); }, 0);
+    }
     if (!list.length) html += emptyState("Nenhum check-in ainda", "Registre adesão, água, sono, fome e treino em menos de um minuto por dia.", "Fazer check-in", "new-checkin", ' data-id="' + esc(p.id) + '"');
     else html += '<div class="card">' + list.slice(0, 30).map(function (c) {
       return '<div class="list-item"><div class="avatar">' + esc(dateShort(c.date)) + '</div>' +
-        '<div class="item-main"><div class="item-title">Adesão ' + esc(c.adherence || "—") + '/5' + (c.trained ? ' · treinou' : '') + '</div>' +
+        '<div class="item-main"><div class="item-title">Adesão ' + esc(c.adherence || "—") + '/5' + (c.trained ? ' · treinou' : '') + (c.source === "paciente" ? ' · enviado pelo paciente' : '') + '</div>' +
         '<div class="item-sub">' + [c.water ? n(c.water, 1) + ' L de água' : '', c.sleep ? n(c.sleep, 1) + ' h de sono' : '', c.hunger ? 'fome ' + c.hunger + '/5' : '', c.note || ''].filter(Boolean).map(esc).join(' · ') + '</div></div>' +
         '<button type="button" class="icon-btn" data-act="delete-checkin" data-id="' + esc(c.id) + '" aria-label="Excluir check-in">' + icon("trash") + '</button></div>';
     }).join("") + '</div>';
@@ -1358,6 +1366,183 @@
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
       '<button type="submit" form="form-checkin" class="btn">Salvar check-in</button>');
   }
+
+  // ---------- Hábitos preenchidos pelo paciente (Supabase) ----------
+  // Mesmo processo de conta do profissional (e-mail + senha no Supabase),
+  // mas cada paciente tem a própria conta. O link-convite liga aquela conta
+  // a um único paciente; ele nunca acessa o estado/pacientes do profissional.
+  function habitInviteFromHash() {
+    const hash = String(location.hash || "");
+    if (!hash.startsWith("#habitos")) return null;
+    const q = hash.indexOf("?");
+    const params = new URLSearchParams(q >= 0 ? hash.slice(q + 1) : "");
+    const token = params.get("token") || "";
+    if (!token) return null;
+    return {
+      token: token,
+      patientName: params.get("paciente") || "Paciente",
+      professionalName: params.get("profissional") || cfg().professionalName || "seu nutricionista",
+      professionalPhone: String(params.get("zap") || "").replace(/\D/g, "")
+    };
+  }
+  function supabaseBase() { return String(CFG.supabaseUrl || "").replace(/\/$/, ""); }
+  async function supabaseRest(path, opts) {
+    opts = opts || {};
+    const cloud = window.NutriCloud;
+    if (!cloud || !cloud.hasConfig()) throw new Error("Supabase não configurado neste app.");
+    const session = await cloud.ensureSession();
+    if (!session || !session.access_token || !session.user) throw new Error("Entre na sua conta Supabase primeiro (Configurações → Conta e sincronização).");
+    const headers = Object.assign({
+      "apikey": CFG.supabaseAnonKey || "",
+      "Authorization": "Bearer " + session.access_token,
+      "Content-Type": "application/json"
+    }, opts.headers || {});
+    const res = await fetch(supabaseBase() + path, Object.assign({}, opts, { headers: headers }));
+    const text = await res.text();
+    let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch (e) { body = text; }
+    if (!res.ok) {
+      const raw = (body && (body.message || body.error_description || body.msg || body.error)) || ("Erro " + res.status);
+      if (/habit_invites|habit_submissions|submit_habit_checkin|schema cache|does not exist/i.test(String(raw))) {
+        throw new Error("Falta ativar os hábitos do paciente no Supabase (SQL único da v25). Depois disso, tente de novo.");
+      }
+      throw new Error(raw);
+    }
+    return { body: body, session: session };
+  }
+  function randomToken() {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    let bin = "";
+    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  async function sha256Hex(text) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(digest)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+  async function createHabitInvite(patient) {
+    const token = randomToken();
+    const tokenHash = await sha256Hex(token);
+    const expires = new Date(Date.now() + 90 * 86400000).toISOString();
+    const first = await supabaseRest("/rest/v1/habit_invites", {
+      method: "POST",
+      headers: { "Prefer": "return=minimal" },
+      body: JSON.stringify({
+        patient_id: patient.id,
+        patient_name: patient.name,
+        token_hash: tokenHash,
+        expires_at: expires,
+        active: true
+      })
+    });
+    // owner_id é preenchido por default auth.uid() no banco.
+    const params = new URLSearchParams({
+      token: token,
+      paciente: String(patient.name || "Paciente").split(" ")[0],
+      profissional: cfg().professionalName || "Nutricionista"
+    });
+    const zap = String(cfg().professionalPhone || "").replace(/\D/g, "");
+    if (zap) params.set("zap", zap.length <= 11 ? "55" + zap : zap);
+    return location.origin + location.pathname + "#habitos?" + params.toString();
+  }
+  function openHabitShare(patientId) {
+    const p = getPatient(patientId) || state.patients[0];
+    if (!p) { toast("Cadastre um paciente primeiro.", true); return; }
+    const logged = !!(window.NutriCloud && window.NutriCloud.isLoggedIn());
+    const body = '<div class="stack" style="gap:12px">' +
+      '<p class="small muted" style="margin:0">O paciente abre o link, cria a própria conta pelo mesmo processo do Supabase (e-mail e senha), preenche os hábitos e envia. A resposta cai aqui no acompanhamento. Ele não vê seus outros pacientes nem seus dados.</p>' +
+      (logged ? '' : '<div class="info-box">' + icon("info") + '<div>Antes, entre na sua conta em <strong>Configurações → Conta e sincronização</strong>. Se ainda não tem conta, toque em “Criar conta” lá.</div></div>') +
+      '<div id="habit-link-box"></div>' +
+      '<div class="small muted">Link válido por 90 dias. Gerar outro link não apaga o anterior; use “Revogar links” se precisar cortar o acesso.</div></div>';
+    openModal("Hábitos do paciente · " + p.name, body,
+      '<button type="button" class="btn btn-secondary" data-act="close-modal">Fechar</button>' +
+      '<button type="button" class="btn btn-ghost" data-act="revoke-habit-links" data-id="' + esc(p.id) + '">Revogar links</button>' +
+      '<button type="button" class="btn" data-act="create-habit-link" data-id="' + esc(p.id) + '"' + (logged ? '' : ' disabled') + '>Gerar link</button>');
+  }
+  async function importHabitSubmissions(patientId, silent) {
+    if (ui.habitSyncing) return 0;
+    if (!window.NutriCloud || !window.NutriCloud.isLoggedIn()) {
+      if (!silent) toast("Entre na sua conta Supabase para importar as respostas.", true);
+      return 0;
+    }
+    ui.habitSyncing = true;
+    try {
+      const q = "/rest/v1/habit_submissions?select=patient_id,checkin_date,adherence,hunger,water,sleep,trained,note,created_at" +
+        (patientId ? "&patient_id=eq." + encodeURIComponent(patientId) : "") +
+        "&order=checkin_date.desc&limit=500";
+      const result = await supabaseRest(q, { method: "GET" });
+      const rows = Array.isArray(result.body) ? result.body : [];
+      let changed = 0;
+      state.checkins = state.checkins || [];
+      rows.forEach(function (r) {
+        if (!getPatient(r.patient_id) || !r.checkin_date) return;
+        const data = {
+          patientId: r.patient_id, date: r.checkin_date,
+          adherence: r.adherence == null ? "" : Number(r.adherence),
+          hunger: r.hunger == null ? "" : Number(r.hunger),
+          water: r.water == null ? "" : Number(r.water),
+          sleep: r.sleep == null ? "" : Number(r.sleep),
+          trained: !!r.trained, note: String(r.note || ""), source: "paciente"
+        };
+        const existing = state.checkins.find(function (x) { return x.patientId === data.patientId && x.date === data.date; });
+        if (existing) {
+          const before = JSON.stringify(existing);
+          Object.assign(existing, data);
+          if (JSON.stringify(existing) !== before) changed++;
+        } else {
+          state.checkins.push(Object.assign({ id: uid("chk") }, data));
+          changed++;
+        }
+      });
+      ui.habitLastSync = Date.now();
+      if (changed) { saveState(); render(); }
+      if (!silent) toast(changed ? changed + " resposta(s) do paciente importada(s)." : "Nenhuma resposta nova do paciente.");
+      return changed;
+    } catch (e) {
+      if (!silent) toast(e.message || "Não foi possível importar as respostas.", true);
+      return 0;
+    } finally {
+      ui.habitSyncing = false;
+    }
+  }
+  function patientHabitHTML(invite) {
+    const logged = !!(window.NutriCloud && window.NutriCloud.isLoggedIn());
+    const first = String(invite.patientName || "Paciente").split(" ")[0];
+    if (!logged) {
+      return '<div class="section patient-habits"><div class="card stack">' +
+        '<div><div class="eyebrow">nutriOS · hábitos</div><h2 style="margin:6px 0">Olá, ' + esc(first) + '</h2>' +
+        '<p class="small muted" style="margin:0">Crie sua conta ou entre para preencher seu acompanhamento e enviar para ' + esc(invite.professionalName) + '. É o mesmo processo de conta do app: e-mail e senha.</p></div>' +
+        '<form data-form="patient-habit-auth" class="stack" style="gap:10px">' +
+        fieldHTML("email", "Seu e-mail", "", { type: "email", error: "Informe seu e-mail.", placeholder: "voce@exemplo.com" }) +
+        fieldHTML("password", "Senha", "", { type: "password", error: "Informe sua senha (mín. 6 caracteres).", placeholder: "Mínimo 6 caracteres" }) +
+        '<div class="row"><button type="submit" class="btn" data-patient-auth-mode="signup">Criar conta</button>' +
+        '<button type="submit" class="btn btn-secondary" data-patient-auth-mode="login">Já tenho conta</button></div>' +
+        '<div class="small muted">Se o Supabase pedir confirmação por e-mail, confirme e volte a este mesmo link para entrar.</div></form></div></div>';
+    }
+    return '<div class="section patient-habits"><div class="card stack">' +
+      '<div><div class="eyebrow">nutriOS · hábitos</div><h2 style="margin:6px 0">Como foi seu dia, ' + esc(first) + '?</h2>' +
+      '<p class="small muted" style="margin:0">Preencha em menos de um minuto e envie para ' + esc(invite.professionalName) + ' acompanhar.</p></div>' +
+      '<form data-form="patient-habit-checkin" class="stack" style="gap:10px">' +
+      fieldHTML("date", "Data", todayISO(), { type: "date" }) +
+      '<div class="grid-2">' +
+      fieldHTML("adherence", "Adesão ao plano (1–5)", 4, { type: "number", min: 1, max: 5, step: 1 }) +
+      fieldHTML("hunger", "Fome (1–5)", 3, { type: "number", min: 1, max: 5, step: 1 }) +
+      fieldHTML("water", "Água (litros)", "", { type: "number", min: 0, max: 10, step: "0.1" }) +
+      fieldHTML("sleep", "Sono (horas)", "", { type: "number", min: 0, max: 24, step: "0.5" }) +
+      '</div>' +
+      '<label class="shopping-item"><input type="checkbox" name="trained"><span class="shopping-name">Treinei hoje</span></label>' +
+      fieldHTML("note", "Quer contar alguma coisa?", "", { type: "textarea", placeholder: "Ex.: troquei o jantar, viajei, senti fome à noite..." }) +
+      '<button type="submit" class="btn btn-block">Enviar para acompanhamento</button>' +
+      '<div id="patient-habit-result" class="small muted">Suas respostas vão só para o profissional que te mandou este link.</div>' +
+      '</form></div></div>';
+  }
+  function renderPatientHabits(invite) {
+    document.getElementById("topbar").innerHTML = '<div class="topbar-row"><div class="topbar-title"><span class="eyebrow">nutriOS</span><strong>Acompanhamento de hábitos</strong></div></div>';
+    document.getElementById("bottomnav").innerHTML = "";
+    document.getElementById("view").innerHTML = patientHabitHTML(invite);
+  }
+
   function waPhone(patient) {
     let d = String((patient && patient.phone) || "").replace(/\D/g, "");
     if (!d) return "";
@@ -1554,6 +1739,7 @@
           fieldHTML("professionalName", "Nome da profissional", c.professionalName, { error: "Informe seu nome." }) +
           fieldHTML("professionalRole", "Título / especialidade", c.professionalRole) +
           fieldHTML("giftSignature", "Assinatura do presente", c.giftSignature, { hint: "Aparece no rodapé do app." }) +
+          fieldHTML("professionalPhone", "Seu WhatsApp (para o paciente avisar)", c.professionalPhone, { type: "tel", hint: "Opcional. Entra no link de hábitos para o paciente te avisar após enviar." }) +
           '<div class="field"><span class="field-label">Tema</span><div class="theme-grid">' +
             CFG.themes.map(function (t) {
               return '<button type="button" class="theme-option' + (t.kind === "3d" ? ' theme-option-3d' : '') + '" data-act="choose-theme" data-theme="' + esc(t.id) + '" aria-pressed="' + (c.defaultTheme === t.id) + '">' +
@@ -3084,6 +3270,48 @@
       }, { danger: true, okLabel: "Excluir modelo" });
     },
     "new-checkin": function (el) { openCheckinForm(el.dataset.id); },
+    "share-habit-link": function (el) { openHabitShare(el.dataset.id); },
+    "import-habit-submissions": function (el) { importHabitSubmissions(el.dataset.id, false); },
+    "create-habit-link": async function (el) {
+      const p = getPatient(el.dataset.id);
+      if (!p) return;
+      el.disabled = true; el.textContent = "Gerando...";
+      try {
+        const link = await createHabitInvite(p);
+        const box = document.getElementById("habit-link-box");
+        if (box) box.innerHTML = '<label class="field"><span class="field-label">Link do paciente</span>' +
+          '<input id="habit-link-input" readonly value="' + esc(link) + '"></label>' +
+          '<div class="row" style="margin-top:10px"><button type="button" class="btn btn-secondary" data-act="copy-habit-link">Copiar link</button>' +
+          '<button type="button" class="btn" data-act="whatsapp-habit-link" data-id="' + esc(p.id) + '">Mandar no WhatsApp</button></div>';
+        el.textContent = "Gerar outro link";
+      } catch (e) {
+        toast(e.message || "Não foi possível gerar o link.", true);
+        el.textContent = "Gerar link";
+      } finally { el.disabled = false; }
+    },
+    "copy-habit-link": function () {
+      const input = document.getElementById("habit-link-input");
+      if (input) copyText(input.value);
+    },
+    "whatsapp-habit-link": function (el) {
+      const p = getPatient(el.dataset.id);
+      const input = document.getElementById("habit-link-input");
+      if (!p || !input) return;
+      const first = String(p.name || "").split(" ")[0];
+      openWhatsAppTo(p, "Olá, " + first + "! Este é seu link de acompanhamento de hábitos: " + input.value + "\n\nAbre, cria sua conta com e-mail e senha, preenche como foi seu dia e toca em enviar. Leva menos de um minuto. — " + cfg().professionalName);
+    },
+    "revoke-habit-links": function (el) {
+      const p = getPatient(el.dataset.id);
+      if (!p) return;
+      confirmAction("Revogar links", "Revogar todos os links de hábitos de " + p.name + "? Quem tiver o link não conseguirá mais enviar.", async function () {
+        try {
+          await supabaseRest("/rest/v1/habit_invites?patient_id=eq." + encodeURIComponent(p.id), {
+            method: "PATCH", headers: { "Prefer": "return=minimal" }, body: JSON.stringify({ active: false })
+          });
+          closeModal(); toast("Links revogados.");
+        } catch (e) { toast(e.message || "Não foi possível revogar.", true); }
+      }, { danger: true, okLabel: "Revogar" });
+    },
     "delete-checkin": function (el) {
       state.checkins = (state.checkins || []).filter(function (x) { return x.id !== el.dataset.id; });
       saveState(); render(); toast("Check-in excluído.");
@@ -3693,6 +3921,73 @@
       ui.planId = pl.id; ui.selectedPlanPatient = pl.patientId; ui.tab = "plano"; ui.sub = null;
       closeModal(); saveState(); render();
       toast("Plano criado a partir do modelo. Confira alergias e metas.");
+    } else if (kind === "patient-habit-auth") {
+      const invite = habitInviteFromHash();
+      if (!invite || !validateRequired(form, ["email", "password"])) return;
+      const email = form.elements.email.value.trim();
+      const password = form.elements.password.value;
+      if (password.length < 6) { markInvalid(form, "password"); toast("Senha com no mínimo 6 caracteres.", true); return; }
+      const mode = form._submitter && form._submitter.dataset.patientAuthMode === "login" ? "login" : "signup";
+      if (form._submitter) { form._submitter.disabled = true; form._submitter.textContent = "Aguarde..."; }
+      (async function () {
+        try {
+          if (mode === "signup") {
+            const r = await window.NutriCloud.signUp(email, password);
+            if (r && !r.access_token) {
+              toast("Conta criada. Confirme seu e-mail e volte a este link para entrar.");
+              renderPatientHabits(invite);
+              return;
+            }
+          } else {
+            await window.NutriCloud.signIn(email, password);
+          }
+          toast("Conta pronta. Agora preencha seus hábitos.");
+          renderPatientHabits(invite);
+        } catch (e) {
+          toast(e.message || "Não foi possível entrar.", true);
+          renderPatientHabits(invite);
+        }
+      })();
+    } else if (kind === "patient-habit-checkin") {
+      const invite = habitInviteFromHash();
+      if (!invite) return;
+      const adherence = Math.round(formNum(form, "adherence", 0));
+      const hunger = Math.round(formNum(form, "hunger", 0));
+      const water = formNum(form, "water", 0);
+      const sleep = formNum(form, "sleep", 0);
+      if (!form.elements.date.value) { markInvalid(form, "date"); toast("Informe a data.", true); return; }
+      if (!between(adherence, 1, 5)) { markInvalid(form, "adherence"); toast("Adesão deve ser de 1 a 5.", true); return; }
+      if (form.elements.hunger.value && !between(hunger, 1, 5)) { markInvalid(form, "hunger"); toast("Fome deve ser de 1 a 5.", true); return; }
+      if (form.elements.water.value && !between(water, 0, 10)) { markInvalid(form, "water"); toast("Água deve ser de 0 a 10 litros.", true); return; }
+      if (form.elements.sleep.value && !between(sleep, 0, 24)) { markInvalid(form, "sleep"); toast("Sono deve ser de 0 a 24 horas.", true); return; }
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Enviando..."; }
+      (async function () {
+        try {
+          await supabaseRest("/rest/v1/rpc/submit_habit_checkin", {
+            method: "POST",
+            body: JSON.stringify({
+              p_token: invite.token,
+              p_date: form.elements.date.value,
+              p_adherence: adherence,
+              p_hunger: form.elements.hunger.value ? hunger : null,
+              p_water: form.elements.water.value ? water : null,
+              p_sleep: form.elements.sleep.value ? sleep : null,
+              p_trained: !!form.elements.trained.checked,
+              p_note: String(form.elements.note.value || "").trim()
+            })
+          });
+          const result = document.getElementById("patient-habit-result");
+          const zapText = encodeURIComponent("Olá! Acabei de preencher meu acompanhamento de hábitos de " + dateBR(form.elements.date.value) + " no nutriOS.");
+          if (result) result.innerHTML = '<strong>Enviado.</strong> Obrigado! ' +
+            (invite.professionalPhone ? '<a href="https://wa.me/' + esc(invite.professionalPhone) + '?text=' + zapText + '" target="_blank" rel="noopener noreferrer">Avisar no WhatsApp</a>' : 'Seu profissional já pode ver no acompanhamento.');
+          toast("Hábitos enviados.");
+        } catch (e) {
+          toast(e.message || "Não foi possível enviar. Tente de novo.", true);
+        } finally {
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "Enviar para acompanhamento"; }
+        }
+      })();
     } else if (kind === "checkin") {
       const pid = form.dataset.id;
       const adherence = Math.round(formNum(form, "adherence", 0));
@@ -3895,7 +4190,8 @@
       state.config = Object.assign({}, state.config, {
         professionalName: form.elements.professionalName.value.trim(),
         professionalRole: form.elements.professionalRole.value.trim(),
-        giftSignature: form.elements.giftSignature.value.trim()
+        giftSignature: form.elements.giftSignature.value.trim(),
+        professionalPhone: form.elements.professionalPhone ? form.elements.professionalPhone.value.trim() : ""
       });
       closeModal(); saveState(); render(); toast("Configurações salvas.");
     } else if (kind === "cloud-auth") {
@@ -3932,6 +4228,7 @@
 
   function init() {
     state = loadState();
+    const patientInvite = habitInviteFromHash();
     workoutModule = createWorkoutModule({
       getState: function () { return state; },
       getUI: function () { return ui; },
@@ -3951,18 +4248,18 @@
       saveState: saveState
     });
     rebuildFoodMap();
-    if (window.NutriCloud && window.NutriCloud.hasConfig() && window.NutriCloud.isLoggedIn()) {
+    if (!patientInvite && window.NutriCloud && window.NutriCloud.hasConfig() && window.NutriCloud.isLoggedIn()) {
       setCloudStatus({ mode: "syncing" });
       syncFromCloud();
     } else if (window.NutriCloud && window.NutriCloud.hasConfig()) {
       setCloudStatus({ mode: "signedout" });
     }
     document.addEventListener("visibilitychange", function () {
-      if (!document.hidden && window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud();
+      if (!patientInvite && !document.hidden && window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud();
     });
     if (typeof window.addEventListener === "function") {
       window.addEventListener("online", function () {
-        if (window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud();
+        if (!patientInvite && window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud();
       });
     }
     document.addEventListener("click", function (e) {
@@ -4047,8 +4344,11 @@
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && ui.modalStack.length) closeModal();
     });
-    render();
-    if (getPinRecord()) showLockScreen();
+    if (patientInvite) renderPatientHabits(patientInvite);
+    else {
+      render();
+      if (getPinRecord()) showLockScreen();
+    }
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
       const hadController = !!navigator.serviceWorker.controller;
       let reloadingForUpdate = false;
