@@ -1,5 +1,5 @@
-const CACHE = "nutrios-v60";
-const VERSION = "nutrios-v60";
+const CACHE = "nutrios-v61";
+const VERSION = "nutrios-v61";
 const ASSETS = [
   "./",
   "./index.html",
@@ -50,7 +50,7 @@ function isCodeRequest(request, url) {
     /\.(?:html|js|css|webmanifest)$/.test(url.pathname);
 }
 
-self.addEventListener("fetch", function (event) {
+self.addEventListener("fetch", function (event) { if (event.request.method !== 'GET') return; { const u = new URL(event.request.url); if (u.origin !== self.location.origin) return; if ([...u.searchParams.keys()].some((k) => /token|code|invite|password|apikey/i.test(k))) return; if (event.request.headers.has('authorization') || event.request.headers.has('apikey')) return; }
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
