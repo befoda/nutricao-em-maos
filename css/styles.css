@@ -2617,3 +2617,6 @@ html[data-mode="dark"] ::placeholder{color:rgba(244,247,244,.68)!important}
 html[data-mode="dark"] :is(.btn,.chip,.lg-tools button){background:rgba(255,255,255,.12)!important;color:#fff!important;border-color:rgba(255,255,255,.24)!important}
 html[data-mode="dark"] :is(.btn-primary,.btn-accent){background:var(--ac,var(--accent,#2f7d4f))!important;color:var(--on-ac,#fff)!important}
 html[data-mode="dark"] a:not(.btn){color:#b7e4c7}
+html[data-mode="dark"] main :is(div,span,strong,small,p,h1,h2,h3,h4,h5,h6,label,li,td,th){color:#f4f7f4!important;opacity:1}
+html[data-mode="dark"] :is(.search,.search-wrap,.searchbox,.field,.input-wrap,.stat,.tile,.mini-card){background:rgba(23,30,26,.97)!important;color:#f4f7f4!important}
+html[data-mode="dark"] :is(.btn-primary,.btn-accent) :is(span,strong,small){color:var(--on-ac,#fff)!important}
