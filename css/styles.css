@@ -2620,3 +2620,11 @@ html[data-mode="dark"] a:not(.btn){color:#b7e4c7}
 html[data-mode="dark"] main :is(div,span,strong,small,p,h1,h2,h3,h4,h5,h6,label,li,td,th){color:#f4f7f4!important;opacity:1}
 html[data-mode="dark"] :is(.search,.search-wrap,.searchbox,.field,.input-wrap,.stat,.tile,.mini-card){background:rgba(23,30,26,.97)!important;color:#f4f7f4!important}
 html[data-mode="dark"] :is(.btn-primary,.btn-accent) :is(span,strong,small){color:var(--on-ac,#fff)!important}
+body[data-mode="dark"]{color-scheme:dark;--ink:#f4f7f4;--ice:#f4f7f4;--text:#f4f7f4;--mist:rgba(244,247,244,.86);--dim:rgba(244,247,244,.8);--muted:rgba(244,247,244,.82);--night:#f4f7f4;--scene-a:#0b100e;--scene-b:#141b17;--card-a:rgba(23,30,26,.96);--card-b:rgba(17,23,20,.96);--card-bg:rgba(23,30,26,.96);--nav-bg:rgba(13,18,15,.96);--input-bg:rgba(255,255,255,.1);--surface:rgba(23,30,26,.96);--surface-soft:rgba(255,255,255,.09);--white:rgba(255,255,255,.1);--line:rgba(255,255,255,.2);--hair:rgba(255,255,255,.2);background:#0b100e!important;color:#f4f7f4}
+body[data-mode="dark"] .scene{background:linear-gradient(160deg,#0b100e,#141b17)!important}
+body[data-mode="dark"] :is(.card,.glass,.stat,.menu-card,.modal,.sheet,.lg-extra-widget,.lg-widget-panel,.topbar,.bottom-nav,nav,header,.search,.search-wrap,.searchbox,.field,.input-wrap,.tile,.mini-card){background:rgba(23,30,26,.97)!important;color:#f4f7f4!important;border-color:rgba(255,255,255,.2)!important}
+body[data-mode="dark"] main :is(div,span,strong,small,p,h1,h2,h3,h4,h5,h6,label,li,td,th){color:#f4f7f4!important;opacity:1}
+body[data-mode="dark"] :is(input,select,textarea){background:rgba(255,255,255,.1)!important;color:#fff!important;border-color:rgba(255,255,255,.28)!important}
+body[data-mode="dark"] ::placeholder{color:rgba(244,247,244,.72)!important}
+body[data-mode="dark"] :is(.btn,.chip,.lg-tools button){background:rgba(255,255,255,.12)!important;color:#fff!important}
+body[data-mode="dark"] :is(.btn-primary,.btn-accent),body[data-mode="dark"] :is(.btn-primary,.btn-accent) :is(span,strong,small){background:var(--ac,var(--accent,#2f7d4f))!important;color:var(--on-ac,#fff)!important}
