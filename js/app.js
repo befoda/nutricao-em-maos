@@ -3913,7 +3913,7 @@
       }
     });
     return '<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
-      '<head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https: wss:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"><title>' + esc(plan.name) + '</title><style>' +
+      '<head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>' + esc(plan.name) + '</title><style>' +
       'body{font-family:Arial,Helvetica,sans-serif;color:#222;font-size:11pt;line-height:1.4}' +
       'h1{font-size:18pt;margin:0 0 4pt}h2{font-size:13pt;margin:14pt 0 4pt;color:#355441}h3{font-size:11.5pt;margin:12pt 0 4pt}' +
       'table{border-collapse:collapse;width:100%;margin:4pt 0}th,td{border:1px solid #ccc;padding:4pt 6pt;text-align:left;font-size:10pt}' +
@@ -4086,7 +4086,7 @@
       meals += '</section>';
     });
 
-    return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https: wss:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>' + esc(plan.name) + '</title><style>' +
       '@page{size:A4;margin:14mm 14mm 16mm;@bottom-center{content:"nutriOS · Página " counter(page) " de " counter(pages);font-family:Arial,sans-serif;font-size:8pt;color:#999}}' +
       '*{box-sizing:border-box}body{font-family:"Segoe UI",Arial,Helvetica,sans-serif;color:' + th.text + ';font-size:10.5pt;line-height:1.45;margin:0}' +
@@ -4176,7 +4176,7 @@
     });
     if (w.notes) body += '<div class="ex"><div class="info"><div class="ex-name">Orientações gerais</div><div class="note" style="white-space:pre-wrap">' + esc(w.notes) + '</div></div></div>';
     body += '<div class="footer">' + (cfg().professionalRegistration ? esc(cfg().professionalName) + ' · ' + esc(cfg().professionalRegistration) + '<br>' : '') + 'Gerado pelo nutriOS — ferramenta de apoio ao profissional de Educação Física e Nutrição. Ilustrações esquemáticas dos músculos solicitados; não substituem avaliação individualizada.</div>';
-    const html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https: wss:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"><title>Treino — ' + esc(w.name) + '</title><style>' +
+    const html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Treino — ' + esc(w.name) + '</title><style>' +
       '@page{size:A4;margin:16mm 15mm 18mm;@bottom-center{content:"Página " counter(page) " de " counter(pages);font-family:Arial,sans-serif;font-size:8pt;color:#888}}' +
       'body{font-family:"Segoe UI",Arial,sans-serif;color:#171717;margin:0;font-size:10.5pt}' +
       '.head{background:' + th.headBg + ';color:' + th.headText + ';border-radius:14pt;padding:18pt 20pt 15pt;margin-bottom:12pt}.brand{font-size:9.5pt;font-weight:800;letter-spacing:.14em;text-transform:uppercase;opacity:.75}h1{font-size:24pt;margin:4pt 0 7pt;letter-spacing:-.02em}.accent-bar{height:5pt;border-radius:3pt;background:linear-gradient(90deg,' + th.accent + ',' + th.accent2 + ');margin-top:12pt}' +
