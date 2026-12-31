@@ -35,6 +35,8 @@
   </div>
   <div class="app-shell">
 
+<script>/*nutrios-v59 aplica widgets*/(()=>{const d=document,W='nutrios-widgets',slug=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');const st=d.createElement('style');st.textContent='body[data-mode="dark"] main button[class*="theme"]{background:rgba(23,30,26,.97)!important;color:#fff!important}';d.head.appendChild(st);function apply(){let p={};try{p=JSON.parse(localStorage.getItem(W)||'{}')}catch(e){}d.querySelectorAll('.lg-extra-widget').forEach(el=>{const id=el.dataset.lgId;el.style.display=p[id]===false?'none':''});if(d.body.classList.contains('lg-home'))d.querySelectorAll('main .card,main section,main article').forEach(c=>{if(c.classList.contains('lg-extra-widget'))return;const h=c.querySelector('h1,h2,h3,h4');const id=c.dataset.lgId||(h?slug(h.textContent.trim()):'');if(id&&id in p)c.style.display=p[id]===false?'none':''})}setInterval(apply,700);apply()})();</script>
+
 <script>/*nutrios-v59 busca escura*/(()=>{const s=document.createElement('style');s.textContent='body[data-mode="dark"] main :is(div,form,section):has(>input){background:rgba(23,30,26,.97)!important;color:#fff!important}body[data-mode="dark"] main input{background:transparent!important;color:#fff!important}body[data-mode="dark"] main input::placeholder{color:rgba(255,255,255,.75)!important}';document.head.appendChild(s)})();</script>
     <header id="topbar" class="topbar"></header>
     <main id="view" class="view" tabindex="-1" aria-busy="true">
