@@ -2591,3 +2591,15 @@ label:has(>input[type=checkbox]:checked){animation:lg-check .35s var(--lg-spring
 @keyframes lg-check{0%{transform:scale(.6) rotate(-8deg)}60%{transform:scale(1.25) rotate(3deg)}100%{transform:scale(1)}}
 }
 @media (max-width:600px) and (prefers-reduced-motion:reduce){.card,.stat-card,section>*,.stat-value,.counter{animation:none!important}.btn,button{transition:none!important}}
+
+/* dark-all-themes-v58 + widgets-v58: escuro de todos os temas mantendo accent/luz/vidro de cada um; sem blur novo em card (Redmi). */
+html[data-mode=dark],body[data-mode=dark]{color-scheme:dark;--ink:#f4f0e8;--muted:#c9c2b4;--faint:#a79f8f;--line:rgba(255,255,255,.16);--white:rgba(255,255,255,.07);--card-bg:color-mix(in srgb,rgb(var(--accent-rgb,120,160,120)) 13%,#141613);--surface-soft:rgba(255,255,255,.06);--input-bg:rgba(0,0,0,.32);--blush:color-mix(in srgb,rgb(var(--accent-rgb,120,160,120)) 22%,#101210);--paper:#101210;--shadow:0 18px 44px rgba(0,0,0,.5);--ambient:radial-gradient(60% 50% at 15% 0%,rgba(var(--accent-rgb,120,160,120),.34),transparent 70%),radial-gradient(55% 45% at 90% 12%,rgba(var(--rose-rgb,200,140,140),.24),transparent 70%),linear-gradient(180deg,#171a16,#0e100e)}
+body[data-mode=dark]{background:var(--ambient)!important;color:var(--ink)!important}
+body[data-mode=dark] .card,body[data-mode=dark] .panel,body[data-mode=dark] section.card{background:var(--card-bg)!important;color:var(--ink)!important;border-color:var(--line)!important;box-shadow:var(--shadow)}
+body[data-mode=dark] input,body[data-mode=dark] textarea,body[data-mode=dark] select{background:var(--input-bg)!important;color:var(--ink)!important;border-color:var(--line)!important}
+body[data-mode=dark] .muted,body[data-mode=dark] small,body[data-mode=dark] p{color:var(--muted)}
+.lg-tools{display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap}.lg-tools button{border-radius:999px;padding:8px 14px;cursor:pointer}
+.lg-widget-panel{border:1px solid var(--line,rgba(0,0,0,.12));border-radius:18px;padding:14px;margin:10px 0;background:var(--card-bg,#fff);color:var(--ink,#111)}
+.lg-widget-panel label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0}
+.lg-extra-widget{border:1px solid var(--line,rgba(0,0,0,.12));border-radius:18px;padding:14px;margin:10px 0;background:var(--card-bg,#fff);color:var(--ink,#111)}
+[data-lg-hidden="1"]{display:none!important}
