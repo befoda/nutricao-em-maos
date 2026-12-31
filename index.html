@@ -35,6 +35,8 @@
   </div>
   <div class="app-shell">
 
+<script>/*nutrios-v59 extras*/setInterval(()=>{let p={};try{p=JSON.parse(localStorage.getItem('nutrios-widgets')||'{}')}catch(e){}document.querySelectorAll('.lg-extra-widget').forEach(el=>{const t=el.textContent;const id=/Atalhos/.test(t)?'extra-atalhos':/Resumo/.test(t)?'extra-resumo':el.dataset.lgId;el.style.display=p[id]===false?'none':''})},600);</script>
+
 <script>/*nutrios-v59 salva widgets*/document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('[data-lg-toggle]');if(!c)return;let p={};try{p=JSON.parse(localStorage.getItem('nutrios-widgets')||'{}')}catch(x){}p[c.dataset.lgToggle]=c.checked;localStorage.setItem('nutrios-widgets',JSON.stringify(p))});</script>
 
 <script>/*nutrios-v59 aplica widgets*/(()=>{const d=document,W='nutrios-widgets',slug=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');const st=d.createElement('style');st.textContent='body[data-mode="dark"] main button[class*="theme"]{background:rgba(23,30,26,.97)!important;color:#fff!important}';d.head.appendChild(st);function apply(){let p={};try{p=JSON.parse(localStorage.getItem(W)||'{}')}catch(e){}d.querySelectorAll('.lg-extra-widget').forEach(el=>{const id=el.dataset.lgId;el.style.display=p[id]===false?'none':''});if(d.body.classList.contains('lg-home'))d.querySelectorAll('main .card,main section,main article').forEach(c=>{if(c.classList.contains('lg-extra-widget'))return;const h=c.querySelector('h1,h2,h3,h4');const id=c.dataset.lgId||(h?slug(h.textContent.trim()):'');if(id&&id in p)c.style.display=p[id]===false?'none':''})}setInterval(apply,700);apply()})();</script>
