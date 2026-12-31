@@ -2522,3 +2522,44 @@ html:is([data-theme="aurora"],[data-theme="crimson"],[data-theme="indigo"]) .fig
 .portal-reminder input[type="text"]{min-height:44px}
 @media(max-width:560px){.portal-heatmap{grid-template-columns:repeat(7,1fr)}.portal-choice span{padding:0 13px}}
 @media(prefers-reduced-motion:reduce){.portal-levelbar span{transition:none}}
+
+/* ===== v55 — "tire a cara de IA" (6 pedidos, 31/12/2026) =====
+   1 hierarquia · 2 grade 8pt · 3 fonte 4 tamanhos · 4 imagem ponta a ponta
+   5 vidro em camadas (sem blur novo em card) · 6 luz ambiente (JS data-ambient) */
+:root{--s1:8px;--s2:16px;--s3:24px;--s4:32px;--s5:48px;--s6:64px;
+--t-legenda:12px;--t-corpo:16px;--t-titulo:20px;--t-display:32px;--ambient:0}
+/* 4: cena ponta a ponta atrás de tudo, em todo tema */
+.scene{position:fixed;inset:0;z-index:-1}
+.scene .photo{position:absolute;inset:0;background-size:cover}
+/* 6: luz ambiente muda só a luz da cena; tema manual intocado */
+html[data-ambient="madrugada"]{--ambient:.55}
+html[data-ambient="manha"]{--ambient:.12}
+html[data-ambient="tarde"]{--ambient:.28}
+html[data-ambient="noite"]{--ambient:.45}
+.scene .sky-light{opacity:calc(1 - var(--ambient)*.6)}
+.scene .shade{filter:brightness(calc(1 - var(--ambient)*.35))}
+/* 3+1: escala única 12/16/20/32; número-herói primeiro */
+body{font-size:var(--t-corpo)}
+h1,.hero-greeting h1{font-size:var(--t-display);line-height:1.1}
+h2,h3,h4{font-size:var(--t-titulo);line-height:1.25}
+p,li,button,input,select,textarea,label{font-size:var(--t-corpo)}
+small,.small,.muted,.hero-note,.stat .stat-head,.stat .stat-foot,.macro-label,.field-label,.eyebrow{font-size:var(--t-legenda)}
+.stat .stat-value{font-size:var(--t-display);line-height:1.05}
+.macro-box .macro-val{font-size:var(--t-titulo)}
+@media(min-width:761px){.hero-greeting h1{font-size:var(--t-display)}}
+/* 2: grade de 8 — respiro entre blocos */
+.card{padding:var(--s3)}
+.card+.card{margin-top:var(--s2)}
+.stat-grid{gap:var(--s2)}
+.hero-actions{gap:var(--s1);margin-top:var(--s2)}
+section,.section{margin-top:var(--s4)}
+/* 5: vidro em camadas por luz/borda/sombra — zero backdrop-filter novo */
+.card,.stat{box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px var(--hair),0 16px 32px rgba(0,0,0,.28)}
+.card .card,.card .stat,.modal .card{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px var(--hair),0 8px 16px rgba(0,0,0,.18)}
+@media(prefers-reduced-transparency:reduce){.scene .sky-light{opacity:.4}}
+@media print{body{font-size:12px}}
+/* v55 mapeamento fino da escala (classes existentes -> 4 tamanhos) */
+.topbar-title strong,.section-head h2,.dash-panel .head h2,.modal-head h2,.meal-title,.menu-card .menu-text strong{font-size:var(--t-titulo)}
+.dash-kcal{font-size:var(--t-display)}
+.dash-kcal span,.hero-date,.food-name,.treino-ex-card .ex-title{font-size:var(--t-corpo)}
+.topbar-title .eyebrow,.section-sub,.tiny,.btn-sm,.dash-results h3,.quick-row .quick-meta,.quick-row .quick-kcal,.dash-panel .head .meta,.item-sub,.field-hint,.field-error,.food-meta,.food-kcal,.ghost-empty p,.menu-card .menu-text small,.legend,.footer-note,.shopping-group h3,.shopping-qty{font-size:var(--t-legenda)}
