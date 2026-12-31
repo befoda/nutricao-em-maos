@@ -60,7 +60,7 @@
       if (raw) localStorage.setItem(STORAGE_KEY + "_snapshot", JSON.stringify({ at: new Date().toISOString(), reason: reason || "", raw: raw }));
     } catch (e) {}
   }
-  function todayISO() { return D.isoDate(new Date()); }
+  function todayISO() { return bahiaParts().iso; }
   function parseISO(iso) {
     const p = String(iso || "").split("-");
     return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0);
@@ -2005,6 +2005,21 @@
       const sets = (Array.isArray(x.sets) ? x.sets : []).map(function (st) { return (st.done ? '✓ ' : '') + (st.kg == null ? '—' : st.kg) + 'kg×' + (st.reps == null ? '—' : st.reps); }).join(' · ');
       return '<div class="list-item"><div class="avatar">' + esc(dateShort(x.date)) + '</div><div class="item-main"><div class="item-title">' + esc(x.exerciseName || 'Exercício') + (x.completed ? ' · fechado' : '') + '</div><div class="item-sub">' + esc(sets) + '</div></div></div>';
     }).join('') + '</div>';
+    const feedbacks = (state.dayEvents || []).filter(function (x) { return x.patientId === p.id && x.kind === "workout_feedback"; })
+      .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 10);
+    if (feedbacks.length) html += '<div class="card" style="margin-top:14px"><strong>Feedback do treino</strong>' + feedbacks.map(function (x) {
+      return '<div class="list-item"><div class="avatar">' + esc(dateShort(x.date)) + '</div><div class="item-main"><div class="item-title">' +
+        esc(x.effort || "sem esforço informado") + (x.pain ? ' · <span class="portal-pain-flag">relatou dor</span>' : '') + '</div>' +
+        (x.note ? '<div class="item-sub">' + esc(x.note) + '</div>' : '') + '</div></div>';
+    }).join('') + '</div>';
+    html += '<div class="card card-tint" style="margin-top:14px"><strong>Kudos pra ' + esc(p.name.split(" ")[0]) + '</strong>' +
+      '<div class="small muted" style="margin:4px 0 10px">Frase curta e específica. Aparece no topo da página do aluno — é o retorno que faz ele registrar amanhã.</div>' +
+      '<div class="row" style="flex-wrap:wrap;margin-bottom:10px">' +
+      '<button type="button" class="btn btn-sm btn-secondary" data-act="kudos-quick" data-msg="Vi seu treino. Mandou bem.">Vi seu treino</button>' +
+      '<button type="button" class="btn btn-sm btn-secondary" data-act="kudos-quick" data-msg="Boa semana. Consistência é isso.">Boa semana</button>' +
+      '<button type="button" class="btn btn-sm btn-secondary" data-act="kudos-quick" data-msg="Descanso registrado também é progresso.">Descanso conta</button></div>' +
+      '<div class="row"><input id="kudos-msg" maxlength="200" placeholder="Ex.: subiu 5 kg no agachamento, é isso" style="flex:1;min-width:200px;min-height:48px">' +
+      '<button type="button" class="btn" data-act="send-kudos" data-id="' + esc(p.id) + '">Enviar kudos</button></div></div>';
     return html + '</div>';
   }
   function openCheckinForm(patientId) {
@@ -2188,6 +2203,21 @@
           else { state.workoutLogs.push(Object.assign({ id: uid("wlog") }, data)); changed++; }
         });
       } catch (e2) { /* SQL v53 ainda não rodado: hábitos seguem importando */ }
+      try {
+        const eq = "/rest/v1/patient_day_events?select=patient_id,event_date,kind,effort,pain,note" +
+          (patientId ? "&patient_id=eq." + encodeURIComponent(patientId) : "") + "&order=event_date.desc&limit=500";
+        const er = await supabaseRest(eq, { method: "GET" });
+        const erows = Array.isArray(er.body) ? er.body : [];
+        state.dayEvents = state.dayEvents || [];
+        erows.forEach(function (r) {
+          if (!getPatient(r.patient_id) || !r.event_date) return;
+          const data = { patientId: r.patient_id, date: r.event_date, kind: r.kind || "", effort: r.effort || "",
+            pain: !!r.pain, note: String(r.note || "").slice(0, 200), source: "paciente" };
+          const ex = state.dayEvents.find(function (x) { return x.patientId === data.patientId && x.date === data.date && x.kind === data.kind; });
+          if (ex) { const b = JSON.stringify(ex); Object.assign(ex, data); if (JSON.stringify(ex) !== b) changed++; }
+          else { state.dayEvents.push(Object.assign({ id: uid("evt") }, data)); changed++; }
+        });
+      } catch (e3) { /* SQL v54 ainda não rodado */ }
       ui.habitLastSync = Date.now();
       if (changed) { saveState(); render(); }
       if (!silent) toast(changed ? changed + " resposta(s) do paciente importada(s)." : "Nenhuma resposta nova do paciente.");
@@ -2212,65 +2242,161 @@
       '<div class="habit-scale" role="radiogroup" aria-label="' + esc(label) + '">' + opts + '</div>' +
       '<div class="field-error">Escolha de 1 a 5.</div></div>';
   }
-  // ---------- Portal do aluno gamificado (v53): hábitos + treino com check ----------
+  // ---------- Portal do aluno v54: Hoje → check-in → progresso ----------
+  // Ordem da tarefa primeiro, jogo justo, fechamento único, kudos do
+  // profissional. Sem prescrição: acompanhamento/estudo. Dor orienta
+  // procurar profissional habilitado, nunca ajuste automático.
+  function bahiaParts() {
+    try {
+      const p = {};
+      new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bahia", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })
+        .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
+      return { iso: p.year + "-" + p.month + "-" + p.day, hour: Number(p.hour) % 24, minute: Number(p.minute) };
+    } catch (e) { const d = new Date(); return { iso: D.isoDate(d), hour: d.getHours(), minute: d.getMinutes() }; }
+  }
+  function isoAddDays(iso, days) {
+    const d = parseISO(iso); d.setDate(d.getDate() + days);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
   function portalDraftKey(invite) { return "nutrios-portal-draft-" + String(invite.patientName || "aluno") + "-" + todayISO(); }
+  function portalHabitDraftKey(invite) { return "nutrios-portal-habits-" + String(invite.patientName || "aluno"); }
   async function loadPatientPortal(invite) {
     if (ui.portalLoading || ui.portalData) return;
     ui.portalLoading = true;
     try {
       const r = await supabaseRest("/rest/v1/rpc/get_patient_portal", { method: "POST", body: JSON.stringify({ p_token: invite.token }) });
-      ui.portalData = (r.body && typeof r.body === "object") ? r.body : { workouts: [], habits: [], logs: [] };
+      ui.portalData = (r.body && typeof r.body === "object") ? r.body : { workouts: [], habits: [], logs: [], kudos: [], events: [] };
     } catch (e) {
-      ui.portalData = { workouts: [], habits: [], logs: [], error: e.message || "Não foi possível carregar seu treino." };
-    } finally { ui.portalLoading = false; renderPatientHabits(invite); }
+      ui.portalData = { workouts: [], habits: [], logs: [], kudos: [], events: [], error: e.message || "Não foi possível carregar seu treino." };
+    } finally {
+      ui.portalLoading = false;
+      // Não apaga o que o aluno já digitou enquanto carregava.
+      portalSaveHabitDraft(invite);
+      renderPatientHabits(invite);
+    }
   }
-  function portalStreak(habits) {
-    const days = {};
-    (habits || []).forEach(function (h) { if (h && h.checkin_date) days[h.checkin_date] = true; });
-    let streak = 0; const d = new Date(); d.setHours(12,0,0,0);
-    if (!days[d.toISOString().slice(0,10)]) d.setDate(d.getDate() - 1);
-    while (days[d.toISOString().slice(0,10)]) { streak++; d.setDate(d.getDate() - 1); }
-    return streak;
+  function portalArrays() {
+    const d = ui.portalData || {};
+    return { workouts: Array.isArray(d.workouts) ? d.workouts : [], habits: Array.isArray(d.habits) ? d.habits : [],
+      logs: Array.isArray(d.logs) ? d.logs : [], kudos: Array.isArray(d.kudos) ? d.kudos : [],
+      events: Array.isArray(d.events) ? d.events : [], error: d.error || "" };
   }
-  function portalGameHTML(invite) {
-    const data = ui.portalData || { habits: [], logs: [] };
-    const habits = Array.isArray(data.habits) ? data.habits : [];
-    const logs = Array.isArray(data.logs) ? data.logs : [];
+  function portalPresence() {
+    const a = portalArrays(), days = {};
+    a.habits.forEach(function (h) { if (h && h.checkin_date) days[h.checkin_date] = true; });
+    a.logs.forEach(function (l) { if (l && l.log_date && (l.sets || []).some(function (s) { return s && s.done; })) days[l.log_date] = true; });
+    a.events.forEach(function (e) { if (e && e.event_date) days[e.event_date] = true; });
+    return days;
+  }
+  // Sequência de presença com 2 escudos: dia falhado consome escudo em vez
+  // de zerar. Descanso registrado conta como presença.
+  function portalStreakInfo() {
+    const days = portalPresence(), today = todayISO();
+    let cursor = days[today] ? today : isoAddDays(today, -1);
+    let streak = 0, shieldsUsed = 0, guard = 0;
+    while (guard++ < 400) {
+      if (days[cursor]) { streak++; cursor = isoAddDays(cursor, -1); }
+      else if (streak > 0 && shieldsUsed < 2 && days[isoAddDays(cursor, -1)]) { shieldsUsed++; cursor = isoAddDays(cursor, -1); }
+      else break;
+    }
+    const all = Object.keys(days).sort();
+    let best = 0, run = 0, prev = null;
+    all.forEach(function (iso) { run = (prev && isoAddDays(prev, 1) === iso) ? run + 1 : 1; best = Math.max(best, run); prev = iso; });
+    return { streak: streak, shieldsLeft: 2 - shieldsUsed, best: Math.max(best, streak), activeDays: all.length };
+  }
+  function portalXP() {
+    const a = portalArrays();
+    const checkinDays = {}; a.habits.forEach(function (h) { if (h.checkin_date) checkinDays[h.checkin_date] = true; });
     let doneSets = 0, doneEx = 0;
-    logs.forEach(function (l) { (Array.isArray(l.sets) ? l.sets : []).forEach(function (st) { if (st && st.done) doneSets++; }); if (l.completed) doneEx++; });
-    const xp = habits.length * 20 + doneSets * 5 + doneEx * 15;
-    const level = Math.floor(xp / 200) + 1;
-    const pct = Math.min(100, Math.round(((xp % 200) / 200) * 100));
-    const streak = portalStreak(habits);
-    const week = [];
-    for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const iso = d.toISOString().slice(0,10);
-      week.push(habits.some(function (h) { return h.checkin_date === iso; })); }
-    const ticks = week.map(function (on) { return '<span class="portal-tick' + (on ? ' on' : '') + '"></span>'; }).join("");
+    a.logs.forEach(function (l) { (l.sets || []).forEach(function (s) { if (s && s.done) doneSets++; }); if (l.completed) doneEx++; });
+    const restDays = {}; a.events.forEach(function (e) { if (e.kind === "rest") restDays[e.event_date] = true; });
+    return { xp: Object.keys(checkinDays).length * 20 + doneSets * 5 + doneEx * 15 + Object.keys(restDays).length * 10,
+      checkins: Object.keys(checkinDays).length, doneSets: doneSets, doneEx: doneEx, restDays: Object.keys(restDays).length };
+  }
+  function portalDayState() {
+    const a = portalArrays(), today = todayISO();
+    const checkin = a.habits.some(function (h) { return h.checkin_date === today; });
+    const workout = a.logs.some(function (l) { return l.log_date === today && (l.sets || []).some(function (s) { return s && s.done; }); });
+    const rest = a.events.some(function (e) { return e.event_date === today && e.kind === "rest"; });
+    return { checkin: checkin, workout: workout, rest: rest, closed: checkin && (workout || rest),
+      pct: (checkin ? 50 : 0) + ((workout || rest) ? 50 : 0) };
+  }
+  function portalKudosHTML(invite) {
+    const k = portalArrays().kudos[0];
+    if (!k || !k.message) return "";
+    return '<section class="portal-kudos" aria-label="Recado do seu profissional"><span class="eyebrow">Do ' + esc(invite.professionalName) + ' pra você</span>' +
+      '<p>“' + esc(k.message) + '”</p><small>' + esc(dateBR(String(k.created_at || "").slice(0, 10))) + '</small></section>';
+  }
+  function portalRepairHTML() {
+    const days = portalPresence(), today = todayISO(), yesterday = isoAddDays(today, -1);
+    if (days[today] || days[yesterday] || bahiaParts().hour >= 12) return "";
+    if (!Object.keys(days).length) return "";
+    return '<section class="portal-repair"><strong>Bom retorno.</strong><span>Ontem ficou sem registro — dá pra reparar até o meio-dia, sem punição. Ou só faz o mínimo bem feito hoje.</span>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-act="portal-repair">Registrar ontem</button></section>';
+  }
+  function portalProgressHTML(invite) {
+    const x = portalXP(), s = portalStreakInfo(), day = portalDayState(), a = portalArrays();
+    const level = Math.floor(x.xp / 200) + 1, levelPct = Math.round(((x.xp % 200) / 200) * 100);
+    const days = portalPresence(), today = todayISO();
+    let heat = "", weekDone = 0;
+    for (let i = 27; i >= 0; i--) { const iso = isoAddDays(today, -i); const on = !!days[iso];
+      if (i < 7 && on) weekDone++;
+      heat += '<span class="portal-heat' + (on ? ' on' : '') + (iso === today ? ' today' : '') + '" title="' + esc(dateBR(iso)) + '"></span>'; }
     const reminder = (function () { try { return localStorage.getItem("nutrios-portal-reminder") || "19:00"; } catch (e) { return "19:00"; } })();
+    const anchor = (function () { try { return localStorage.getItem("nutrios-portal-anchor") || ""; } catch (e) { return ""; } })();
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+    const install = isIOS
+      ? "No iPhone: toque em Compartilhar no Safari e depois em “Adicionar à Tela de Início”."
+      : "No Android: toque no menu do navegador e depois em “Adicionar à tela inicial” / “Instalar app”.";
     return '<section class="portal-game" aria-label="Seu progresso">' +
-      '<div class="portal-level"><div><span class="eyebrow">Nível ' + level + '</span><strong>' + xp + ' XP</strong><small>' + (200 - (xp % 200)) + ' XP pro próximo nível</small></div>' +
-      '<div class="portal-ring" style="--pct:' + pct + '"><span>' + pct + '%</span></div></div>' +
-      '<div class="portal-stats"><div><strong>' + streak + '</strong><small>dia(s) de sequência</small></div>' +
-      '<div><strong>' + habits.length + '</strong><small>check-ins</small></div>' +
-      '<div><strong>' + doneEx + '</strong><small>exercícios fechados</small></div></div>' +
-      '<div class="portal-week"><span>Últimos 7 dias</span><div class="portal-ticks">' + ticks + '</div></div>' +
-      '<div class="portal-reminder"><label>Lembrete diário <input type="time" id="portal-reminder-time" value="' + esc(reminder) + '"></label>' +
-      '<button type="button" class="btn btn-secondary btn-sm" data-act="portal-reminder">Ativar lembrete</button>' +
-      '<small>Notificação neste aparelho com o app instalado/aberto. Sem spam: 1 por dia.</small></div></section>';
+      '<div class="portal-level"><div><span class="eyebrow">Meta de hoje</span><strong>' + (day.closed ? "Dia fechado ✓" : day.pct + "% do dia") + '</strong>' +
+      '<small>' + (day.checkin ? "Check-in feito" : "Falta o check-in") + ' · ' + (day.workout ? "Treino registrado" : day.rest ? "Descanso registrado" : "Falta treino ou descanso") + '</small></div>' +
+      '<div class="portal-ring" style="--pct:' + day.pct + '"><span>' + day.pct + '%</span></div></div>' +
+      '<div class="portal-levelbar"><span style="width:' + levelPct + '%"></span></div>' +
+      '<small class="portal-dim">Nível ' + level + ' · ' + x.xp + ' XP · faltam ' + (200 - (x.xp % 200)) + ' XP pro próximo nível</small>' +
+      '<div class="portal-stats"><div><strong>' + s.streak + '</strong><small>dias de presença</small></div>' +
+      '<div><strong>' + weekDone + '/7</strong><small>adesão da semana</small></div>' +
+      '<div><strong>' + s.shieldsLeft + '</strong><small>escudo(s) sobrando</small></div></div>' +
+      '<small class="portal-dim">Maior sequência: ' + s.best + ' dia(s) · ' + s.activeDays + ' dia(s) ativo(s) no total. Descanso conta, falta não zera.</small>' +
+      '<div class="portal-week"><span>Últimos 28 dias</span><div class="portal-heatmap">' + heat + '</div></div>' +
+      '<div class="portal-reminder"><strong>Lembrete que funciona</strong>' +
+      '<small>' + install + ' Depois disso, o calendário lembra mesmo com o app fechado — sem promessa de push.</small>' +
+      '<label>Horário <input type="time" id="portal-reminder-time" value="' + esc(reminder) + '"></label>' +
+      '<label>Depois de qual momento? <input type="text" id="portal-anchor" maxlength="60" placeholder="Ex.: depois do jantar" value="' + esc(anchor) + '"></label>' +
+      '<div class="row"><button type="button" class="btn btn-secondary btn-sm" data-act="portal-ics">Adicionar ao calendário</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-act="portal-reminder">Notificar com o app aberto</button></div></div></section>';
   }
   function previousLogFor(exerciseId) {
-    const logs = (ui.portalData && Array.isArray(ui.portalData.logs)) ? ui.portalData.logs : [];
-    return logs.filter(function (l) { return l.exercise_id === exerciseId && String(l.log_date) < todayISO(); })
+    return portalArrays().logs.filter(function (l) { return l.exercise_id === exerciseId && String(l.log_date) < todayISO(); })
       .sort(function (a, b) { return String(b.log_date).localeCompare(String(a.log_date)); })[0] || null;
   }
+  function portalBestFor(exerciseId) {
+    let kg = 0, reps = 0;
+    portalArrays().logs.forEach(function (l) { if (l.exercise_id !== exerciseId) return;
+      (l.sets || []).forEach(function (s) { if (s && s.done) { kg = Math.max(kg, Number(s.kg) || 0); reps = Math.max(reps, Number(s.reps) || 0); } }); });
+    return { kg: kg, reps: reps };
+  }
   function numFromText(v) { const m = String(v || "").replace(",", ".").match(/\d+(\.\d+)?/); return m ? m[0] : ""; }
+  function portalFeedbackHTML() {
+    const draft = ui.portalFeedback || {};
+    const opt = function (name, val, label) {
+      return '<label class="portal-choice"><input type="radio" name="' + name + '" value="' + val + '"' + (draft[name] === val ? " checked" : "") + '><span>' + label + '</span></label>';
+    };
+    return '<fieldset class="portal-feedback"><legend>Como foi o treino?</legend>' +
+      '<div class="portal-choices">' + opt("effort", "facil", "Fácil") + opt("effort", "moderado", "Moderado") + opt("effort", "pesado", "Pesado") + '</div>' +
+      '<div class="portal-choices"><span class="portal-choice-label">Sentiu dor?</span>' + opt("pain", "nao", "Não") + opt("pain", "sim", "Sim") + '</div>' +
+      '<div id="portal-pain-note" class="portal-pain" hidden>Se a dor continuar ou piorar, procure um profissional habilitado (médico/fisioterapeuta) e avise ' + 'seu profissional. Aqui a gente registra, não diagnostica nem ajusta treino automaticamente.</div>' +
+      '<input type="text" id="portal-feedback-note" maxlength="200" placeholder="Comentário do treino (opcional)" value="' + esc(draft.note || "") + '"></fieldset>';
+  }
   function portalWorkoutHTML(invite) {
-    if (ui.portalLoading || !ui.portalData) return '<section class="portal-workout"><h3>Seu treino</h3><p class="small muted">Carregando exercícios...</p></section>';
-    const workouts = Array.isArray(ui.portalData.workouts) ? ui.portalData.workouts : [];
-    if (ui.portalData.error) return '<section class="portal-workout"><h3>Seu treino</h3><p class="small muted">' + esc(ui.portalData.error) + ' Peça um link novo ao seu profissional se o treino não aparecer.</p></section>';
-    if (!workouts.length) return '<section class="portal-workout"><h3>Seu treino</h3><p class="small muted">Nenhum treino prescrito neste link ainda. Quando ' + esc(invite.professionalName) + ' gerar um link novo com seu treino, ele aparece aqui.</p></section>';
-    const w = workouts[0];
-    const sessions = Array.isArray(w.sessions) ? w.sessions : [];
+    const a = portalArrays(), day = portalDayState();
+    if (ui.portalLoading || !ui.portalData) return '<section class="portal-workout"><span class="eyebrow">Hoje</span><h3>Seu treino</h3><p class="small muted">Carregando exercícios...</p></section>';
+    if (a.error) return '<section class="portal-workout"><span class="eyebrow">Hoje</span><h3>Seu treino</h3><p class="small muted">' + esc(a.error) + ' Peça um link novo ao seu profissional se o treino não aparecer.</p></section>';
+    const restBtn = day.rest
+      ? '<div class="habit-result-ok"><strong>Descanso de hoje registrado.</strong> Presença mantida.</div>'
+      : '<button type="button" class="btn btn-secondary btn-block" data-act="portal-rest">Hoje é descanso</button>';
+    if (!a.workouts.length) return '<section class="portal-workout"><span class="eyebrow">Hoje</span><h3>Seu dia</h3><p class="small muted">Nenhum treino neste link ainda. Quando ' + esc(invite.professionalName) + ' gerar um link novo com seu treino, ele aparece aqui. O check-in abaixo já vale.</p>' + restBtn + '</section>';
+    const w = a.workouts[0], sessions = Array.isArray(w.sessions) ? w.sessions : [];
     if (!ui.portalSessionId || !sessions.some(function (x) { return x.id === ui.portalSessionId; })) ui.portalSessionId = sessions.length ? sessions[0].id : null;
     const sess = sessions.find(function (x) { return x.id === ui.portalSessionId; }) || sessions[0] || { exercises: [] };
     let draft = {};
@@ -2279,38 +2405,36 @@
       return '<button type="button" class="portal-chip' + (x.id === sess.id ? ' on' : '') + '" data-act="portal-session" data-id="' + esc(x.id) + '">' + esc(x.name) + '</button>';
     }).join("");
     const cards = (sess.exercises || []).map(function (e) {
-      const prev = previousLogFor(e.id);
-      const prevSets = prev && Array.isArray(prev.sets) ? prev.sets : [];
+      const prev = previousLogFor(e.id), prevSets = prev && Array.isArray(prev.sets) ? prev.sets : [];
       const prevTxt = prev ? prevSets.filter(function (st) { return st && st.done; }).map(function (st) { return (st.kg || "—") + "kg×" + (st.reps || "—"); }).join(" · ") : "";
       const total = Math.min(12, Math.max(1, parseInt(e.sets, 10) || 3));
       let rows = "";
       for (let i = 0; i < total; i++) {
-        const p = prevSets[i] || {};
-        const d = (draft[e.id] && draft[e.id][i]) || {};
+        const p = prevSets[i] || {}, d = (draft[e.id] && draft[e.id][i]) || {};
         const kg = d.kg != null ? d.kg : (p.kg != null ? p.kg : numFromText(e.load));
         const reps = d.reps != null ? d.reps : (p.reps != null ? p.reps : numFromText(e.reps));
-        const done = !!d.done;
         rows += '<div class="portal-set" data-exercise="' + esc(e.id) + '" data-index="' + i + '">' +
           '<span class="portal-set-n">' + (i + 1) + '</span>' +
           '<span class="portal-prev">' + (p.kg != null || p.reps != null ? esc((p.kg || "—") + "×" + (p.reps || "—")) : "—") + '</span>' +
           '<label><span>kg</span><input inputmode="decimal" type="number" min="0" max="1000" step="0.5" value="' + esc(kg) + '" data-portal-kg aria-label="Peso série ' + (i + 1) + '"></label>' +
           '<label><span>reps</span><input inputmode="numeric" type="number" min="0" max="200" step="1" value="' + esc(reps) + '" data-portal-reps aria-label="Repetições série ' + (i + 1) + '"></label>' +
-          '<button type="button" class="portal-check' + (done ? ' on' : '') + '" data-act="portal-check" aria-pressed="' + done + '" aria-label="Marcar série ' + (i + 1) + ' feita">' + icon("check") + '</button></div>';
+          '<button type="button" class="portal-check' + (d.done ? ' on' : '') + '" data-act="portal-check" aria-pressed="' + !!d.done + '" aria-label="Marcar série ' + (i + 1) + ' feita">' + icon("check") + '</button></div>';
       }
       return '<article class="portal-ex" data-portal-exercise="' + esc(e.id) + '" data-workout="' + esc(w.id) + '" data-session="' + esc(sess.id) + '" data-name="' + esc(e.name) + '">' +
-        '<header><div><strong>' + esc(e.name) + '</strong><small>' + total + '×' + esc(e.reps || "—") + (e.load ? ' · prescrito ' + esc(e.load) : '') + (e.rest ? ' · descanso ' + esc(e.rest) : '') + '</small>' +
+        '<header><div><strong>' + esc(e.name) + '</strong><small>' + total + '×' + esc(e.reps || "—") + (e.load ? ' · combinado ' + esc(e.load) : '') + (e.rest ? ' · descanso ' + esc(e.rest) : '') + '</small>' +
         (prevTxt ? '<small class="portal-prev-line">Anterior (' + esc(dateBR(prev.log_date)) + '): ' + esc(prevTxt) + '</small>' : '<small class="portal-prev-line">Primeira vez registrada aqui</small>') +
-        (e.notes ? '<small>' + esc(e.notes) + '</small>' : '') + '</div><span class="portal-ex-done">' + icon("check") + '</span></header>' +
+        (e.notes ? '<small>' + esc(e.notes) + '</small>' : '') +
+        '<span class="portal-pr" data-portal-pr hidden></span></div><span class="portal-ex-done">' + icon("check") + '</span></header>' +
         '<div class="portal-set-head"><span>Série</span><span>Anterior</span><span>Peso</span><span>Reps</span><span>Feito</span></div>' + rows + '</article>';
     }).join("");
-    return '<section class="portal-workout"><div class="portal-workout-head"><div><span class="eyebrow">Treino de hoje</span><h3>' + esc(w.name) + '</h3></div>' +
+    return '<section class="portal-workout"><div class="portal-workout-head"><div><span class="eyebrow">Hoje · treino</span><h3>' + esc(w.name) + '</h3></div>' +
       '<strong id="portal-progress">0%</strong></div><div class="portal-chips">' + chips + '</div>' +
-      '<div class="portal-bar"><span id="portal-bar-fill"></span></div>' + cards +
-      '<button type="button" class="btn btn-block" data-act="portal-save-workout">Salvar treino e ganhar XP</button>' +
-      '<div id="portal-workout-result" class="small muted habit-result">Marque o check de cada série. O exercício acende quando fechar todas.</div></section>';
+      '<div class="portal-bar"><span id="portal-bar-fill"></span></div>' + cards + portalFeedbackHTML() + restBtn +
+      '<div id="portal-workout-result" class="small muted habit-result">Marque o check só das séries feitas. No fim, feche o dia no botão abaixo — um envio só.</div></section>';
   }
   function portalCollectDraft(invite) {
-    const draft = {};
+    let draft = {};
+    try { draft = JSON.parse(localStorage.getItem(portalDraftKey(invite)) || "{}") || {}; } catch (e) { draft = {}; }
     document.querySelectorAll("[data-portal-exercise]").forEach(function (card) {
       const id = card.dataset.portalExercise; draft[id] = [];
       card.querySelectorAll(".portal-set").forEach(function (row) {
@@ -2321,37 +2445,65 @@
     try { localStorage.setItem(portalDraftKey(invite), JSON.stringify(draft)); } catch (e) {}
     return draft;
   }
+  function portalSaveHabitDraft(invite) {
+    const form = document.querySelector('[data-form="patient-habit-checkin"]');
+    if (!form) return;
+    const val = function (name) { const el = form.querySelector('[name="' + name + '"]:checked') || form.elements[name]; return el ? el.value : ""; };
+    const draft = { date: val("date"), adherence: val("adherence"), hunger: val("hunger"), water: val("water"), sleep: val("sleep"), note: val("note") };
+    const fb = document.querySelector('input[name="effort"]:checked'), pain = document.querySelector('input[name="pain"]:checked');
+    const noteEl = document.getElementById("portal-feedback-note");
+    ui.portalFeedback = { effort: fb ? fb.value : "", pain: pain ? pain.value : "", note: noteEl ? noteEl.value : "" };
+    try { localStorage.setItem(portalHabitDraftKey(invite), JSON.stringify(draft)); } catch (e) {}
+  }
+  function portalHabitDraft(invite) {
+    try { return JSON.parse(localStorage.getItem(portalHabitDraftKey(invite)) || "{}") || {}; } catch (e) { return {}; }
+  }
   function portalRefreshProgress() {
-    let total = 0, done = 0;
+    let total = 0, done = 0, doneEx = 0;
     document.querySelectorAll("[data-portal-exercise]").forEach(function (card) {
       const checks = card.querySelectorAll(".portal-check");
       const on = card.querySelectorAll(".portal-check.on").length;
       total += checks.length; done += on;
-      card.classList.toggle("done", checks.length > 0 && on === checks.length);
+      const closed = checks.length > 0 && on === checks.length;
+      if (closed) doneEx++;
+      card.classList.toggle("done", closed);
+      // PR ao vivo contra o histórico já carregado.
+      const best = portalBestFor(card.dataset.portalExercise), badge = card.querySelector("[data-portal-pr]");
+      let pr = "";
+      card.querySelectorAll(".portal-set").forEach(function (row) {
+        if (!row.querySelector(".portal-check").classList.contains("on")) return;
+        const kg = Number(row.querySelector("[data-portal-kg]").value) || 0;
+        const reps = Number(row.querySelector("[data-portal-reps]").value) || 0;
+        if (best.kg > 0 && kg > best.kg) pr = "Novo PR de carga: " + n(kg, 1) + " kg";
+        else if (!pr && best.reps > 0 && reps > best.reps && kg >= best.kg) pr = "Novo PR de reps: " + reps;
+      });
+      if (badge) { badge.hidden = !pr; badge.textContent = pr; }
     });
     const pct = total ? Math.round((done / total) * 100) : 0;
     const label = document.getElementById("portal-progress"); if (label) label.textContent = pct + "%";
     const fill = document.getElementById("portal-bar-fill"); if (fill) fill.style.width = pct + "%";
-    const trained = document.querySelector('input[name="trained"]'); if (trained && done > 0) trained.checked = true;
-    return { total: total, done: done, pct: pct };
+    const pain = document.querySelector('input[name="pain"]:checked');
+    const painNote = document.getElementById("portal-pain-note");
+    if (painNote) painNote.hidden = !(pain && pain.value === "sim");
+    return { total: total, done: done, doneEx: doneEx, pct: pct };
   }
   function patientHabitHTML(invite) {
     const logged = !!(window.NutriCloud && window.NutriCloud.isLoggedIn());
     const first = String(invite.patientName || "Paciente").split(" ")[0];
     const initial = esc((first || "P").slice(0, 1).toUpperCase());
     const head = '<div class="habit-head"><div class="habit-avatar" aria-hidden="true">' + initial + '</div>' +
-      '<div class="habit-head-txt"><div class="eyebrow">nutriOS · hábitos</div>' +
+      '<div class="habit-head-txt"><div class="eyebrow">nutriOS · aluno v54</div>' +
       '<div class="habit-head-sub">Acompanhamento com ' + esc(invite.professionalName) + '</div></div>' +
       '<span class="habit-time">' + icon("calendar") + '1 min</span></div>';
     const privacy = '<div class="habit-privacy">' + icon("shield") +
-      '<span>Suas respostas vão só para ' + esc(invite.professionalName) + '. Ninguém mais vê.</span></div>';
+      '<span>Suas respostas vão só para ' + esc(invite.professionalName) + '. Ninguém mais vê. Acompanhamento e estudo, sem prescrição pelo app.</span></div>';
     if (!logged) {
       return '<div class="section patient-habits"><div class="card stack habit-card">' + head +
         '<div><h2 style="margin:6px 0">Olá, ' + esc(first) + '</h2>' +
-        '<p class="small muted" style="margin:0">Crie sua conta ou entre para preencher seu acompanhamento do dia. É rápido: e-mail e senha, uma vez só.</p></div>' +
-        '<ul class="habit-perks"><li>' + icon("check") + 'Preenche em menos de um minuto</li>' +
-        '<li>' + icon("chart") + esc(invite.professionalName) + ' acompanha sua evolução</li>' +
-        '<li>' + icon("heart") + 'Sem julgamento: dia difícil também conta</li></ul>' +
+        '<p class="small muted" style="margin:0">Crie sua conta ou entre para ver seu dia: treino, check-in e progresso. E-mail e senha, uma vez só.</p></div>' +
+        '<ul class="habit-perks"><li>' + icon("check") + 'Treino de hoje logo na abertura</li>' +
+        '<li>' + icon("chart") + esc(invite.professionalName) + ' vê e responde seu registro</li>' +
+        '<li>' + icon("heart") + 'Sem julgamento: descanso e dia difícil também contam</li></ul>' +
         '<form data-form="patient-habit-auth" class="stack" style="gap:10px">' +
         fieldHTML("email", "Seu e-mail", "", { type: "email", error: "Informe seu e-mail.", placeholder: "voce@exemplo.com", autocomplete: "email" }) +
         fieldHTML("password", "Senha", "", { type: "password", error: "Informe sua senha (mín. 6 caracteres).", placeholder: "Mínimo 6 caracteres", autocomplete: "current-password" }) +
@@ -2360,31 +2512,111 @@
         '<div class="small muted">Se pedirmos confirmação por e-mail, confirme e volte a este mesmo link para entrar.</div></form>' +
         privacy + '</div></div>';
     }
+    const draft = portalHabitDraft(invite);
+    const dateVal = draft.date && draft.date <= todayISO() ? draft.date : todayISO();
+    const day = portalDayState();
     return '<div class="section patient-habits"><div class="card stack habit-card">' + head +
-      '<div><h2 style="margin:6px 0">Como foi seu dia, ' + esc(first) + '?</h2>' +
-      '<p class="small muted" style="margin:0">Toque nas opções, sem pensar muito. Vale o dia real, não o dia perfeito.</p></div>' + portalGameHTML(invite) +
+      '<div><h2 style="margin:6px 0">' + (day.closed ? "Dia fechado, " + esc(first) + " ✓" : "Seu dia, " + esc(first)) + '</h2>' +
+      '<p class="small muted" style="margin:0">Primeiro o treino ou o descanso, depois o check-in rápido. Um fechamento só, no fim.</p></div>' +
+      portalKudosHTML(invite) + portalRepairHTML() +
+      '<div id="portal-workout-wrap">' + portalWorkoutHTML(invite) + '</div>' +
       '<form data-form="patient-habit-checkin" class="stack habit-form" style="gap:10px">' +
-      fieldHTML("date", "Dia", todayISO(), { type: "date" }) +
-      habitScaleHTML("adherence", "Seguiu o plano?", "1 = nada · 5 = tudo", ["Nada", "Pouco", "Metade", "Quase", "Tudo"], 4) +
-      habitScaleHTML("hunger", "Como estava a fome?", "1 = sem fome · 5 = muita", ["Sem", "Pouca", "Normal", "Bastante", "Muita"], 3) +
+      '<span class="eyebrow">Check-in rápido</span>' +
+      '<details class="portal-date"><summary>Hoje, ' + esc(dateBR(todayISO())) + ' — foi outro dia?</summary>' +
+      fieldHTML("date", "Dia do registro", dateVal, { type: "date" }) + '</details>' +
+      habitScaleHTML("adherence", "Seguiu o combinado?", "1 = nada · 5 = tudo", ["Nada", "Pouco", "Metade", "Quase", "Tudo"], Number(draft.adherence) || 0) +
+      habitScaleHTML("hunger", "Como estava a fome?", "1 = sem fome · 5 = muita", ["Sem", "Pouca", "Normal", "Bastante", "Muita"], Number(draft.hunger) || 0) +
       '<div class="grid-2">' +
-      fieldHTML("water", "Água (litros)", "", { type: "number", min: 0, max: 10, step: "0.1", placeholder: "Ex.: 2,0", inputmode: "decimal" }) +
-      fieldHTML("sleep", "Sono (horas)", "", { type: "number", min: 0, max: 24, step: "0.5", placeholder: "Ex.: 7,5", inputmode: "decimal" }) +
+      fieldHTML("water", "Água (litros)", draft.water || "", { type: "number", min: 0, max: 10, step: "0.1", placeholder: "Ex.: 2,0", inputmode: "decimal" }) +
+      fieldHTML("sleep", "Sono (horas)", draft.sleep || "", { type: "number", min: 0, max: 24, step: "0.5", placeholder: "Ex.: 7,5", inputmode: "decimal" }) +
       '</div>' +
-      '<label class="habit-trained"><input type="checkbox" name="trained">' +
-      '<span class="habit-trained-box">' + icon("check") + '</span>' +
-      '<span class="habit-trained-txt"><strong>Treinei hoje</strong><small>Qualquer treino conta</small></span></label>' +
-      fieldHTML("note", "Quer contar alguma coisa? (opcional)", "", { type: "textarea", placeholder: "Ex.: troquei o jantar, viajei, senti fome à noite..." }) +
-      '<div class="habit-submit"><button type="submit" class="btn btn-block">Enviar para acompanhamento</button>' +
-      '<div id="patient-habit-result" class="small muted habit-result">Depois de enviar, ' + esc(invite.professionalName) + ' já vê no acompanhamento.</div></div>' +
-      '</form>' + portalWorkoutHTML(invite) + privacy + '</div></div>';
+      '<div class="row portal-quick"><button type="button" class="btn btn-secondary btn-sm" data-act="portal-water" data-amount="0.25">+250 ml</button>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-act="portal-water" data-amount="0.5">+500 ml</button>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-act="portal-sleep" data-amount="-0.5">Sono −30 min</button>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-act="portal-sleep" data-amount="0.5">Sono +30 min</button></div>' +
+      fieldHTML("note", "Quer contar alguma coisa? (opcional)", draft.note || "", { type: "textarea", placeholder: "Ex.: troquei o jantar, viajei, senti fome à noite..." }) +
+      '</form>' + portalProgressHTML(invite) +
+      '<div class="habit-submit"><button type="button" class="btn btn-block" data-act="portal-close-day">' + (day.closed ? "Atualizar o dia" : "Fechar o dia") + '</button>' +
+      '<div id="patient-habit-result" class="small muted habit-result">Envia check-in' + (day.workout || day.rest ? "" : " e as séries marcadas") + ' de uma vez para ' + esc(invite.professionalName) + '.</div></div>' +
+      privacy + '</div></div>';
   }
   function renderPatientHabits(invite) {
-    document.getElementById("topbar").innerHTML = '<div class="topbar-row"><div class="topbar-title"><span class="eyebrow">nutriOS</span><strong>Acompanhamento de hábitos</strong></div></div>';
+    document.getElementById("topbar").innerHTML = '<div class="topbar-row"><div class="topbar-title"><span class="eyebrow">nutriOS</span><strong>Página do aluno</strong></div></div>';
     document.getElementById("bottomnav").innerHTML = "";
     document.getElementById("view").innerHTML = patientHabitHTML(invite);
     portalRefreshProgress();
     if (window.NutriCloud && window.NutriCloud.isLoggedIn() && !ui.portalData && !ui.portalLoading) loadPatientPortal(invite);
+  }
+  async function portalSubmitEvent(invite, kind, date, effort, pain, note) {
+    await supabaseRest("/rest/v1/rpc/submit_day_event", { method: "POST", body: JSON.stringify({
+      p_token: invite.token, p_date: date, p_kind: kind, p_effort: effort || null,
+      p_pain: pain == null ? null : !!pain, p_note: String(note || "").slice(0, 200) }) });
+  }
+  async function portalCloseDay(el) {
+    const invite = habitInviteFromHash(); if (!invite) return;
+    const form = document.querySelector('[data-form="patient-habit-checkin"]');
+    if (!form) return;
+    portalCollectDraft(invite); portalSaveHabitDraft(invite);
+    const date = form.elements.date.value || todayISO();
+    const adherence = Math.round(formNum(form, "adherence", 0));
+    const hunger = Math.round(formNum(form, "hunger", 0));
+    const water = formNum(form, "water", 0), sleep = formNum(form, "sleep", 0);
+    if (!between(adherence, 1, 5)) { markInvalid(form, "adherence"); toast("Escolha como foi o combinado, de 1 a 5.", true); form.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (form.elements.hunger.value && !between(hunger, 1, 5)) { markInvalid(form, "hunger"); toast("Fome deve ser de 1 a 5.", true); return; }
+    if (form.elements.water.value && !between(water, 0, 10)) { markInvalid(form, "water"); toast("Água deve ser de 0 a 10 litros.", true); return; }
+    if (form.elements.sleep.value && !between(sleep, 0, 24)) { markInvalid(form, "sleep"); toast("Sono deve ser de 0 a 24 horas.", true); return; }
+    // Só série com check entra. Campo pré-preenchido sem check não é treino feito.
+    const payloads = Array.from(document.querySelectorAll("[data-portal-exercise]")).map(function (card) {
+      const sets = Array.from(card.querySelectorAll(".portal-set")).map(function (row) {
+        return { kg: row.querySelector("[data-portal-kg]").value === "" ? null : Number(row.querySelector("[data-portal-kg]").value),
+          reps: row.querySelector("[data-portal-reps]").value === "" ? null : Number(row.querySelector("[data-portal-reps]").value),
+          done: row.querySelector(".portal-check").classList.contains("on") };
+      });
+      const doneCount = sets.filter(function (s) { return s.done; }).length;
+      return { card: card, sets: sets, doneCount: doneCount, completed: sets.length > 0 && doneCount === sets.length };
+    }).filter(function (x) { return x.doneCount > 0; });
+    const prog = portalRefreshProgress();
+    const trained = payloads.length > 0 || portalDayState().workout;
+    const fb = ui.portalFeedback || {};
+    el.disabled = true; const oldLabel = el.textContent; el.textContent = "Fechando o dia...";
+    const done = [], failed = [];
+    try {
+      await supabaseRest("/rest/v1/rpc/submit_habit_checkin", { method: "POST", body: JSON.stringify({
+        p_token: invite.token, p_date: date, p_adherence: adherence,
+        p_hunger: form.elements.hunger.value ? hunger : null,
+        p_water: form.elements.water.value ? water : null,
+        p_sleep: form.elements.sleep.value ? sleep : null,
+        p_trained: trained, p_note: String(form.elements.note.value || "").trim() }) });
+      done.push("check-in");
+    } catch (e) { failed.push("check-in (" + (e.message || "erro") + ")"); }
+    for (const x of payloads) {
+      try {
+        await supabaseRest("/rest/v1/rpc/submit_workout_log", { method: "POST", body: JSON.stringify({
+          p_token: invite.token, p_date: date, p_workout_id: x.card.dataset.workout || "",
+          p_session_id: x.card.dataset.session || "", p_exercise_id: x.card.dataset.portalExercise,
+          p_exercise_name: x.card.dataset.name || "Exercício", p_sets: x.sets }) });
+      } catch (e) { failed.push(x.card.dataset.name || "exercício"); }
+    }
+    if (payloads.length && !failed.length) done.push("treino");
+    if (payloads.length && (fb.effort || fb.pain || fb.note)) {
+      try { await portalSubmitEvent(invite, "workout_feedback", date, fb.effort, fb.pain === "sim" ? true : fb.pain === "nao" ? false : null, fb.note); done.push("feedback"); }
+      catch (e) { failed.push("feedback do treino"); }
+    }
+    const xpGain = (done.indexOf("check-in") >= 0 ? 20 : 0) + prog.done * 5 + prog.doneEx * 15;
+    const result = document.getElementById("patient-habit-result");
+    if (!failed.length) {
+      try { localStorage.removeItem(portalHabitDraftKey(invite)); } catch (e) {}
+      if (result) { result.classList.add("habit-result-ok");
+        result.innerHTML = "<strong>Dia fechado ✓ +" + xpGain + " XP</strong> (check-in 20 + séries " + (prog.done * 5) + " + exercícios fechados " + (prog.doneEx * 15) + "). " +
+          esc(invite.professionalName) + " já pode ver e responder." +
+          (fb.pain === "sim" ? " Dor registrada: se continuar, procure um profissional habilitado." : ""); }
+      toast("Dia fechado.");
+      ui.portalData = null; loadPatientPortal(invite);
+    } else {
+      if (result) result.innerHTML = "<strong>Quase:</strong> salvou " + esc(done.join(", ") || "nada") + "; faltou " + esc(failed.join(", ")) + ". Toque em Fechar o dia de novo — reenviar não duplica.";
+      toast("Parte do dia não salvou. Tente de novo.", true);
+    }
+    el.disabled = false; el.textContent = oldLabel;
   }
 
   function waPhone(patient) {
@@ -4261,52 +4493,108 @@
       }, { danger: true, okLabel: "Excluir modelo" });
     },
     "new-checkin": function (el) { openCheckinForm(el.dataset.id); },
-    "portal-session": function (el) { const inv = habitInviteFromHash(); ui.portalSessionId = el.dataset.id; if (inv) { portalCollectDraft(inv); renderPatientHabits(inv); } },
-    "portal-check": function (el) { const inv = habitInviteFromHash(); const on = !el.classList.contains("on"); el.classList.toggle("on", on); el.setAttribute("aria-pressed", String(on)); portalRefreshProgress(); if (inv) portalCollectDraft(inv); if (navigator.vibrate) navigator.vibrate(on ? 25 : 10); },
+    "portal-session": function (el) {
+      const inv = habitInviteFromHash(); if (!inv) return;
+      portalCollectDraft(inv); portalSaveHabitDraft(inv);
+      ui.portalSessionId = el.dataset.id;
+      const wrap = document.getElementById("portal-workout-wrap");
+      if (wrap) { wrap.innerHTML = portalWorkoutHTML(inv); portalRefreshProgress(); }
+    },
+    "portal-check": function (el) {
+      const inv = habitInviteFromHash(); const on = !el.classList.contains("on");
+      el.classList.toggle("on", on); el.setAttribute("aria-pressed", String(on));
+      portalRefreshProgress(); if (inv) portalCollectDraft(inv);
+      if (navigator.vibrate) navigator.vibrate(on ? 25 : 10);
+    },
+    "portal-water": function (el) {
+      const input = document.querySelector('[name="water"]'); if (!input) return;
+      input.value = Math.min(10, Math.round(((Number(input.value) || 0) + Number(el.dataset.amount)) * 100) / 100);
+      const inv = habitInviteFromHash(); if (inv) portalSaveHabitDraft(inv);
+    },
+    "portal-sleep": function (el) {
+      const input = document.querySelector('[name="sleep"]'); if (!input) return;
+      input.value = Math.max(0, Math.min(24, (Number(input.value) || 0) + Number(el.dataset.amount)));
+      const inv = habitInviteFromHash(); if (inv) portalSaveHabitDraft(inv);
+    },
+    "portal-rest": async function (el) {
+      const inv = habitInviteFromHash(); if (!inv) return;
+      el.disabled = true;
+      try {
+        await portalSubmitEvent(inv, "rest", todayISO(), null, null, "");
+        toast("Descanso registrado. Presença mantida, +10 XP.");
+        ui.portalData = null; portalSaveHabitDraft(inv); loadPatientPortal(inv);
+      } catch (e) { toast(e.message || "Não foi possível registrar o descanso.", true); el.disabled = false; }
+    },
+    "portal-repair": function () {
+      const form = document.querySelector('[data-form="patient-habit-checkin"]');
+      if (!form) return;
+      form.elements.date.value = isoAddDays(todayISO(), -1);
+      const det = document.querySelector(".portal-date"); if (det) det.open = true;
+      form.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast("Registrando ontem. Feche o dia normalmente.");
+    },
+    "portal-ics": function () {
+      const inv = habitInviteFromHash();
+      const timeEl = document.getElementById("portal-reminder-time");
+      const anchorEl = document.getElementById("portal-anchor");
+      const time = timeEl && timeEl.value ? timeEl.value : "19:00";
+      const anchor = anchorEl ? anchorEl.value.trim() : "";
+      try { localStorage.setItem("nutrios-portal-reminder", time); localStorage.setItem("nutrios-portal-anchor", anchor); } catch (e) {}
+      const parts = time.split(":"); const today = todayISO().replace(/-/g, "");
+      const dt = today + "T" + String(parts[0]).padStart(2, "0") + String(parts[1] || "00").padStart(2, "0") + "00";
+      const url = location.href;
+      const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//nutriOS//aluno v54//PT-BR", "BEGIN:VEVENT",
+        "UID:nutrios-checkin-" + Date.now() + "@befoda.github.io",
+        "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z",
+        "DTSTART;TZID=America/Bahia:" + dt, "RRULE:FREQ=DAILY",
+        "SUMMARY:nutriOS · fechar o dia" + (anchor ? " (" + anchor.replace(/[,;]/g, " ") + ")" : ""),
+        "DESCRIPTION:Treino ou descanso + check-in rápido: " + url,
+        "URL:" + url, "BEGIN:VALARM", "TRIGGER:PT0M", "ACTION:DISPLAY", "DESCRIPTION:nutriOS · fechar o dia", "END:VALARM",
+        "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+      const blob = new Blob([ics], { type: "text/calendar" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+      a.download = "nutrios-lembrete-diario.ics"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      toast("Calendário baixado. Abra o arquivo para ativar o lembrete diário.");
+    },
     "portal-reminder": async function () {
       const input = document.getElementById("portal-reminder-time");
       const time = input && input.value ? input.value : "19:00";
       try { localStorage.setItem("nutrios-portal-reminder", time); } catch (e) {}
-      if (!("Notification" in window)) { toast("Este navegador não suporta notificações. Lembrete salvo para quando abrir o app.", true); return; }
+      if (!("Notification" in window)) { toast("Este navegador não suporta notificações. Use o lembrete do calendário.", true); return; }
       const perm = await Notification.requestPermission();
-      if (perm !== "granted") { toast("Notificação não autorizada. Você pode ativar nas permissões do navegador.", true); return; }
-      toast("Lembrete diário às " + time + " ativado neste aparelho.");
+      if (perm !== "granted") { toast("Notificação não autorizada. O calendário continua valendo.", true); return; }
+      toast("Aviso às " + time + " com o app aberto. Com o app fechado, quem lembra é o calendário.");
       if (!window.__nutriosReminderTimer) window.__nutriosReminderTimer = setInterval(function () {
         const t = localStorage.getItem("nutrios-portal-reminder") || "19:00";
-        const now = new Date(); const hhmm = String(now.getHours()).padStart(2,"0") + ":" + String(now.getMinutes()).padStart(2,"0");
-        const key = "nutrios-portal-reminded-" + now.toISOString().slice(0,10);
+        const now = bahiaParts();
+        const hhmm = String(now.hour).padStart(2, "0") + ":" + String(now.minute).padStart(2, "0");
+        const key = "nutrios-portal-reminded-" + now.iso;
         if (hhmm === t && !localStorage.getItem(key)) { localStorage.setItem(key, "1");
-          if (navigator.serviceWorker && navigator.serviceWorker.ready) navigator.serviceWorker.ready.then(function (reg) { reg.showNotification("nutriOS · seu check-in", { body: "Registre hábitos e treino de hoje. Leva 1 minuto." }); }).catch(function () { new Notification("nutriOS · seu check-in", { body: "Registre hábitos e treino de hoje." }); });
-          else new Notification("nutriOS · seu check-in", { body: "Registre hábitos e treino de hoje." });
+          if (navigator.serviceWorker && navigator.serviceWorker.ready) navigator.serviceWorker.ready.then(function (reg) { reg.showNotification("nutriOS · fechar o dia", { body: "Treino ou descanso + check-in. Leva 1 minuto." }); }).catch(function () { new Notification("nutriOS · fechar o dia", { body: "Treino ou descanso + check-in." }); });
+          else new Notification("nutriOS · fechar o dia", { body: "Treino ou descanso + check-in." });
         }
       }, 30000);
     },
-    "portal-save-workout": async function (el) {
-      const inv = habitInviteFromHash(); if (!inv) return;
-      portalCollectDraft(inv);
-      const cards = Array.from(document.querySelectorAll("[data-portal-exercise]"));
-      const payloads = cards.map(function (card) {
-        const sets = Array.from(card.querySelectorAll(".portal-set")).map(function (row) {
-          return { kg: row.querySelector("[data-portal-kg]").value === "" ? null : Number(row.querySelector("[data-portal-kg]").value),
-            reps: row.querySelector("[data-portal-reps]").value === "" ? null : Number(row.querySelector("[data-portal-reps]").value),
-            done: row.querySelector(".portal-check").classList.contains("on") };
-        });
-        return { card: card, sets: sets, completed: sets.length > 0 && sets.every(function (x) { return x.done; }) };
-      }).filter(function (x) { return x.sets.some(function (st) { return st.done || st.kg != null || st.reps != null; }); });
-      if (!payloads.length) { toast("Marque pelo menos uma série ou informe kg/reps.", true); return; }
-      el.disabled = true; el.textContent = "Salvando treino...";
+    "portal-close-day": function (el) { portalCloseDay(el); },
+    "kudos-quick": function (el) {
+      const input = document.getElementById("kudos-msg");
+      if (input) { input.value = el.dataset.msg || ""; input.focus(); }
+    },
+    "send-kudos": async function (el) {
+      const input = document.getElementById("kudos-msg");
+      const msg = input ? input.value.trim() : "";
+      if (!msg) { toast("Escreva uma frase curta pro aluno.", true); return; }
+      el.disabled = true;
       try {
-        for (const x of payloads) {
-          await supabaseRest("/rest/v1/rpc/submit_workout_log", { method: "POST", body: JSON.stringify({
-            p_token: inv.token, p_date: todayISO(), p_workout_id: x.card.dataset.workout || "", p_session_id: x.card.dataset.session || "",
-            p_exercise_id: x.card.dataset.portalExercise, p_exercise_name: x.card.dataset.name || "Exercício", p_sets: x.sets }) });
-        }
-        const prog = portalRefreshProgress();
-        const result = document.getElementById("portal-workout-result");
-        if (result) { result.classList.add("habit-result-ok"); result.innerHTML = "<strong>Treino salvo. +" + (prog.done * 5) + " XP pelas séries marcadas.</strong> Seu profissional já pode ver as cargas."; }
-        ui.portalData = null; toast("Treino salvo.");
-      } catch (e) { toast(e.message || "Não foi possível salvar o treino.", true); }
-      finally { el.disabled = false; el.textContent = "Salvar treino e ganhar XP"; }
+        await supabaseRest("/rest/v1/patient_kudos", { method: "POST", headers: { "Prefer": "return=minimal" },
+          body: JSON.stringify({ patient_id: el.dataset.id, message: msg.slice(0, 200) }) });
+        if (input) input.value = "";
+        toast("Kudos enviado. Aparece no topo da página do aluno.");
+      } catch (e) {
+        toast(/patient_kudos|schema cache|does not exist/i.test(e.message || "")
+          ? "Falta rodar o SQL v54 no Supabase para ativar os kudos." : (e.message || "Não foi possível enviar o kudos."), true);
+      } finally { el.disabled = false; }
     },
     "share-habit-link": function (el) { openHabitShare(el.dataset.id); },
     "import-habit-submissions": function (el) { importHabitSubmissions(el.dataset.id, false); },
@@ -5091,6 +5379,9 @@
         }
       })();
     } else if (kind === "patient-habit-checkin") {
+      const btn = document.querySelector('[data-act="portal-close-day"]');
+      if (btn) portalCloseDay(btn);
+      return;
       const invite = habitInviteFromHash();
       if (!invite) return;
       const adherence = Math.round(formNum(form, "adherence", 0));
