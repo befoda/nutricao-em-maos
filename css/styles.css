@@ -2628,3 +2628,6 @@ body[data-mode="dark"] :is(input,select,textarea){background:rgba(255,255,255,.1
 body[data-mode="dark"] ::placeholder{color:rgba(244,247,244,.72)!important}
 body[data-mode="dark"] :is(.btn,.chip,.lg-tools button){background:rgba(255,255,255,.12)!important;color:#fff!important}
 body[data-mode="dark"] :is(.btn-primary,.btn-accent),body[data-mode="dark"] :is(.btn-primary,.btn-accent) :is(span,strong,small){background:var(--ac,var(--accent,#2f7d4f))!important;color:var(--on-ac,#fff)!important}
+body[data-mode="dark"] main button:not(.btn-primary):not(.btn-accent):not([class*="theme"]):not([class*="swatch"]){background:rgba(23,30,26,.97)!important;color:#f4f7f4!important;border-color:rgba(255,255,255,.2)!important;opacity:1}
+body[data-mode="dark"] :is([class*="search"],[class*="Search"],[role="switch"]){background:rgba(23,30,26,.97)!important;color:#f4f7f4!important;border-color:rgba(255,255,255,.24)!important}
+body[data-mode="dark"] main button :is(span,strong,small,div){color:#f4f7f4!important;opacity:1}
