@@ -5857,3 +5857,6 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
+
+/* v55 luz ambiente: anoitece com o dia, sem trocar o tema manual */
+(function(){function amb(){var h=new Date().getHours();var p=h<6?"madrugada":h<12?"manha":h<18?"tarde":"noite";document.documentElement.setAttribute("data-ambient",p);}amb();setInterval(amb,15*60*1000);})();
