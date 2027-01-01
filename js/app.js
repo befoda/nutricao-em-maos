@@ -4121,6 +4121,52 @@
     return base;
   }
 
+
+  // v84: navegação da página de PDF (treino e dieta). Barra fixa só na
+  // tela — @media print esconde. Ações voltam pra janela do app (opener).
+  function pdfNavCSS() {
+    return '.pdf-nav{position:sticky;top:0;z-index:50;display:flex;gap:8px;flex-wrap:wrap;align-items:center;' +
+      'padding:10px 12px;margin:0 0 14pt;background:rgba(17,17,17,.94);border-radius:14px}' +
+      '.pdf-nav button,.pdf-nav select{min-height:44px;border:0;border-radius:999px;padding:0 16px;' +
+      'font:700 14px "Segoe UI",Arial,sans-serif;cursor:pointer;background:#fff;color:#111}' +
+      '.pdf-nav .pdf-nav-whats{background:#25d366;color:#062b16}' +
+      '.pdf-nav .pdf-nav-main{background:#f4f1ea}' +
+      '.pdf-nav label{color:#fff;font:700 13px "Segoe UI",Arial,sans-serif;display:flex;align-items:center;gap:6px}' +
+      '@media print{.pdf-nav{display:none!important}}';
+  }
+  function pdfNavHTML(kind, id) {
+    var opts = PDF_TEMPLATES.map(function (t) {
+      return '<option value="' + esc(t.id) + '"' + (pdfTemplate() === t.id ? ' selected' : '') + '>' + esc(t.label) + '</option>';
+    }).join('');
+    var call = "window.opener&&window.opener.NutriOSPdfActions&&window.opener.NutriOSPdfActions.";
+    return '<nav class="pdf-nav no-print" aria-label="Ações do PDF">' +
+      '<button type="button" onclick="if(window.opener)window.opener.focus();window.close()">← Voltar</button>' +
+      '<label>Estilo <select aria-label="Mudar estilo do PDF" onchange="' + call + 'style(\'' + kind + '\',\'' + esc(id) + '\',this.value,window)">' + opts + '</select></label>' +
+      '<button type="button" onclick="' + call + 'add(\'' + kind + '\',\'' + esc(id) + '\',window)">+ Acrescentar</button>' +
+      '<button type="button" class="pdf-nav-whats" onclick="' + call + 'whatsapp(\'' + kind + '\',\'' + esc(id) + '\')">WhatsApp</button>' +
+      '<button type="button" class="pdf-nav-main" onclick="window.print()">Baixar / Imprimir</button></nav>';
+  }
+  function workoutWhatsAppText(w) {
+    var p = getPatient(w.patientId);
+    var lines = ['Plano de treino — ' + w.name, 'Paciente: ' + (p ? p.name : '—'), ''];
+    (w.sessions || []).forEach(function (s, si) {
+      lines.push('SESSÃO ' + (si + 1) + ': ' + String(s.name || '').toUpperCase());
+      (s.exercises || []).forEach(function (ex, i) {
+        lines.push((i + 1) + '. ' + (ex.name || 'Exercício') + ' — ' + (ex.sets || '3') + ' séries × ' + (ex.reps || '10-12') +
+          ' · descanso ' + (ex.descanso || ex.rest || '60-90s'));
+      });
+      lines.push('');
+    });
+    lines.push('Anota o peso feito em cada série e me manda como foi.');
+    return lines.join('\n');
+  }
+  function openPdfWindow(html) {
+    var win = window.open('', '_blank');
+    if (win) { win.document.open(); win.document.write(html); win.document.close(); win.focus(); return true; }
+    toast('Não foi possível abrir o PDF. Permita pop-ups e tente de novo.', true);
+    return false;
+  }
+
   function planPrintHTML(plan) {
     const c = cfg(), patient = getPatient(plan.patientId), t = planTotals(plan), target = plan.target || {};
     const th = pdfTheme();
@@ -4179,8 +4225,8 @@
       '.allergen{background:#fde8ec;color:#b3122f;font-size:7.5pt;font-weight:800;border-radius:4pt;padding:1pt 4pt;letter-spacing:.05em}' +
       '.meal-total{display:flex;justify-content:space-between;gap:12pt;background:' + th.soft + ';border-radius:8pt;padding:7pt 10pt;margin-top:8pt;font-size:9.3pt;color:' + th.muted + '}.meal-total strong{color:' + th.text + '}' +
       '.footer{margin-top:14pt;padding-top:10pt;border-top:1.4pt solid ' + th.border + ';color:' + th.muted + ';font-size:8.5pt}' +
-      '@media print{.no-print{display:none}}' + pdfTemplateCSS(th) +
-      '</style></head><body>' +
+      '@media print{.no-print{display:none}}' + pdfNavCSS() + pdfTemplateCSS(th) +
+      '</style></head><body>' + pdfNavHTML('dieta', plan.id) +
       '<div class="cover"><div class="brand">nutriOS · Plano alimentar</div><h1>' + esc(plan.name) + '</h1>' +
       '<div class="meta"><span>Paciente <b>' + esc(patient ? patient.name : "—") + '</b></span><span>Profissional <b>' + esc(c.professionalName) + '</b>' + (c.professionalRole ? ' · ' + esc(c.professionalRole) : '') + (c.professionalRegistration ? ' · ' + esc(c.professionalRegistration) : '') + '</span><span>Emitido em <b>' + esc(dateBR(todayISO())) + '</b></span>' +
       (function () { const nx = appointmentsSorted().find(function (a) { return a.patientId === plan.patientId && a.date >= todayISO() && a.status !== "concluida" && a.status !== "faltou"; }); return nx ? '<span>Próximo retorno <b>' + esc(dateBR(nx.date)) + ' · ' + esc(nx.time) + '</b></span>' : ''; })() + '</div>' +
@@ -4194,25 +4240,7 @@
       '<p><em>Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada. Quantidades e valores podem ser ajustados conforme a evolução do paciente.</em></p></div>' +
       '</body></html>';
   }
-  function printPlanPDF(plan) {
-    const html = planPrintHTML(plan);
-    const w = window.open("", "_blank");
-    if (w) {
-      w.document.open();
-      w.document.write(html);
-      w.document.close();
-      w.focus();
-      setTimeout(function () { try { w.print(); } catch (e) {} }, 350);
-      return;
-    }
-    // fallback: hidden iframe
-    const iframe = document.createElement("iframe");
-    iframe.style.position = "fixed"; iframe.style.right = "0"; iframe.style.bottom = "0"; iframe.style.width = "0"; iframe.style.height = "0"; iframe.style.border = "0";
-    document.body.appendChild(iframe);
-    const doc = iframe.contentWindow.document;
-    doc.open(); doc.write(html); doc.close();
-    setTimeout(function () { try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { toast("Não foi possível abrir o PDF. Tente permitir pop-ups.", true); } setTimeout(function(){ iframe.remove(); }, 1000); }, 400);
-  }
+  function printPlanPDF(plan) { openPdfWindow(planPrintHTML(plan)); }
 
   function seriesTableHTML(ex) {
     var total = parseInt(String(ex.sets || '3'), 10);
@@ -4240,8 +4268,9 @@
         var f = window.EXERCICIOS_MOVEKIT && window.EXERCICIOS_MOVEKIT.find(function (e) { return e.id === (ex.movekitId || ex.delavierId); });
         if (!f && ex.customExerciseId) f = (state.customExercises || []).find(function (e) { return e.id === ex.customExerciseId; });
         var illus = (workoutModule && workoutModule.muscleIllustration) ? workoutModule.muscleIllustration(f || { grupo: '', musculos: '' }, true) : '';
-        var execIllus = (workoutModule && workoutModule.executionIllustration) ? workoutModule.executionIllustration(f || { name: ex.name, grupo: '' }) : '';
-        var cue = (workoutModule && workoutModule.executionCue) ? workoutModule.executionCue(f || { name: ex.name, grupo: '' }) : '';
+        var execEx = Object.assign({}, f || {}, ex, { name: ex.name || (f && f.name) || 'Exercício' });
+        var execIllus = (workoutModule && workoutModule.executionIllustration) ? workoutModule.executionIllustration(execEx) : '';
+        var cue = (workoutModule && workoutModule.executionCue) ? workoutModule.executionCue(execEx) : '';
         body += '<div class="ex"><div class="illus">' + illus + '</div><div class="info">' +
           '<div class="ex-name">' + (i + 1) + '. ' + esc(ex.name || (f ? f.name : 'Exercício')) + '</div>' +
           (f && f.musculos ? '<div class="muscles">' + esc(f.musculos) + '</div>' : '') +
@@ -4268,16 +4297,46 @@
       '.muscle-fiber{fill:none;stroke:rgba(255,255,255,.75);stroke-width:.8;stroke-linecap:round}.anat-label{font-size:6.5px;fill:#888;letter-spacing:.12em;font-family:Arial}' +
       '.ex-name{font-size:12.5pt;font-weight:700}.muscles{color:' + th.accent + ';font-weight:600;margin:2pt 0 6pt}.presc{font-size:11pt}.note{color:#555;margin-top:4pt}' +
       '.series-table{width:100%;border-collapse:collapse;margin-top:8pt;font-size:9.5pt}.series-table th{background:#f1efe9;color:#333;text-align:left;padding:5pt 6pt;border:1pt solid #d9d5cc}.series-table td{padding:5pt 6pt;border:1pt solid #d9d5cc;height:19pt;vertical-align:middle}.series-table .set-n{font-weight:800;text-align:center;width:38pt}.series-table .write{background:#fff;min-width:74pt}.series-table thead{display:table-header-group}.series-table tr{page-break-inside:avoid}' +
-      '.footer{margin-top:16pt;border-top:1pt solid #ddd;padding-top:8pt;color:#666;font-size:8.5pt}' + pdfTemplateCSS(th) +
-      '</style></head><body>' + body + '</body></html>';
-    const win = window.open("", "_blank");
-    if (win) { win.document.open(); win.document.write(html); win.document.close(); win.focus(); setTimeout(function () { try { win.print(); } catch (e) {} }, 350); return; }
-    const iframe = document.createElement("iframe");
-    iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-    document.body.appendChild(iframe);
-    const doc = iframe.contentWindow.document; doc.open(); doc.write(html); doc.close();
-    setTimeout(function () { try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { toast("Não foi possível abrir o PDF. Tente permitir pop-ups.", true); } setTimeout(function(){ iframe.remove(); }, 1000); }, 400);
+      '.footer{margin-top:16pt;border-top:1pt solid #ddd;padding-top:8pt;color:#666;font-size:8.5pt}' + pdfNavCSS() + pdfTemplateCSS(th) +
+      '</style></head><body>' + pdfNavHTML('treino', w.id) + body + '</body></html>';
+    openPdfWindow(html);
   }
+
+  // Ações chamadas pela barra da janela de PDF (v84).
+  window.NutriOSPdfActions = {
+    style: function (kind, id, template, win) {
+      state.config = Object.assign({}, state.config, { pdfTemplate: template });
+      saveState(); render();
+      var html = kind === 'treino' ? null : (getPlan(id) ? planPrintHTML(getPlan(id)) : null);
+      if (kind === 'treino') { if (win) win.close(); printTreinoPDF(id); return; }
+      if (html && win) { win.document.open(); win.document.write(html); win.document.close(); win.focus(); }
+    },
+    add: function (kind, id, win) {
+      window.focus();
+      if (kind === 'treino') {
+        if (workoutModule && workoutModule.openWorkoutExercisesModal) workoutModule.openWorkoutExercisesModal(id);
+      } else {
+        var plan = getPlan(id);
+        var meal = plan && (plan.meals || [])[0];
+        if (meal) openAddFoodModal(plan.id, meal.id);
+        else toast('Este plano ainda não tem refeição para acrescentar alimento.', true);
+      }
+      if (win) win.close();
+    },
+    whatsapp: function (kind, id) {
+      var patient = null, text = '';
+      if (kind === 'treino') {
+        var w = (state.workouts || []).find(function (x) { return x.id === id; });
+        if (!w) return;
+        patient = getPatient(w.patientId); text = workoutWhatsAppText(w);
+      } else {
+        var plan = getPlan(id);
+        if (!plan) return;
+        patient = getPatient(plan.patientId); text = planWhatsAppText(plan);
+      }
+      openWhatsAppTo(patient, text);
+    }
+  };
   function openExportModal(planId) {
     const plan = getPlan(planId);
     if (!plan) return;

@@ -25,7 +25,7 @@ function normalizeExerciseBank() {
     return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   };
   asObjects(window.EXERCICIOS_MOVEKIT).forEach(function (exercise) {
-    const name = plain(exercise.name || exercise.nome);
+    const name = plain(exercise.name || exercise.nome || exercise.exerciseName);
     const muscles = plain(exercise.musculos);
     const backName = /puxada|remada|barra em t|levantamento terra/.test(name);
     const backMuscle = /latissimo|grande dorsal|romboides|dorsal/.test(muscles);
@@ -611,7 +611,9 @@ if (typeof document !== 'undefined' && !window.__repdbFallbackBound) {
 // equipamento presumido, porque o cadastro da Helen não informa carga.
 function isWideStanceSquat(exercise) {
   var id = String((exercise && exercise.id) || '');
-  if (id === 'del_74') return true;
+  if (id === 'del_74' || id === 'del_pernas_02') return true;
+  var legacyId = String((exercise && (exercise.delavierId || exercise.movekitId)) || '');
+  if (legacyId === 'del_74' || legacyId === 'del_pernas_02') return true;
   var name = String((exercise && (exercise.name || exercise.nome)) || '')
     .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ').trim();
