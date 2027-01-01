@@ -4049,7 +4049,7 @@
       '.exec-cable{stroke:#999;stroke-width:1.6;stroke-dasharray:3 2.4}.exec-pulley{fill:none;stroke:#999;stroke-width:2}' +
       '.exec-bar{stroke:#222;stroke-width:2.6;stroke-linecap:round}.exec-plate{fill:' + th.accent + '}' +
       '.exec-arrow{fill:none;stroke:' + th.accent + ';stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}' +
-      '.repdb-fig{display:flex;gap:6pt}.repdb-fig .repdb-img{width:50%;height:auto;display:block;border-radius:8pt}.repdb-fig .repdb-main{width:100%}.repdb-tag{display:none}';
+      '.wg-fig{background:#1d2320;-webkit-print-color-adjust:exact;print-color-adjust:exact}.repdb-fig{display:flex;gap:6pt}.repdb-fig .repdb-img{width:50%;height:auto;display:block;border-radius:8pt}.repdb-fig .repdb-main{width:100%}.repdb-tag{display:none}';
   }
 
 
