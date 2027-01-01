@@ -37,3 +37,6 @@
 .nav-item{border-radius:8px!important;min-height:52px!important;background:transparent!important;box-shadow:none!important}
 .nav-item[aria-current="page"]{border-radius:8px!important;box-shadow:none!important}
 @media(min-width:900px){.bottom-nav{left:0!important;top:0!important;bottom:0!important;width:88px!important;border-radius:0!important}.nav-item{border-radius:8px!important}}
+
+.bz-hero-num{font-size:32px;font-weight:800;line-height:1.05;color:#fff;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:4px 0!important;width:auto!important;min-width:0!important;border-radius:0!important}
+.bz-dash{box-sizing:border-box;max-width:100%;overflow:hidden}.bz-dash *{box-sizing:border-box}
