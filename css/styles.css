@@ -2765,7 +2765,10 @@ html :is(.treino-ex-card,.ex-modal-item) :is(.exercise-details,.exi-info){min-wi
 .repdb-credit{display:block;background:var(--ex-panel,#eef1ee);color:var(--ex-ink,#151816);border:1px solid var(--ex-line,rgba(21,24,22,.22));border-radius:12px;padding:8px 10px;font-size:.86rem;line-height:1.45;opacity:1}
 .repdb-credit a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:.2em}
 @media (prefers-reduced-motion:reduce){.repdb-fig .repdb-peak,.repdb-tag-peak{animation:none!important;opacity:0!important}}
-@media print{.repdb-fig{aspect-ratio:auto;display:flex}.repdb-fig .repdb-img{position:static;width:50%;height:auto;opacity:1!important;animation:none!important}.repdb-fig .repdb-main{width:100%}.repdb-tag{display:none}}
+@media print{.wg-fig{background:#1d2320!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.repdb-fig{aspect-ratio:auto;display:flex}.repdb-fig .repdb-img{position:static;width:50%;height:auto;opacity:1!important;animation:none!important}.repdb-fig .repdb-main{width:100%}.repdb-tag{display:none}}
 
 /* v79: Workout Guide (transparente) e wger — conter sem cortar */
 .ext-fig .ext-img{object-fit:contain;padding:4%}
+/* v80: arte Workout Guide é branca/transparente — painel escuro sempre, claro e escuro */
+.wg-fig{background:#1d2320!important}
+.wg-fig .repdb-tag{color:#151816;background:rgba(255,255,255,.92)}
