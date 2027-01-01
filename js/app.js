@@ -875,7 +875,7 @@
   }
   function markInvalid(form, name) {
     const f = form.querySelector('[data-field="' + name + '"]');
-    if (f) { f.classList.add("invalid"); const inp = f.querySelector(".picker-btn") || f.querySelector("input,select,textarea"); if (inp) inp.focus(); }
+    if (f) { f.classList.add("invalid"); if (f.scrollIntoView) f.scrollIntoView({ block: "center", behavior: "smooth" }); const inp = f.querySelector(".picker-btn") || f.querySelector("input,select,textarea"); if (inp) setTimeout(function () { inp.focus({ preventScroll: true }); }, 60); }
   }
   function clearInvalid(form) { form.querySelectorAll(".field.invalid").forEach(function (f) { f.classList.remove("invalid"); }); }
   function formNum(form, name, fallback) {
@@ -2956,7 +2956,7 @@
     patient = patient || { name: "", age: "", sex: "Feminino", height: "", weight: "", goal: "", allergies: [], intolerances: [], restrictions: "", preferences: "", observations: "", phone: "", email: "", cpf: "", hideWeight: false, activityLevel: "leve", target: defaultTarget() };
     const tag = patient.allergies || [];
     const extraAllergies = tag.filter(function (t) { return !D.ALLERGEN_LABELS[norm(t)] && !Object.keys(D.ALLERGEN_LABELS).some(function (k) { return norm(t) === norm(k); }); });
-    const body = '<form id="form-patient" data-form="patient" data-id="' + esc(isNew ? "" : patient.id) + '">' +
+    const body = '<form id="form-patient" data-form="patient" novalidate data-id="' + esc(isNew ? "" : patient.id) + '">' +
       fieldHTML("name", "Nome *", patient.name, { error: "Informe o nome do paciente." }) +
       '<div class="grid-2">' +
         fieldHTML("age", "Idade *", patient.age, { type: "number", min: 1, max: 120, error: "Idade inválida (1-120)." }) +
@@ -5346,7 +5346,15 @@
       if (!validateRequired(form, ["name", "age"])) return;
       const cpf = String(form.elements.cpf.value || "").trim();
       if (cpf && !validateCPF(cpf)) { markInvalid(form, "cpf"); toast("CPF inválido.", true); return; }
-      const age = formNum(form, "age");
+      const email = String(form.elements.email.value || "").trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { markInvalid(form, "email"); toast("E-mail inválido. Confira o campo E-mail.", true); return; }
+      const birthDate = form.elements.birthDate ? String(form.elements.birthDate.value || "").trim() : "";
+      let age = formNum(form, "age");
+      if (birthDate) {
+        const bd = parseISO(birthDate), nowD = new Date();
+        if (!bd || bd > nowD) { markInvalid(form, "birthDate"); toast("Data de nascimento inválida.", true); return; }
+        age = nowD.getFullYear() - bd.getFullYear() - ((nowD.getMonth() < bd.getMonth() || (nowD.getMonth() === bd.getMonth() && nowD.getDate() < bd.getDate())) ? 1 : 0);
+      }
       const height = formNum(form, "height");
       const weight = formNum(form, "weight");
       const targetKcal = formNum(form, "targetKcal", 2000);
@@ -5984,7 +5992,8 @@
       if (!form.dataset || !form.dataset.form) return;
       e.preventDefault();
       form._submitter = e.submitter || null;
-      handleForm(form);
+      try { handleForm(form); }
+      catch (err) { console.error(err); toast("Não foi possível salvar: " + (err && err.message ? err.message : "erro inesperado") + ". Nada foi apagado; confira os campos e tente de novo.", true); }
     });
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && ui.modalStack.length) closeModal();
