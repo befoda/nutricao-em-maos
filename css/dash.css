@@ -40,3 +40,6 @@
 
 .bz-hero-num{font-size:32px;font-weight:800;line-height:1.05;color:#fff;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:4px 0!important;width:auto!important;min-width:0!important;border-radius:0!important}
 .bz-dash{box-sizing:border-box;max-width:100%;overflow:hidden}.bz-dash *{box-sizing:border-box}
+
+/* dark-per-theme-v66 dash: herda --bz-* do tema */
+html[data-mode="dark"][data-theme] :is(.dash-panel,.bz-dash),html[data-theme]:has(>body[data-mode="dark"]) :is(.dash-panel,.bz-dash){border-color:var(--hair)!important}
