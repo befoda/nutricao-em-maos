@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-title" content="nutriOS">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>nutriOS</title>
-  <link rel="manifest" href="manifest.webmanifest?v=nutrios-v86">
+  <link rel="manifest" href="manifest.webmanifest?v=nutrios-v87">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/styles.css?v=nutrios-v86">
+  <link rel="stylesheet" href="css/styles.css?v=nutrios-v87">
   <style id="redmi-perf-v54">
   /* v49 failsafe: vale mesmo se css/styles.css antigo ficar em cache */
   @media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
@@ -25,7 +25,7 @@
     .topbar{position:static!important}.habit-submit{position:static!important}.nav-indicator{transition:transform .18s ease-out!important}.btn:active,.chip:active{transform:scale(.98)!important}
   }
   </style>
-<link rel="preconnect" href="https://qcdooflbskqfhtrdxrcl.supabase.co" crossorigin><link rel="stylesheet" href="css/dash.css?v=nutrios-v86"></head>
+<link rel="preconnect" href="https://qcdooflbskqfhtrdxrcl.supabase.co" crossorigin><link rel="stylesheet" href="css/dash.css?v=nutrios-v87"></head>
 <body>
   <div class="scene" aria-hidden="true">
     <div class="photo"></div>
@@ -53,15 +53,15 @@
   </div>
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-  <script src="js/config.js?v=nutrios-v86"></script>
-  <script src="js/data.js?v=nutrios-v86"></script>
-  <script src="js/suplementos.js?v=nutrios-v86"></script>
-  <script src="js/cloud.js?v=nutrios-v86"></script>
-  <script src="js/exercicios-movekit.js?v=nutrios-v86"></script>
-  <script src="js/treino-simples.js?v=nutrios-v86"></script>
-  <script src="js/app.js?v=nutrios-v86"></script>
-  <script src="js/motion.js?v=nutrios-v86"></script>
-<script src="js/dash.js?v=nutrios-v86"></script></body>
+  <script src="js/config.js?v=nutrios-v87"></script>
+  <script src="js/data.js?v=nutrios-v87"></script>
+  <script src="js/suplementos.js?v=nutrios-v87"></script>
+  <script src="js/cloud.js?v=nutrios-v87"></script>
+  <script src="js/exercicios-movekit.js?v=nutrios-v87"></script>
+  <script src="js/treino-simples.js?v=nutrios-v87"></script>
+  <script src="js/app.js?v=nutrios-v87"></script>
+  <script src="js/motion.js?v=nutrios-v87"></script>
+<script src="js/dash.js?v=nutrios-v87"></script></body>
 </html>
 <script>/*dark-widgets nutrios-v58 lifeos-v29*/(()=>{const app=/lifeos/i.test(location.pathname)?'lifeos':'nutrios',K=app+'-mode',W=app+'-widgets';let mode=localStorage.getItem(K)||'light';const applyMode=()=>{document.documentElement.dataset.mode=mode;if(document.body)document.body.dataset.mode=mode};applyMode();const slug=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'widget';const prefs=()=>{try{return JSON.parse(localStorage.getItem(W)||'{}')}catch(e){return{}}};const save=p=>localStorage.setItem(W,JSON.stringify(p));function cards(){return[...document.querySelectorAll('main .card,main section.card')].filter(e=>!e.closest('.lg-widget-panel,.lg-extra-widget,.lg-tools')&&e.querySelector('h2,h3,h4')&&!e.parentElement.closest('.card'))}function applyWidgets(){const p=prefs();cards().forEach(e=>{const id=slug(e.querySelector('h2,h3,h4').textContent.trim());e.dataset.lgWidget=id;if(p[id]===false)e.dataset.lgHidden='1';else delete e.dataset.lgHidden});document.querySelectorAll('.lg-extra-widget').forEach(e=>{if(p[e.dataset.lgWidget]===false)e.dataset.lgHidden='1';else delete e.dataset.lgHidden})}function ensure(){applyMode();const main=document.querySelector('main')||document.body;if(!main||document.querySelector('.lg-tools')){applyWidgets();return}const bar=document.createElement('div');bar.className='lg-tools';const b=document.createElement('button');b.type='button';const label=()=>b.textContent=mode==='dark'?'☀️ Claro':'🌙 Escuro';label();b.onclick=()=>{mode=mode==='dark'?'light':'dark';localStorage.setItem(K,mode);applyMode();label()};const wb=document.createElement('button');wb.type='button';wb.textContent='⚙️ Widgets';const panel=document.createElement('div');panel.className='lg-widget-panel';panel.hidden=true;wb.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)renderPanel()};function renderPanel(){const p=prefs();const items=[...cards().map(e=>[slug(e.querySelector('h2,h3,h4').textContent.trim()),e.querySelector('h2,h3,h4').textContent.trim()])];const seen=new Set();panel.innerHTML='<strong>Widgets da tela inicial</strong>';items.forEach(([id,name])=>{if(seen.has(id))return;seen.add(id);const l=document.createElement('label');l.textContent=name;const c=document.createElement('input');c.type='checkbox';c.checked=p[id]!==false;c.onchange=()=>{const q=prefs();q[id]=c.checked;save(q);applyWidgets()};l.appendChild(c);panel.appendChild(l)})}bar.append(b,wb);main.prepend(panel);main.prepend(bar);const checks=[...document.querySelectorAll('input[type=checkbox]')].filter(c=>!c.closest('.lg-widget-panel'));const done=checks.filter(c=>c.checked).length;const res=document.createElement('div');res.className='lg-extra-widget';res.dataset.lgWidget='extra-resumo';res.innerHTML='<h3>Resumo rápido</h3><p>'+done+' de '+checks.length+' itens marcados nesta tela · '+cards().length+' cartões na tela inicial</p>';const at=document.createElement('div');at.className='lg-extra-widget';at.dataset.lgWidget='extra-atalhos';at.innerHTML='<h3>Atalhos</h3>';[...document.querySelectorAll('nav button,nav a,.bottom-nav button,.bottom-nav a')].slice(0,8).forEach(n=>{const t=n.textContent.trim();if(!t)return;const x=document.createElement('button');x.type='button';x.textContent=t;x.style.margin='4px';x.onclick=()=>n.click();at.appendChild(x)});bar.after(at);bar.after(res);applyWidgets()}let t;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(ensure,350)}).observe(document.documentElement,{childList:true,subtree:true});ensure()})();</script>
 <script>/*ajustes-widgets nutrios-v77: Escuro/Widgets so nos Ajustes*/(()=>{const d=document,app=/life/i.test(d.title)?'lifeos':'nutrios',W=app+'-widgets';const slug=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');const txt=()=>d.body?d.body.innerText||'':'';const isSettings=()=>{const tab=d.querySelector('[role="tab"][aria-selected="true"]');return /Identidade do app|Conta, aparência e dados/.test(txt())||!!(tab&&/Ajustes/.test(tab.textContent))};const isHome=()=>/Adicionar alimento|Limites duros/.test(txt());const cards=()=>[...d.querySelectorAll('main .card,main section,main article')].filter(c=>!c.classList.contains('lg-extra-widget')&&!c.classList.contains('lg-widget-panel')).map(c=>{const h=c.querySelector('h1,h2,h3,h4');const name=h?h.textContent.trim():'';return{id:c.dataset.lgId||slug(name),name}}).filter(x=>x.name&&x.id);const prefs=()=>{try{return JSON.parse(localStorage.getItem(W)||'{}')}catch(e){return{}}};const st=d.createElement('style');st.id='lg-settings-only';st.textContent='.lg-tools,.lg-widget-panel{display:none!important}body.lg-in-settings .lg-tools{display:flex!important;align-items:center}body.lg-in-settings .lg-widget-panel:not([hidden]){display:block!important}body.lg-in-settings .lg-extra-widget,body:not(.lg-home) .lg-extra-widget{display:none!important}.lg-tools-title{font-weight:700;margin-right:auto}';d.head.appendChild(st);function rebuild(){const panel=d.querySelector('.lg-widget-panel');if(!panel||!isSettings())return;let saved=[];try{saved=JSON.parse(localStorage.getItem(W+'-cards')||'[]')}catch(e){}const items=[...saved];const seen=new Set(),p=prefs();panel.innerHTML='<h3>Widgets da tela inicial</h3><p class="muted">Ligue ou desligue os cartões da tela inicial.</p>'+items.filter(x=>x&&x.id&&x.name&&!seen.has(x.id)&&seen.add(x.id)).map(x=>'<label class="lg-widget-row"><input type="checkbox" data-lg-toggle="'+x.id+'" '+(p[x.id]===false?'':'checked')+'> '+x.name+'</label>').join('')}function sync(){if(!d.body)return;const set=isSettings(),home=isHome();d.body.classList.toggle('lg-in-settings',set);d.body.classList.toggle('lg-home',home);if(home){const list=cards();if(list.length)localStorage.setItem(W+'-cards',JSON.stringify(list))}const bar=d.querySelector('.lg-tools');if(bar&&set&&!bar.querySelector('.lg-tools-title')){const s=d.createElement('span');s.className='lg-tools-title';s.textContent='Aparência e widgets';bar.prepend(s)}}d.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.lg-widget-btn'))setTimeout(rebuild,60)},true);let t;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(sync,120)}).observe(d.documentElement,{childList:true,subtree:true});sync();setTimeout(sync,400);setTimeout(sync,1200)})();</script>
