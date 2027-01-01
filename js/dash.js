@@ -1,5 +1,5 @@
 
-/* dash-entrada nutrios-v63 */
+/* dash-entrada nutrios-v65 */
 (()=>{const APP="nutrios";const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function nums(){let out=[];
  if(APP==='nutrios'){document.querySelectorAll('.stat').forEach(s=>{const l=s.querySelector('.stat-head span')?.textContent.trim();const v=parseFloat((s.querySelector('.stat-value')?.textContent||'').replace(',','.'));if(l&&isFinite(v))out.push([l,v])})}
@@ -16,7 +16,7 @@ function render(){const host=APP==='nutrios'?document.querySelector('.dash'):doc
  if(!host||host.querySelector('.bz-dash'))return;const n=nums();if(!n.length)return;
  const max=Math.max(1,...n.map(x=>x[1]));const p=pct(n);
  const el=document.createElement('section');el.className='bz-dash';el.setAttribute('aria-label','Dashboard');
- el.innerHTML=`<div class="top"><div><div class="label">${APP==='nutrios'?'nutriOS':'LifeOS'} · hoje</div><div class="hero" data-bz-hero>0</div><div class="label">${n[0][0]}</div></div>
+ el.innerHTML=`<div class="top"><div><div class="label">${APP==='nutrios'?'nutriOS':'LifeOS'} · hoje</div><div class="bz-hero-num" data-bz-hero>0</div><div class="label">${n[0][0]}</div></div>
  <div class="gauge" style="--p:${p}"><span>${p}%</span></div></div>
  <svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="var(--accent,#3b82f6)" stroke-width="2" points="${n.map((x,i)=>`${n.length>1?i/(n.length-1)*100:50},${34-(x[1]/max)*30}`).join(' ')}"/></svg>
  <div class="grid">${n.map(x=>`<div class="cell"><span class="label">${x[0]}</span><b data-bz-n="${x[1]}">0</b></div>`).join('')}</div>
