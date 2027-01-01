@@ -2785,3 +2785,39 @@ html :is(.treino-ex-card,.ex-modal-item) :is(.exercise-details,.exi-info){min-wi
 .credits-body a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:.2em}
 .ex-modal-groups .credits-details{margin-top:2px}
 .execution-box .credits-details{margin-top:4px}
+
+/* ===== Top3 design aprovado 01/01/2027: 60fps + BoardUI + Bencho =====
+   60-30-10: fundo 60, superfície/texto 30, acento 10 só CTA/foco/ativo.
+   Só transform/opacity; sem blur novo (Redmi). */
+:root{--bz-accent-10:var(--accent,var(--bz-accent,#b3202f));--bz-spring:cubic-bezier(.22,1.36,.36,1);--bz-space-1:4px;--bz-space-2:8px;--bz-space-3:12px;--bz-space-4:16px;--bz-radius:14px}
+button,[role="button"],.chip-btn,.treino-chip,.portal-chip,.check-chip{transition:transform .12s ease,opacity .12s ease}
+button:active,[role="button"]:active,.chip-btn:active,.treino-chip:active{transform:scale(.98)}
+button:focus-visible,[role="button"]:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--bz-accent-10);outline-offset:2px}
+/* BoardUI: tabela densa, números tabulares */
+table{font-variant-numeric:tabular-nums;border-collapse:collapse}
+table th,table td{padding:6px 8px}
+.portal-set,.portal-prev,.num{font-variant-numeric:tabular-nums}
+/* 60fps: sheet com mola (nutriOS modal vira bottom sheet no celular) */
+@media (max-width:700px){
+ .modal-backdrop{align-items:flex-end!important;padding:0!important}
+ .modal{width:100%!important;max-height:92dvh;border-radius:20px 20px 0 0!important;animation:bz-sheet-in .38s var(--bz-spring) both}
+ .modal-head{cursor:grab;touch-action:none;position:relative;padding-top:18px!important}
+ .modal-head::before{content:"";position:absolute;top:7px;left:50%;transform:translateX(-50%);width:44px;height:5px;border-radius:99px;background:currentColor;opacity:.28}
+}
+@keyframes bz-sheet-in{from{transform:translateY(56px);opacity:.4}to{transform:translateY(0);opacity:1}}
+/* LifeOS: gaveta e settings com a mesma mola */
+.sidebar{transition-timing-function:var(--bz-spring)!important}
+.settings-sheet{animation:bz-sheet-in .38s var(--bz-spring) both}
+/* swipe concluir */
+.bz-swipe,.todo-item,.portal-set{touch-action:pan-y}
+.bz-swipe.is-swiping{transition:none!important;will-change:transform}
+.bz-swipe.bz-swipe-ready{box-shadow:inset 4px 0 0 var(--bz-accent-10)}
+/* Bencho: arrastar pra reordenar + stepper de carga */
+.treino-ex-card.is-dragging{box-shadow:0 14px 34px rgba(0,0,0,.22);z-index:5;position:relative}
+.treino-ex-card.is-shifted{transition:transform .28s var(--bz-spring)}
+.bz-stepper{display:inline-flex;align-items:center;gap:2px}
+.bz-step-btn{min-width:36px;min-height:44px;border-radius:10px;font-weight:800;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+@media (prefers-reduced-motion:reduce){
+ button,[role="button"],.chip-btn,.treino-chip,.modal,.settings-sheet,.treino-ex-card.is-shifted{transition:none!important;animation:none!important}
+ button:active,[role="button"]:active{transform:none}
+}
