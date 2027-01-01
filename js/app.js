@@ -4224,7 +4224,7 @@
       body += '<h2>Sessão ' + (si + 1) + ': ' + esc(s.name) + '</h2>';
       if (!(s.exercises || []).length) body += '<p class="note">Sem exercícios cadastrados nesta sessão.</p>';
       (s.exercises || []).forEach(function (ex, i) {
-        var f = window.EXERCICIOS_DELAVIER && window.EXERCICIOS_DELAVIER.find(function (e) { return e.id === ex.delavierId; });
+        var f = window.EXERCICIOS_MOVEKIT && window.EXERCICIOS_MOVEKIT.find(function (e) { return e.id === (ex.movekitId || ex.delavierId); });
         if (!f && ex.customExerciseId) f = (state.customExercises || []).find(function (e) { return e.id === ex.customExerciseId; });
         var illus = (workoutModule && workoutModule.muscleIllustration) ? workoutModule.muscleIllustration(f || { grupo: '', musculos: '' }, true) : '';
         var execIllus = (workoutModule && workoutModule.executionIllustration) ? workoutModule.executionIllustration(f || { name: ex.name, grupo: '' }) : '';
