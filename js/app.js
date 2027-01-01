@@ -4123,7 +4123,7 @@
   }
 
 
-  // v90: a barra do PDF mora no DOM pai, fora do iframe. Dentro do
+  // v90/v91: a barra do PDF mora no DOM pai, fora do iframe. Dentro do
   // srcdoc ela morria no iOS: o script de segurança do index apaga
   // atributos on* e sandboxa iframe sem sandbox (sem allow-same-origin/
   // allow-modals), então onclick/window.parent/print nunca disparavam.
@@ -4150,6 +4150,7 @@
   var pdfOverlayEl = null;
   function closePdfOverlay() {
     if (pdfOverlayEl) { pdfOverlayEl.remove(); pdfOverlayEl = null; }
+    document.body.classList.remove('pdf-open');
     document.documentElement.style.overflow = '';
   }
   function pdfToolbarButton(label, action, bg, color) {
@@ -4159,7 +4160,7 @@
     b.dataset.pdfAction = action;
     b.style.cssText = 'min-height:44px;border:0;border-radius:999px;padding:0 15px;' +
       'font:700 14px -apple-system,"Segoe UI",Arial,sans-serif;cursor:pointer;' +
-      'background:' + bg + ';color:' + color + ';-webkit-tap-highlight-color:transparent;touch-action:manipulation';
+      'background:' + bg + ';color:' + color + ';position:relative;z-index:3;pointer-events:auto;-webkit-tap-highlight-color:transparent;touch-action:manipulation';
     return b;
   }
   function openPdfWindow(html, kind, id) {
@@ -4170,13 +4171,13 @@
     wrap.setAttribute('aria-label', 'Visualização do PDF');
     wrap.dataset.pdfKind = kind || '';
     wrap.dataset.pdfId = id || '';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:120;background:#fff;display:flex;flex-direction:column';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#fff;display:flex;flex-direction:column;isolation:isolate;pointer-events:auto';
 
-    var bar = document.createElement('nav');
+    var bar = document.createElement('div');
     bar.className = 'pdf-toolbar';
     bar.setAttribute('aria-label', 'Ações do PDF');
-    bar.style.cssText = 'flex:0 0 auto;display:flex;gap:7px;flex-wrap:wrap;align-items:center;' +
-      'padding:calc(env(safe-area-inset-top,0px) + 9px) 10px 9px;background:#111';
+    bar.style.cssText = 'position:relative;z-index:2;flex:0 0 auto;display:flex;gap:7px;flex-wrap:wrap;align-items:center;pointer-events:auto;' +
+      'padding:calc(env(safe-area-inset-top,0px) + 9px) 10px 9px;background:#111;-webkit-backdrop-filter:none;backdrop-filter:none';
 
     var back = pdfToolbarButton('← Voltar', 'close', '#fff', '#111');
     back.addEventListener('click', function () { window.NutriOSPdfActions.close(); });
@@ -4187,6 +4188,7 @@
     var select = document.createElement('select');
     select.setAttribute('aria-label', 'Mudar estilo do PDF');
     select.dataset.pdfAction = 'style';
+    select.dataset.pickerDone = '1';
     select.style.cssText = 'min-height:44px;max-width:150px;border:0;border-radius:999px;padding:0 12px;' +
       'font:700 14px -apple-system,"Segoe UI",Arial,sans-serif;background:#fff;color:#111;touch-action:manipulation';
     PDF_TEMPLATES.forEach(function (t) {
@@ -4221,10 +4223,11 @@
     // segurança do index impõe um sem allow-same-origin/allow-modals e
     // o pai perde acesso ao contentWindow (print quebra no iOS).
     frame.setAttribute('sandbox', 'allow-same-origin allow-scripts allow-modals');
-    frame.style.cssText = 'flex:1 1 auto;width:100%;min-height:0;border:0;background:#fff;-webkit-overflow-scrolling:touch';
+    frame.style.cssText = 'position:relative;z-index:1;flex:1 1 auto;width:100%;min-height:0;border:0;background:#fff;-webkit-overflow-scrolling:touch';
     frame.srcdoc = html;
     wrap.appendChild(bar);
     wrap.appendChild(frame);
+    document.body.classList.add('pdf-open');
     document.body.appendChild(wrap);
     pdfOverlayEl = wrap;
     document.documentElement.style.overflow = 'hidden';
