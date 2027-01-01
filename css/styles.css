@@ -2673,3 +2673,7 @@ html[data-mode="dark"][data-theme="salvia"] .bottom-nav .nav-item[aria-current="
 /* v73: Inicial preto tambem nos semanticos claros (badge/status) */
 html[data-theme="salvia"]:not([data-mode="dark"]) body:not([data-mode="dark"]){--ok:#111111;--ok-soft:rgba(17,17,17,.08);--sage:#555550;--sage-soft:rgba(17,17,17,.07)}
 html[data-theme="salvia"] .badge-ok,html[data-theme="salvia"] .status-confirmada,html[data-theme="salvia"] .status-pago,html[data-theme="salvia"] .status-concluida{box-shadow:inset 0 0 0 1px rgba(127,127,127,.35)}
+
+/* nutrios-v75: visual músculo/equipamento sem pose errada */
+.exercise-tile-label{font-size:11px;font-weight:700;opacity:.8}
+.exercise-tile-equip{font-size:8.5px;opacity:.6}
