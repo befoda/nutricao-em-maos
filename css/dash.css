@@ -1,5 +1,5 @@
 
-/* dash-entrada v63/v33: denso, sem blur, transform/opacity */
+/* dash-entrada v64/v34: denso, sem blur, transform/opacity */
 .bz-entry{position:fixed;inset:0;z-index:9999;background:#07090c;color:#f4f6f8;display:grid;place-items:center;text-align:center;transition:opacity .45s ease;font-family:system-ui,sans-serif}
 .bz-entry.out{opacity:0;pointer-events:none}
 .bz-entry .logo{width:44px;height:44px;margin:0 auto 14px;border-radius:12px;background:var(--accent,#2563eb);display:grid;place-items:center;font-weight:800;font-size:20px}
@@ -21,3 +21,19 @@
 .bz-dash input,.bz-dash button{font:inherit;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:inherit;padding:6px 8px}
 .bz-dash .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.bz-dash li{margin:6px 0}
 @media (prefers-reduced-motion:reduce){.bz-dash .bars i{animation:none}.bz-entry{transition:none}}
+
+/* v64/v34 contraste + nav plana */
+.bz-dash{color:#f8fafc!important}
+.bz-dash .hero{background:transparent!important;background-image:none!important;box-shadow:none!important;border:0!important;padding:0!important;margin:4px 0!important;color:#ffffff!important;min-height:0!important}
+.bz-dash .hero::after{display:none!important;content:none!important}
+.bz-dash .label{opacity:1!important;color:#cbd5e1!important;font-weight:600}
+.bz-dash .cell{background:#151a22!important;color:#f8fafc!important}
+.bz-dash .cell b{color:#ffffff!important}
+.bz-dash .gauge span{color:#ffffff!important}
+.bz-entry p{opacity:.85!important;color:#e2e8f0!important}
+
+/* nav inferior plana antiga, sem circulos/pilulas Liquid Glass */
+.bottom-nav{left:0!important;right:0!important;bottom:0!important;max-width:none!important;margin:0!important;border-radius:0!important;padding:4px 6px calc(env(safe-area-inset-bottom,0px) + 4px)!important;background:var(--nav-bg,#111827)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:0 -1px 0 rgba(127,127,127,.25)!important}
+.nav-item{border-radius:8px!important;min-height:52px!important;background:transparent!important;box-shadow:none!important}
+.nav-item[aria-current="page"]{border-radius:8px!important;box-shadow:none!important}
+@media(min-width:900px){.bottom-nav{left:0!important;top:0!important;bottom:0!important;width:88px!important;border-radius:0!important}.nav-item{border-radius:8px!important}}
