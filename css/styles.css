@@ -2766,3 +2766,6 @@ html :is(.treino-ex-card,.ex-modal-item) :is(.exercise-details,.exi-info){min-wi
 .repdb-credit a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:.2em}
 @media (prefers-reduced-motion:reduce){.repdb-fig .repdb-peak,.repdb-tag-peak{animation:none!important;opacity:0!important}}
 @media print{.repdb-fig{aspect-ratio:auto;display:flex}.repdb-fig .repdb-img{position:static;width:50%;height:auto;opacity:1!important;animation:none!important}.repdb-fig .repdb-main{width:100%}.repdb-tag{display:none}}
+
+/* v79: Workout Guide (transparente) e wger — conter sem cortar */
+.ext-fig .ext-img{object-fit:contain;padding:4%}
