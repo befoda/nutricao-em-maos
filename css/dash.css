@@ -89,3 +89,26 @@ body:not([data-mode="dark"]) .macro-box .macro-val{color:#17201a!important}
 @keyframes bzRing{from{transform:rotate(-24deg) scale(.92);opacity:.4}to{transform:none;opacity:1}}
 @keyframes bzBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @media (prefers-reduced-motion:reduce){.bz-entry,.bz-entry .bz-in,.bz-entry .bz-logo svg,.bz-entry .bz-bar i{animation:none!important;transition:none!important}}
+
+/* abertura Tipografia (exemplo 3): fundo claro, 1% gigante, entra em cascata e sai subindo */
+.bz-entry.bz-tipo-entry{background:#f4f1ea!important;color:#111!important;padding:0!important;transition:opacity .55s ease!important}
+.bz-entry.bz-tipo-entry.out{opacity:0!important;pointer-events:none}
+.bz-tipo{height:100%;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:calc(env(safe-area-inset-top,0px) + 7vh) 24px calc(env(safe-area-inset-bottom,0px) + 6vh);transition:transform .55s cubic-bezier(.6,0,.2,1),opacity .55s ease}
+.bz-entry.out .bz-tipo{transform:translateY(-26px) scale(.985);opacity:0}
+.bz-tipo-app{font-size:clamp(20px,4.5vmin,30px)!important;font-weight:750;letter-spacing:-.02em;color:#111!important;opacity:0!important;margin:0!important;animation:bzTipoDown .5s .05s cubic-bezier(.2,.8,.2,1) both}
+.bz-tipo-main{display:flex;flex-direction:column;align-items:center}
+.bz-tipo-num{display:flex;align-items:flex-start;line-height:.92;font-weight:850;letter-spacing:-.045em;color:#111;font-size:clamp(120px,36vmin,270px)}
+.bz-tipo-num span{display:inline-block;opacity:0;animation:bzTipoNum .65s cubic-bezier(.16,1,.3,1) both}
+.bz-tipo-num span:first-child{animation-delay:.15s}
+.bz-tipo-num span:last-child{animation-delay:.28s}
+.bz-tipo-melhor{font-size:clamp(36px,9vmin,68px);font-weight:850;letter-spacing:.01em;line-height:1.02;color:#111;opacity:0;animation:bzTipoUp .55s .48s cubic-bezier(.2,.8,.2,1) both}
+.bz-tipo-dias{font-size:clamp(22px,5.6vmin,42px);font-weight:800;letter-spacing:.02em;line-height:1.15;color:#c92a20;opacity:0;animation:bzTipoUp .55s .62s cubic-bezier(.2,.8,.2,1) both}
+.bz-tipo-line{width:min(62vw,460px);height:3px;background:#111;margin:26px 0 20px;transform:scaleX(0);transform-origin:center;animation:bzTipoLine .6s .78s cubic-bezier(.6,0,.2,1) both}
+.bz-entry.out .bz-tipo-line{transition:transform .4s ease;transform:scaleX(0)}
+.bz-tipo-greet{font-size:clamp(17px,3.6vmin,24px)!important;color:#333!important;opacity:0!important;margin:0!important;animation:bzTipoUp .55s .92s ease both}
+.bz-tipo-date{font-size:clamp(12px,2.6vmin,16px)!important;font-weight:700;letter-spacing:.14em;color:#777!important;opacity:0!important;margin:0!important;animation:bzTipoUp .55s 1.05s ease both}
+@keyframes bzTipoNum{from{opacity:0;transform:translateY(46px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes bzTipoUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes bzTipoDown{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+@keyframes bzTipoLine{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){.bz-tipo,.bz-tipo-app,.bz-tipo-num span,.bz-tipo-melhor,.bz-tipo-dias,.bz-tipo-line,.bz-tipo-greet,.bz-tipo-date{animation:none!important;transition:none!important;opacity:1!important;transform:none!important}}
