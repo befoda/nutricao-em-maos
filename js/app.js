@@ -222,6 +222,8 @@
     });
     if (!parsed.config || typeof parsed.config !== "object") parsed.config = {};
     if (!parsed.shoppingChecked || typeof parsed.shoppingChecked !== "object") parsed.shoppingChecked = {};
+    if (!parsed.tombstones || typeof parsed.tombstones !== "object" || Array.isArray(parsed.tombstones)) parsed.tombstones = {};
+    if (typeof parsed.configUpdatedAt !== "string") parsed.configUpdatedAt = "";
     if (!parsed.customFoods || !Array.isArray(parsed.customFoods)) parsed.customFoods = [];
     repairTacoFoods(parsed.customFoods);
     if (!Array.isArray(parsed.workouts)) parsed.workouts = [];
@@ -347,12 +349,41 @@
       else { toast("Não foi possível guardar cópia dos dados anteriores; nada foi sobrescrito.", true); return; }
     }
     state.updatedAt = new Date().toISOString();
+    try { stampEntitiesAndTombstones(JSON.parse(localStorage.getItem(STORAGE_KEY) || "null")); } catch (e) {}
     rebuildFoodMap();
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch (e) { toast("Não foi possível salvar neste navegador: " + e.message, true); }
     scheduleCloudPush();
   }
 
+  // v73: sem isto, editar paciente/plano nao mudava updatedAt (merge escolhia
+  // pelo tamanho do JSON) e excluir ressuscitava no sync (uniao sem lapide).
+  const ENTITY_KEYS = ["patients","appointments","plans","notes","evolutions","checkins","packages","payments","recipes","planTemplates","workouts","customFoods","customExercises","workoutLogs"];
+  function stampEntitiesAndTombstones(prev) {
+    if (!prev || typeof prev !== "object") return;
+    const now = new Date().toISOString();
+    state.tombstones = Object.assign({}, prev.tombstones || {}, state.tombstones || {});
+    ENTITY_KEYS.forEach(function (k) {
+      const oldMap = new Map((Array.isArray(prev[k]) ? prev[k] : []).filter(function (x) { return x && x.id; }).map(function (x) { return [x.id, x]; }));
+      const newIds = new Set();
+      (Array.isArray(state[k]) ? state[k] : []).forEach(function (x) {
+        if (!x || !x.id) return;
+        newIds.add(x.id);
+        const o = oldMap.get(x.id);
+        if (o) {
+          const a = Object.assign({}, o); delete a.updatedAt;
+          const b = Object.assign({}, x); delete b.updatedAt;
+          if (JSON.stringify(a) !== JSON.stringify(b)) x.updatedAt = now;
+        } else if (!x.updatedAt) x.updatedAt = now;
+        const t = state.tombstones[x.id];
+        if (t && Date.parse(t) <= Date.parse(x.updatedAt || now)) delete state.tombstones[x.id];
+      });
+      oldMap.forEach(function (o, id) { if (!newIds.has(id)) state.tombstones[id] = now; });
+    });
+    if (JSON.stringify(prev.config || {}) !== JSON.stringify(state.config || {})) state.configUpdatedAt = now;
+    const cut = Date.now() - 180 * 864e5;
+    Object.keys(state.tombstones).forEach(function (id) { if (!(Date.parse(state.tombstones[id]) >= cut)) delete state.tombstones[id]; });
+  }
   let cloudTimer = null;
   let cloudSyncing = false;
   let cloudDirty = false;
@@ -376,15 +407,20 @@
   // outro aparelho (mais novo no relogio, mais velho no dado) empurrava por cima.
   function entityTime(x){return Date.parse((x&&(x.updatedAt||x.updated_at||x.createdAt||x.created_at||x.date))||"")||0}
   function entityScore(x){try{let n=JSON.stringify(x).length;if(x&&Array.isArray(x.sessions))n+=x.sessions.reduce((a,se)=>a+((se.exercises||[]).length*1000),0);return n}catch(e){return 0}}
-  function mergeArray(a,b){const m=new Map();[...(a||[]),...(b||[])].forEach(x=>{if(!x||typeof x!=="object")return;const id=x.id||JSON.stringify(x);const cur=m.get(id);if(!cur){m.set(id,x);return}const tx=entityTime(x),tc=entityTime(cur);if(tx>tc||(tx===tc&&entityScore(x)>entityScore(cur)))m.set(id,x)});return[...m.values()]}
+  function mergeArray(a,b,tomb){const m=new Map();[...(a||[]),...(b||[])].forEach(x=>{if(!x||typeof x!=="object")return;const id=x.id||JSON.stringify(x);const cur=m.get(id);if(!cur){m.set(id,x);return}const tx=entityTime(x),tc=entityTime(cur);if(tx>tc||(tx===tc&&entityScore(x)>entityScore(cur)))m.set(id,x)});return[...m.values()].filter(x=>{const t=tomb&&x.id?tomb[x.id]:null;return !t||entityTime(x)>Date.parse(t)})}
   function mergeStates(local,remote){
     if(!remote)return local; if(!local)return remote;
     const lt=Date.parse(local.updatedAt||"")||0, rt=Date.parse(remote.updatedAt||"")||0;
     const out=Object.assign({},rt>=lt?remote:local);
-    ["patients","appointments","plans","notes","evolutions","checkins","packages","payments","recipes","planTemplates","workouts","customFoods","customExercises","workoutLogs"].forEach(k=>{out[k]=mergeArray(local[k],remote[k])});
-    out.config=Object.assign({},local.config||{},remote.config||{}); if(lt>rt)out.config=Object.assign({},remote.config||{},local.config||{});
-    out.shoppingChecked=Object.assign({},remote.shoppingChecked||{},local.shoppingChecked||{});
-    out.updatedAt=new Date(Math.max(lt,rt,Date.now())).toISOString();
+    const tomb=Object.assign({},remote.tombstones||{});
+    Object.keys(local.tombstones||{}).forEach(id=>{if(!tomb[id]||Date.parse(local.tombstones[id])>Date.parse(tomb[id]))tomb[id]=local.tombstones[id]});
+    out.tombstones=tomb;
+    ENTITY_KEYS.forEach(k=>{out[k]=mergeArray(local[k],remote[k],tomb)});
+    const lct=Date.parse(local.configUpdatedAt||"")||lt, rct=Date.parse(remote.configUpdatedAt||"")||rt;
+    out.config=Object.assign({},(lct>=rct?remote:local).config||{},(lct>=rct?local:remote).config||{});
+    out.configUpdatedAt=new Date(Math.max(lct,rct)).toISOString();
+    out.shoppingChecked=Object.assign({},(lt>=rt?remote:local).shoppingChecked||{},(lt>=rt?local:remote).shoppingChecked||{});
+    out.updatedAt=new Date(Math.max(lt,rt)).toISOString();
     return normalizeState(out)||out;
   }
   function scheduleCloudPush() {
@@ -400,7 +436,7 @@
     cloudSyncing = true;
     setCloudStatus({ mode: "syncing", error: "" });
     try {
-      const remote=await cloud.pullState().catch(()=>null);
+      const remote=await cloud.pullState(); // v73: erro aqui aborta; antes empurrava local por cima
       if(remote&&remote.state){const merged=mergeStates(state,normalizeState(remote.state));if(JSON.stringify(merged)!==JSON.stringify(state)){state=merged;try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}catch(e){} if(!ui.modalStack.length)render();}}
       const ok=await cloud.pushState(state);
       if(!ok)throw new Error("Sessao expirada ou conta desconectada neste aparelho. Entre de novo em Ajustes.");
@@ -420,8 +456,12 @@
   }
   async function syncFromCloudInner(opts) {
     const cloud = window.NutriCloud;
-    if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn()) return;
     opts = opts || {};
+    if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn()) {
+      setCloudStatus({ mode: "signedout", error: "" });
+      if (opts.toast) toast("Conta desconectada neste aparelho. Entre em Ajustes → Conta e sincronização para sincronizar.", true);
+      return;
+    }
     setCloudStatus({ mode: "syncing", error: "" });
     try {
       const remote = await cloud.pullState();
@@ -1072,6 +1112,16 @@
       '<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p>' +
       (actionLabel ? '<button type="button" class="btn" data-act="' + act + '"' + (extraAttrs || "") + '>' + esc(actionLabel) + '</button>' : '') +
       '</div>';
+  }
+  // v73: render() recria o form de Ajustes; sem isto, nome/WhatsApp/CRN
+  // digitados e nao salvos sumiam ao tocar num tema/template.
+  function renderKeepingSettings() {
+    const f = document.querySelector('[data-form="settings"]');
+    const vals = {};
+    if (f) f.querySelectorAll("input[name], textarea[name], select[name]").forEach(function (i) { vals[i.name] = i.value; });
+    render();
+    const f2 = document.querySelector('[data-form="settings"]');
+    if (f2) Object.keys(vals).forEach(function (k) { const i = f2.querySelector('[name="' + k + '"]'); if (i) i.value = vals[k]; });
   }
   function render() {
     applyTheme();
@@ -4054,16 +4104,19 @@
       '.meal-title h2{font-size:11.5pt}.meal-kcal{font-size:12.5pt}th,td{padding:3pt 5pt;font-size:8.6pt}' +
       '.meal-total{padding:5pt 8pt;margin-top:5pt;font-size:8.6pt}.illus{flex-basis:86pt}.illus svg{width:86pt}' +
       'h2{font-size:11.5pt;margin:10pt 0 5pt}.ex-name{font-size:11pt}.presc{font-size:10pt}';
-    if (tpl === "revista") return base +
+    if (tpl === "revista") { const lum = function (hex) { const m = /^#([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return 0; const v = parseInt(m[1], 16); return (0.2126 * (v >> 16) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255; };
+      const ink = Math.min(lum(th.accent), lum(th.accent2)) > 0.45 ? "#141414" : "#ffffff";
+      const inkSoft = ink === "#ffffff" ? "rgba(255,255,255,.82)" : "rgba(20,20,20,.72)";
+      return base +
       '.cover,.head{border-radius:20pt;padding:26pt 26pt 22pt}.cover h1,h1{font-size:34pt;line-height:1.02}' +
       '.brand{font-size:11pt}.accent-bar{height:8pt;border-radius:4pt}' +
-      '.kpis{gap:8pt}.kpi-card{border:none;border-radius:16pt;color:#fff;background:linear-gradient(145deg,' + th.accent + ',' + th.accent2 + ')}' +
+      '.kpis{gap:8pt}.kpi-card{border:none;border-radius:16pt;color:' + ink + ';background:linear-gradient(145deg,' + th.accent + ',' + th.accent2 + ')}' +
       '.kpi-card:nth-child(2){background:linear-gradient(145deg,' + th.dark + ',' + th.accent + ')}' +
       '.kpi-card:nth-child(3){background:linear-gradient(145deg,' + th.accent2 + ',' + th.accent + ')}' +
       '.kpi-card:nth-child(4){background:linear-gradient(145deg,' + th.dark + ',' + th.accent2 + ')}' +
-      '.kpi-label,.kpi-goal,.kpi-val span{color:rgba(255,255,255,.82)}' +
+      '.kpi-label,.kpi-goal,.kpi-val span{color:' + inkSoft + '}' +
       '.meal,.ex{border:none;border-radius:18pt;background:' + th.soft + ';padding:16pt 18pt}' +
-      '.meal-num{width:34pt;height:34pt;font-size:15pt}.meal-title h2{font-size:16pt}.meal-total{background:#fff}';
+      '.meal-num{width:34pt;height:34pt;font-size:15pt}.meal-title h2{font-size:16pt}.meal-total{background:#fff}'; }
     return base;
   }
 
@@ -4136,7 +4189,7 @@
       meals +
       (plan.guidance ? '<section class="meal"><h2 style="font-size:13pt;margin:0 0 6pt">Orientações</h2><p style="white-space:pre-wrap;margin:0">' + esc(plan.guidance) + '</p></section>' : '') +
       (plan.waterGoal ? '<p style="font-size:10pt"><strong>Meta de água:</strong> ' + esc(plan.waterGoal) + '</p>' : '') +
-      '<div class="footer"><p><strong>Prescrita por:</strong> ' + esc(c.professionalName) + (c.professionalRole ? ' — ' + esc(c.professionalRole) : '') + '</p>' +
+      '<div class="footer"><p><strong>Elaborado por:</strong> ' + esc(c.professionalName) + (c.professionalRole ? ' — ' + esc(c.professionalRole) : '') + '</p>' +
       '<p><em>Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada. Quantidades e valores podem ser ajustados conforme a evolução do paciente.</em></p></div>' +
       '</body></html>';
   }
@@ -4951,15 +5004,15 @@
     "edit-exercise": function (el) { workoutModule.openEditExerciseModal(el.dataset.w, el.dataset.s, el.dataset.e); },
     "choose-pdf-template": function (el) {
       state.config = Object.assign({}, state.config, { pdfTemplate: el.dataset.template });
-      saveState(); render(); toast("Template de PDF atualizado.");
+      saveState(); renderKeepingSettings(); toast("Template de PDF atualizado.");
     },
     "choose-theme": function (el) {
       state.config = Object.assign({}, state.config, { defaultTheme: el.dataset.theme });
-      saveState(); render(); toast("Tema atualizado.");
+      saveState(); renderKeepingSettings(); toast("Tema atualizado.");
     },
     "toggle-glass": function () {
       state.config = Object.assign({}, state.config, { translucent: !cfg().translucent });
-      saveState(); render(); toast(cfg().translucent ? "Translúcido ligado." : "Translúcido desligado.");
+      saveState(); renderKeepingSettings(); toast(cfg().translucent ? "Translúcido ligado." : "Translúcido desligado.");
     },
     "export-backup": function () { exportBackup(); },
     "decrypt-import": function () { runEncryptedImport(); },
@@ -4998,7 +5051,7 @@
       confirmAction("Apagar todos os dados", "Todos os pacientes, planos, notas, treinos e registros serão removidos deste navegador. Faça um backup antes, se precisar.", function () {
         snapshotState("antes-de-apagar-tudo");
         const keepConfig = cfg();
-        state = { patients: [], appointments: [], plans: [], notes: [], evolutions: [], packages: [], payments: [], workouts: [], customFoods: [], recipes: [], config: keepConfig, shoppingChecked: {} };
+        state = { patients: [], appointments: [], plans: [], notes: [], evolutions: [], checkins: [], packages: [], payments: [], workouts: [], customFoods: [], customExercises: [], workoutLogs: [], planTemplates: [], recipes: [], config: keepConfig, shoppingChecked: {}, tombstones: (state && state.tombstones) || {} };
         ui.tab = "hoje"; ui.sub = null; ui.patientId = null; ui.selectedPlanPatient = null;
         ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null; ui.dashPatientId = null; ui.checkinPatientId = null; ui.workoutPatientId = null;
         saveState(); render(); toast("Todos os dados foram apagados.");
