@@ -5999,3 +5999,140 @@
 
 /* v55 luz ambiente: anoitece com o dia, sem trocar o tema manual */
 (function(){function amb(){var h=new Date().getHours();var p=h<6?"madrugada":h<12?"manha":h<18?"tarde":"noite";document.documentElement.setAttribute("data-ambient",p);}amb();setInterval(amb,15*60*1000);})();
+
+/* ===== Top3 design aprovado 01/01/2027 (60fps/BoardUI/Bencho) ===== */
+;(function(){
+'use strict';
+if(window.__bzTop3)return;window.__bzTop3=true;
+var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function vibrate(ms){try{if(navigator.vibrate)navigator.vibrate(ms);}catch(e){}}
+
+/* Press-hold que acelera: segurar repete cada vez mais rápido. */
+function holdRepeat(btn,fn){
+  var t1=null,t2=null,repeated=false,delay=190;
+  function stop(){clearTimeout(t1);clearInterval(t2);t1=t2=null;}
+  btn.addEventListener('pointerdown',function(ev){
+    if(ev.pointerType==='mouse'&&ev.button!==0)return;
+    repeated=false;delay=190;
+    t1=setTimeout(function tick(){
+      repeated=true;fn();
+      delay=Math.max(60,delay-28);
+      t2=setTimeout(tick,delay);
+    },460);
+  });
+  ['pointerup','pointercancel','pointerleave','lostpointercapture'].forEach(function(n){btn.addEventListener(n,stop);});
+  btn.addEventListener('click',function(ev){
+    if(repeated){ev.preventDefault();ev.stopImmediatePropagation();repeated=false;}
+  },true);
+}
+/* LifeOS: +5% / +10 min segurando (delegação, itens rerenderizam) */
+document.addEventListener('pointerdown',function(ev){
+  var btn=ev.target.closest&&ev.target.closest('[data-action="book-plus5"],[data-action="book-plus10"]');
+  if(!btn||btn.__bzHold)return;btn.__bzHold=true;
+  holdRepeat(btn,function(){btn.click();});
+  btn.dispatchEvent(new PointerEvent('pointerdown',{bubbles:false,pointerType:ev.pointerType,button:0}));
+},true);
+
+/* Swipe pra concluir (desfazer fica no fluxo existente de cada app).
+   LifeOS: prioridade -> check (toast Desfazer). nutriOS: série -> check (swipe de novo desmarca). */
+var swipe=null;
+document.addEventListener('pointerdown',function(ev){
+  if(swipe||(ev.pointerType==='mouse'&&ev.button!==0))return;
+  if(ev.target.closest('button,input,select,textarea,a,[data-drag-handle]'))return;
+  var el=ev.target.closest&&ev.target.closest('.todo-item,.portal-set');
+  if(!el)return;
+  swipe={el:el,id:ev.pointerId,x0:ev.clientX,y0:ev.clientY,dx:0,lock:false};
+  el.classList.add('bz-swipe');
+});
+document.addEventListener('pointermove',function(ev){
+  if(!swipe||ev.pointerId!==swipe.id)return;
+  var dx=ev.clientX-swipe.x0,dy=ev.clientY-swipe.y0;
+  if(!swipe.lock){
+    if(Math.abs(dx)<10&&Math.abs(dy)<10)return;
+    if(Math.abs(dy)>Math.abs(dx)){swipe.el.classList.remove('bz-swipe');swipe=null;return;}
+    swipe.lock=true;swipe.el.classList.add('is-swiping');
+  }
+  swipe.dx=Math.max(-24,Math.min(110,dx));
+  if(!reduced)swipe.el.style.transform='translateX('+swipe.dx+'px)';
+  swipe.el.classList.toggle('bz-swipe-ready',swipe.dx>72);
+},{passive:true});
+function endSwipe(commit){
+  if(!swipe)return;var s=swipe;swipe=null;
+  s.el.classList.remove('is-swiping','bz-swipe-ready');
+  s.el.style.transition=reduced?'':'transform .32s cubic-bezier(.22,1.36,.36,1)';
+  s.el.style.transform='';
+  setTimeout(function(){s.el.style.transition='';},340);
+  if(commit&&s.dx>72){
+    var btn=s.el.querySelector('[data-action="toggle"],[data-act="portal-check"]');
+    if(btn){vibrate(10);btn.click();}
+  }
+}
+document.addEventListener('pointerup',function(ev){if(swipe&&ev.pointerId===swipe.id)endSwipe(true);});
+document.addEventListener('pointercancel',function(ev){if(swipe&&ev.pointerId===swipe.id)endSwipe(false);});
+
+/* Bottom sheet: arrastar o topo do modal pra baixo fecha (snap/flick);
+   soltar antes volta com mola. Só celular, onde o modal é sheet. */
+var sheet=null;
+document.addEventListener('pointerdown',function(ev){
+  if(window.innerWidth>700||sheet)return;
+  var head=ev.target.closest&&ev.target.closest('.modal-head');
+  if(!head||ev.target.closest('button,input,select,textarea'))return;
+  var modal=head.closest('.modal');if(!modal)return;
+  sheet={modal:modal,id:ev.pointerId,y0:ev.clientY,dy:0,t0:Date.now()};
+  modal.style.animation='none';modal.style.transition='none';
+});
+document.addEventListener('pointermove',function(ev){
+  if(!sheet||ev.pointerId!==sheet.id)return;
+  sheet.dy=Math.max(0,ev.clientY-sheet.y0);
+  if(!reduced)sheet.modal.style.transform='translateY('+sheet.dy+'px)';
+},{passive:true});
+function endSheet(){
+  if(!sheet)return;var s=sheet;sheet=null;
+  var flick=s.dy>36&&(Date.now()-s.t0)<260;
+  if(s.dy>96||flick){
+    var close=s.modal.querySelector('[data-act="close-modal"]');
+    s.modal.style.transform='';s.modal.style.transition='';
+    if(close)close.click();
+  }else{
+    s.modal.style.transition=reduced?'':'transform .36s cubic-bezier(.22,1.36,.36,1)';
+    s.modal.style.transform='';
+    setTimeout(function(){s.modal.style.transition='';},380);
+  }
+}
+document.addEventListener('pointerup',function(ev){if(sheet&&ev.pointerId===sheet.id)endSheet();});
+document.addEventListener('pointercancel',function(ev){if(sheet&&ev.pointerId===sheet.id)endSheet();});
+
+/* Bencho: stepper de carga com snap de 2,5 kg + press-hold.
+   Portal do aluno (kg por série) e campo Carga do editor de exercício. */
+function snap25(v){return Math.round(v/2.5)*2.5;}
+function fmt(v){return String(Math.round(v*10)/10).replace('.',',');}
+function stepLoad(input,dir){
+  var raw=String(input.value||'').replace(',','.');
+  var cur=parseFloat(raw);if(!isFinite(cur))cur=0;
+  var next=snap25(cur+dir*2.5);if(next<0)next=0;
+  input.value=input.type==='number'?String(next):fmt(next)+' kg';
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+  vibrate(6);
+}
+function enhanceLoad(input){
+  if(!input||input.__bzStep)return;input.__bzStep=true;
+  var wrap=document.createElement('span');wrap.className='bz-stepper';
+  input.parentNode.insertBefore(wrap,input);wrap.appendChild(input);
+  [-1,1].forEach(function(dir){
+    var b=document.createElement('button');
+    b.type='button';b.className='bz-step-btn';
+    b.textContent=dir<0?'−2,5':'+2,5';
+    b.setAttribute('aria-label',(dir<0?'Diminuir':'Aumentar')+' carga em 2,5 kg');
+    if(dir<0)wrap.insertBefore(b,input);else wrap.appendChild(b);
+    b.addEventListener('click',function(){stepLoad(input,dir);});
+    holdRepeat(b,function(){stepLoad(input,dir);});
+  });
+}
+function enhanceAll(){
+  document.querySelectorAll('input[data-portal-kg],#form-edit-ex input[name="load"]').forEach(enhanceLoad);
+}
+enhanceAll();
+var mo=new MutationObserver(function(){enhanceAll();});
+mo.observe(document.body,{childList:true,subtree:true});
+})();
