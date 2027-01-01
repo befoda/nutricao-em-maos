@@ -2772,3 +2772,16 @@ html :is(.treino-ex-card,.ex-modal-item) :is(.exercise-details,.exi-info){min-wi
 /* v80: arte Workout Guide é branca/transparente — painel escuro sempre, claro e escuro */
 .wg-fig{background:#1d2320!important}
 .wg-fig .repdb-tag{color:#151816;background:rgba(255,255,255,.92)}
+
+/* v81: créditos recolhidos — linha discreta expansível, sem caixa gigante.
+   Fontes nomeadas no summary (atribuição visível); texto completo ao abrir. */
+.credits-details{margin-top:10px;font-size:.82rem;line-height:1.45;color:var(--ex-muted,#3f4741)}
+.credits-details>summary{display:flex;align-items:center;gap:6px;min-height:44px;padding:2px 2px;cursor:pointer;list-style:none;font-weight:600;color:inherit}
+.credits-details>summary::-webkit-details-marker{display:none}
+.credits-details>summary::after{content:"+";margin-left:auto;font-weight:800;font-size:1rem;line-height:1;opacity:.75}
+.credits-details[open]>summary::after{content:"−"}
+.credits-details>summary:focus-visible{outline:2px solid var(--ac,#151816);outline-offset:2px;border-radius:8px}
+.credits-body{background:var(--ex-panel,#eef1ee);color:var(--ex-ink,#151816);border:1px solid var(--ex-line,rgba(21,24,22,.22));border-radius:12px;padding:8px 10px;margin-top:2px}
+.credits-body a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:.2em}
+.ex-modal-groups .credits-details{margin-top:2px}
+.execution-box .credits-details{margin-top:4px}
