@@ -2821,3 +2821,39 @@ table th,table td{padding:6px 8px}
  button,[role="button"],.chip-btn,.treino-chip,.modal,.settings-sheet,.treino-ex-card.is-shifted{transition:none!important;animation:none!important}
  button:active,[role="button"]:active{transform:none}
 }
+
+
+/* v91: PDF aberto — topbar/nav de vidro do app pai NÃO cobre a barra.
+   O blur branco do topo interceptava o toque em Voltar/Estilo no iPhone. */
+body.pdf-open .topbar,
+body.pdf-open .bottom-nav,
+body.pdf-open #modal-root {
+  display: none !important;
+  pointer-events: none !important;
+}
+.pdf-overlay {
+  z-index: 2147483000 !important;
+  isolation: isolate;
+  pointer-events: auto !important;
+}
+.pdf-overlay .pdf-toolbar {
+  position: relative !important;
+  z-index: 2 !important;
+  pointer-events: auto !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.pdf-overlay .pdf-toolbar button,
+.pdf-overlay .pdf-toolbar select,
+.pdf-overlay .pdf-toolbar label {
+  position: relative !important;
+  z-index: 3 !important;
+  pointer-events: auto !important;
+  touch-action: manipulation;
+}
+.pdf-overlay .pdf-toolbar button::after { content: none !important; display: none !important; }
+.pdf-overlay .pdf-overlay-frame {
+  position: relative !important;
+  z-index: 1 !important;
+  min-height: 0 !important;
+}
