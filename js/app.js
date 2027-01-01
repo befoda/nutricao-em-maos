@@ -3711,14 +3711,14 @@
     const body = '<form id="form-edit-item" data-form="edit-item" data-plan="' + esc(planId) + '" data-meal="' + esc(mealId) + '" data-item="' + esc(itemId) + '">' +
       '<div class="card card-flat"><strong>' + esc(f.name) + '</strong><div class="small muted">' + n(f.kcal, 0) + ' kcal / 100 g</div></div>' +
       '<div class="grid-2" style="margin-top:14px">' +
-        '<div class="field"><label for="ei-qty">Quantidade</label><input id="ei-qty" type="number" min="0.25" step="0.25" value="1"></div>' +
-        '<div class="field"><label for="ei-unit">Medida</label><select id="ei-unit">' +
+        '<div class="field"><label for="ei-qty">Quantidade</label><input id="ei-qty" name="qty" type="number" min="0.25" step="0.25" value="1"></div>' +
+        '<div class="field"><label for="ei-unit">Medida</label><select id="ei-unit" name="unit">' +
           units.map(function (u) {
             const q = u.grams ? found.item.grams / u.grams : 1;
             return '<option value="' + esc(u.label) + '" data-grams="' + u.grams + '"' + (Math.abs(q - Math.round(q * 4) / 4) < 0.05 ? " selected" : "") + '>' + esc(u.label) + ' (' + u.grams + ' g)</option>';
           }).join("") + '</select></div>' +
       '</div>' +
-      '<div class="field"><label for="ei-grams">Total em gramas</label><input id="ei-grams" type="number" min="1" step="1" value="' + found.item.grams + '"></div>' +
+      '<div class="field"><label for="ei-grams">Total em gramas</label><input id="ei-grams" name="grams" type="number" min="1" step="1" value="' + found.item.grams + '"></div>' +
       '<div id="ei-preview" class="small muted"></div></form>';
     const wrap = openModal("Editar quantidade", body,
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Cancelar</button>' +
@@ -5488,7 +5488,7 @@
       const meal = pl && (pl.meals || []).find(function (m) { return m.id === form.dataset.meal; });
       const food = FOOD_MAP[form.dataset.food];
       const unitKind = (food && food.unit) || "g";
-      const rawQty = Number(form.elements.grams.value) || 0;
+      const gramsEl = form.elements.grams || form.querySelector("#fi-grams, #ei-grams, [name=grams]"); const rawQty = Number(gramsEl && gramsEl.value) || 0;
       const rawGrams = unitKind === "ml" ? rawQty * mlDensity(food) : (unitKind === "scoop" ? rawQty * scoopGrams(food) : rawQty);
       const grams = Math.round(rawGrams * 10) / 10;
       if (!pl || !meal || !food || !(grams > 0) || grams > 5000) { markInvalid(form, "grams"); toast("Quantidade deve ser maior que zero (máx. 5000 g).", true); return; }
@@ -5496,7 +5496,7 @@
       addItemWithAllergyCheck(pl, meal, food, grams);
     } else if (kind === "edit-item") {
       const found = findMealItem(form.dataset.plan, form.dataset.meal, form.dataset.item);
-      const grams = Number(String(form.elements.grams.value).replace(",", "."));
+      const gramsEl2 = form.elements.grams || form.querySelector("#ei-grams, #fi-grams, [name=grams]"); const grams = Number(String(gramsEl2 ? gramsEl2.value : "").replace(",", "."));
       if (!found || !(grams > 0) || grams > 5000) { markInvalid(form, "grams"); toast("Quantidade deve ser maior que zero (máx. 5000 g).", true); return; }
       found.item.grams = grams;
       closeModal(); saveState(); render(); toast("Quantidade atualizada.");
