@@ -4048,7 +4048,8 @@
       '.exec-equip{stroke:#999;stroke-width:2.6;stroke-linecap:round}.exec-equip-fill{fill:#999;opacity:.55}' +
       '.exec-cable{stroke:#999;stroke-width:1.6;stroke-dasharray:3 2.4}.exec-pulley{fill:none;stroke:#999;stroke-width:2}' +
       '.exec-bar{stroke:#222;stroke-width:2.6;stroke-linecap:round}.exec-plate{fill:' + th.accent + '}' +
-      '.exec-arrow{fill:none;stroke:' + th.accent + ';stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}';
+      '.exec-arrow{fill:none;stroke:' + th.accent + ';stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}' +
+      '.repdb-fig{display:flex;gap:6pt}.repdb-fig .repdb-img{width:50%;height:auto;display:block;border-radius:8pt}.repdb-fig .repdb-main{width:100%}.repdb-tag{display:none}';
   }
 
 
@@ -4241,7 +4242,7 @@
       });
     });
     if (w.notes) body += '<div class="ex"><div class="info"><div class="ex-name">Orientações gerais</div><div class="note" style="white-space:pre-wrap">' + esc(w.notes) + '</div></div></div>';
-    body += '<div class="footer">' + (cfg().professionalRegistration ? esc(cfg().professionalName) + ' · ' + esc(cfg().professionalRegistration) + '<br>' : '') + 'Gerado pelo nutriOS — ferramenta de apoio ao profissional de Educação Física e Nutrição. Ilustrações esquemáticas dos músculos solicitados; não substituem avaliação individualizada.</div>';
+    body += '<div class="footer">' + (cfg().professionalRegistration ? esc(cfg().professionalName) + ' · ' + esc(cfg().professionalRegistration) + '<br>' : '') + 'Gerado pelo nutriOS — ferramenta de apoio ao profissional de Educação Física e Nutrição. Ilustrações esquemáticas dos músculos solicitados; não substituem avaliação individualizada.<br>Exercise data by <a href="https://repdb.co" rel="nofollow">RepDB (repdb.co)</a></div>';
     const html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Treino — ' + esc(w.name) + '</title><style>' +
       '@page{size:A4;margin:16mm 15mm 18mm;@bottom-center{content:"Página " counter(page) " de " counter(pages);font-family:Arial,sans-serif;font-size:8pt;color:#888}}' +
       'body{font-family:"Segoe UI",Arial,sans-serif;color:#171717;margin:0;font-size:10.5pt}' +
