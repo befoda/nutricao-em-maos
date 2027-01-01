@@ -2750,3 +2750,15 @@ html .exec-plate{fill:var(--ac,#151816)!important;opacity:1!important}
 html .exec-arrow{stroke:var(--ac,#151816)!important;opacity:1!important}
 html :is(.treino-ex-card,.treino-chip-card,.ex-modal-item,.treino-chip){box-sizing:border-box!important;min-width:0!important;max-width:100%!important}
 html :is(.treino-ex-card,.ex-modal-item) :is(.exercise-details,.exi-info){min-width:0!important;overflow-wrap:anywhere}
+
+/* nutrios-v77: ilustracao RepDB inicio/pico com crossfade.
+   Imagem quadrada 512px servida pelo CDN do RepDB; sem par conferido,
+   o SVG musculo/equipamento continua (fallback tambem se CDN falhar). */
+.repdb-fig{position:relative;display:block;aspect-ratio:1/1;overflow:hidden;border-radius:18px;background:#fff;border:1px solid var(--ex-line,rgba(21,24,22,.22))}
+.repdb-fig .repdb-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.repdb-fig .repdb-peak{opacity:0;animation:repdb-crossfade 3.2s ease-in-out infinite}
+.repdb-tag{position:absolute;bottom:6px;font-size:9px;font-weight:800;letter-spacing:.08em;color:#151816;background:rgba(255,255,255,.88);border-radius:999px;padding:2px 7px;pointer-events:none}
+.repdb-tag-start{left:6px}.repdb-tag-peak{right:6px;opacity:0;animation:repdb-crossfade 3.2s ease-in-out infinite}
+@keyframes repdb-crossfade{0%,38%{opacity:0}50%,88%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.repdb-fig .repdb-peak,.repdb-tag-peak{animation:none;opacity:0}}
+@media print{.repdb-fig{aspect-ratio:auto;display:flex}.repdb-fig .repdb-img{position:static;width:50%;height:auto;opacity:1!important;animation:none}.repdb-fig .repdb-main{width:100%}.repdb-tag{display:none}}
