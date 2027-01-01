@@ -2692,7 +2692,8 @@
     const phone = waPhone(patient);
     const url = phone ? "https://wa.me/" + phone + "?text=" + encodeURIComponent(text)
                       : "https://wa.me/?text=" + encodeURIComponent(text);
-    window.open(url, "_blank", "noopener,noreferrer");
+    var opened = window.open(url, "_blank", "noopener,noreferrer");
+    if (!opened) window.location.href = url;
     if (!phone) toast("Paciente sem telefone na ficha: escolha o contato no WhatsApp.", true);
   }
   function viewPrivacy() {
@@ -4132,17 +4133,17 @@
       '.pdf-nav .pdf-nav-whats{background:#25d366;color:#062b16}' +
       '.pdf-nav .pdf-nav-main{background:#f4f1ea}' +
       '.pdf-nav label{color:#fff;font:700 13px "Segoe UI",Arial,sans-serif;display:flex;align-items:center;gap:6px}' +
-      '@media print{.pdf-nav{display:none!important}}';
+      '@media screen{body{padding:12px}}@media print{.pdf-nav{display:none!important}}';
   }
   function pdfNavHTML(kind, id) {
     var opts = PDF_TEMPLATES.map(function (t) {
       return '<option value="' + esc(t.id) + '"' + (pdfTemplate() === t.id ? ' selected' : '') + '>' + esc(t.label) + '</option>';
     }).join('');
-    var call = "window.opener&&window.opener.NutriOSPdfActions&&window.opener.NutriOSPdfActions.";
+    var call = "window.parent&&window.parent.NutriOSPdfActions&&window.parent.NutriOSPdfActions.";
     return '<nav class="pdf-nav no-print" aria-label="Ações do PDF">' +
-      '<button type="button" onclick="if(window.opener)window.opener.focus();window.close()">← Voltar</button>' +
-      '<label>Estilo <select aria-label="Mudar estilo do PDF" onchange="' + call + 'style(\'' + kind + '\',\'' + esc(id) + '\',this.value,window)">' + opts + '</select></label>' +
-      '<button type="button" onclick="' + call + 'add(\'' + kind + '\',\'' + esc(id) + '\',window)">+ Acrescentar</button>' +
+      '<button type="button" onclick="' + call + 'close()">← Voltar</button>' +
+      '<label>Estilo <select aria-label="Mudar estilo do PDF" onchange="' + call + 'style(\'' + kind + '\',\'' + esc(id) + '\',this.value)">' + opts + '</select></label>' +
+      '<button type="button" onclick="' + call + 'add(\'' + kind + '\',\'' + esc(id) + '\')">+ Acrescentar</button>' +
       '<button type="button" class="pdf-nav-whats" onclick="' + call + 'whatsapp(\'' + kind + '\',\'' + esc(id) + '\')">WhatsApp</button>' +
       '<button type="button" class="pdf-nav-main" onclick="window.print()">Baixar / Imprimir</button></nav>';
   }
@@ -4160,11 +4161,30 @@
     lines.push('Anota o peso feito em cada série e me manda como foi.');
     return lines.join('\n');
   }
+  // v86: PDF dentro do app (overlay + iframe na mesma aba). iPhone bloqueia
+  // window.open depois de trabalho assíncrono; aqui não há pop-up nenhum.
+  var pdfOverlayEl = null;
+  function closePdfOverlay() {
+    if (pdfOverlayEl) { pdfOverlayEl.remove(); pdfOverlayEl = null; }
+    document.documentElement.style.overflow = '';
+  }
   function openPdfWindow(html) {
-    var win = window.open('', '_blank');
-    if (win) { win.document.open(); win.document.write(html); win.document.close(); win.focus(); return true; }
-    toast('Não foi possível abrir o PDF. Permita pop-ups e tente de novo.', true);
-    return false;
+    closePdfOverlay();
+    var wrap = document.createElement('div');
+    wrap.className = 'pdf-overlay';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-label', 'Visualização do PDF');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:90;background:#fff;display:flex;flex-direction:column';
+    var frame = document.createElement('iframe');
+    frame.className = 'pdf-overlay-frame';
+    frame.title = 'PDF';
+    frame.style.cssText = 'flex:1;width:100%;border:0;background:#fff;-webkit-overflow-scrolling:touch';
+    frame.srcdoc = html;
+    wrap.appendChild(frame);
+    document.body.appendChild(wrap);
+    pdfOverlayEl = wrap;
+    document.documentElement.style.overflow = 'hidden';
+    return true;
   }
 
   function planPrintHTML(plan) {
@@ -4304,15 +4324,16 @@
 
   // Ações chamadas pela barra da janela de PDF (v84).
   window.NutriOSPdfActions = {
-    style: function (kind, id, template, win) {
+    close: function () { closePdfOverlay(); },
+    style: function (kind, id, template) {
       state.config = Object.assign({}, state.config, { pdfTemplate: template });
       saveState(); render();
-      var html = kind === 'treino' ? null : (getPlan(id) ? planPrintHTML(getPlan(id)) : null);
-      if (kind === 'treino') { if (win) win.close(); printTreinoPDF(id); return; }
-      if (html && win) { win.document.open(); win.document.write(html); win.document.close(); win.focus(); }
+      if (kind === 'treino') { printTreinoPDF(id); return; }
+      var plan = getPlan(id);
+      if (plan) openPdfWindow(planPrintHTML(plan));
     },
-    add: function (kind, id, win) {
-      window.focus();
+    add: function (kind, id) {
+      closePdfOverlay();
       if (kind === 'treino') {
         if (workoutModule && workoutModule.openWorkoutExercisesModal) workoutModule.openWorkoutExercisesModal(id);
       } else {
@@ -4321,7 +4342,6 @@
         if (meal) openAddFoodModal(plan.id, meal.id);
         else toast('Este plano ainda não tem refeição para acrescentar alimento.', true);
       }
-      if (win) win.close();
     },
     whatsapp: function (kind, id) {
       var patient = null, text = '';
@@ -4843,7 +4863,8 @@
     "open-whatsapp": function (el) {
       const plan = getPlan(el.dataset.id);
       if (!plan) return;
-      window.open("https://wa.me/?text=" + encodeURIComponent(planWhatsAppText(plan)), "_blank", "noopener,noreferrer");
+      var waUrl = "https://wa.me/?text=" + encodeURIComponent(planWhatsAppText(plan));
+      if (!window.open(waUrl, "_blank", "noopener,noreferrer")) window.location.href = waUrl;
     },
     "open-shopping-for": function (el) {
       ui.tab = "mais"; ui.sub = "shopping"; ui.shoppingPlanId = el.dataset.id; render();
