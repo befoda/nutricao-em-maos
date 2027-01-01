@@ -2677,3 +2677,76 @@ html[data-theme="salvia"] .badge-ok,html[data-theme="salvia"] .status-confirmada
 /* nutrios-v75: visual músculo/equipamento sem pose errada */
 .exercise-tile-label{font-size:11px;font-weight:700;opacity:.8}
 .exercise-tile-equip{font-size:8.5px;opacity:.6}
+
+/* nutrios-v76: contraste real dos exercicios em todos os temas.
+   Causa v75: camadas antigas (Redmi/vidro) forcavam fundo claro sem
+   trocar o texto, e a pose herdava --ink claro sobre backdrop branco.
+   Tokens proprios: fundo e texto sempre nascem juntos. */
+html{--ex-bg:#ffffff;--ex-bg2:#f1f3f1;--ex-panel:#eef1ee;--ex-ink:#151816;--ex-muted:#3f4741;--ex-line:rgba(21,24,22,.22);--ex-figure:#dfe5df;--ex-secondary:#69736b}
+html[data-mode="dark"],html:has(>body[data-mode="dark"]),
+html:is([data-theme="noite-laranja"],[data-theme="wise"],[data-theme="aurora"],[data-theme="crimson"],[data-theme="indigo"]){
+  --ex-bg:#202622;--ex-bg2:#171c19;--ex-panel:#111613;--ex-ink:#f5f7f5;--ex-muted:#d3dad4;--ex-line:rgba(245,247,245,.3);--ex-figure:#39423c;--ex-secondary:#aeb8b0;
+}
+html :is(.treino-ex-card,.treino-chip-card,.ex-modal-item){
+  background:linear-gradient(180deg,var(--ex-bg),var(--ex-bg2))!important;
+  color:var(--ex-ink)!important;border:1px solid var(--ex-line)!important;opacity:1!important;
+}
+html :is(.treino-ex-card,.treino-chip-card,.ex-modal-item) :is(div,span,strong,small,p,.item-title,.ex-title,.exi-name,.treino-chip-name){
+  color:var(--ex-ink)!important;opacity:1!important;
+}
+html :is(.treino-ex-card,.treino-chip-card,.ex-modal-item) :is(.ex-sub,.ex-muscles,.exi-mus,.tiny,.small,.muted,.treino-chip-count,.ex-exec-cue){
+  color:var(--ex-muted)!important;opacity:1!important;
+}
+html .treino-chip:not(.treino-chip-card){
+  background:var(--ex-bg)!important;color:var(--ex-ink)!important;
+  border:1px solid var(--ex-line)!important;opacity:1!important;
+}
+html .treino-chip:not(.treino-chip-card) :is(span,strong,small){color:inherit!important;opacity:1!important}
+html .treino-chip[aria-pressed="true"]{
+  background:var(--ex-ink)!important;color:var(--ex-bg)!important;border-color:var(--ac,#151816)!important;box-shadow:inset 0 0 0 2px var(--ac,#151816)!important;
+}
+html .treino-ex-card .ex-meta .chip,html .treino-ex-card .chip{
+  background:var(--ex-panel)!important;color:var(--ex-ink)!important;
+  border:1px solid var(--ex-line)!important;opacity:1!important;
+}
+html :is(.treino-ex-card,.ex-modal-item) :is(.btn,.icon-btn,.ex-drag-handle){
+  background:var(--ex-panel)!important;color:var(--ex-ink)!important;
+  border:1px solid var(--ex-line)!important;opacity:1!important;
+}
+html .modal:has(.ex-modal-body){
+  background:linear-gradient(180deg,var(--ex-bg),var(--ex-bg2))!important;color:var(--ex-ink)!important;
+}
+html .modal:has(.ex-modal-body) :is(h1,h2,h3,strong,.eyebrow,.muted,.small){
+  color:var(--ex-ink)!important;opacity:1!important;
+}
+html .modal:has(.ex-modal-body) #treino-busca{
+  background:var(--ex-panel)!important;color:var(--ex-ink)!important;
+  border:1px solid var(--ex-line)!important;opacity:1!important;
+}
+html .modal:has(.ex-modal-body) #treino-busca::placeholder{color:var(--ex-muted)!important;opacity:1!important}
+html :is(.treino-ex-card,.treino-chip-card,.ex-modal-item,.modal:has(.ex-modal-body)) :focus-visible{
+  outline:3px solid var(--ac,#151816)!important;outline-offset:2px!important;
+}
+/* Pose/musculo: nunca lavada, nunca de outro exercicio (v75 mantida). */
+html :is(.exercise-illustration,.execution-illustration){color:var(--ex-ink)!important;opacity:1!important}
+html .illustration-backdrop{fill:var(--ex-panel)!important;stroke:var(--ex-line)!important;stroke-width:1.2!important}
+html .illustration-ring{stroke:var(--ex-line)!important}
+html :is(.figure-head,.figure-body,.anat-head,.anat-body){fill:var(--ex-figure)!important;stroke:var(--ex-ink)!important;stroke-width:1.5!important}
+html :is(.figure-detail,.anat-detail){stroke:var(--ex-muted)!important;opacity:1!important}
+html .muscle-highlight{fill:var(--ac,#151816)!important;stroke:var(--ex-ink)!important;stroke-width:.6!important;opacity:1!important}
+html .muscle-secondary{fill:var(--ex-secondary)!important;opacity:1!important}
+html .muscle-line{stroke:var(--ex-bg)!important;opacity:.9!important}
+html .muscle-primary{fill:#c8102e!important;opacity:1!important}
+html .muscle-fiber{stroke:#fff!important;opacity:.9!important}
+html .anat-label{fill:var(--ex-ink)!important;opacity:.82!important}
+html .exercise-tile-label{fill:var(--ex-ink)!important;opacity:1!important}
+html .exercise-tile-equip{fill:var(--ex-muted)!important;opacity:1!important}
+html :is(.exec-torso,.exec-limb,.exec-bar){stroke:var(--ex-ink)!important;opacity:1!important}
+html .exec-head{fill:var(--ex-ink)!important;opacity:1!important}
+html .exec-limb-far{stroke:var(--ex-muted)!important;opacity:1!important}
+html :is(.exec-ground,.exec-equip,.exec-cable,.exec-pulley){stroke:var(--ex-muted)!important;opacity:1!important}
+html .exec-equip-fill{fill:var(--ex-muted)!important;opacity:.8!important}
+html .exec-plate{fill:var(--ac,#151816)!important;opacity:1!important}
+html .exec-arrow{stroke:var(--ac,#151816)!important;opacity:1!important}
+html :is(.treino-ex-card,.treino-chip-card,.ex-modal-item,.treino-chip){box-sizing:border-box!important;min-width:0!important;max-width:100%!important}
+html :is(.treino-ex-card,.ex-modal-item) :is(.exercise-details,.exi-info){min-width:0!important;overflow-wrap:anywhere}
