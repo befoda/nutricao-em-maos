@@ -371,6 +371,22 @@
     if (st.mode === "signedout") return '<span class="badge">Conta desconectada</span>';
     return '<span class="badge">Somente neste aparelho</span>';
   }
+
+  // v69: merge por entidade. Estado inteiro LWW fazia treino sumir quando
+  // outro aparelho (mais novo no relogio, mais velho no dado) empurrava por cima.
+  function entityTime(x){return Date.parse((x&&(x.updatedAt||x.updated_at||x.createdAt||x.created_at||x.date))||"")||0}
+  function entityScore(x){try{let n=JSON.stringify(x).length;if(x&&Array.isArray(x.sessions))n+=x.sessions.reduce((a,se)=>a+((se.exercises||[]).length*1000),0);return n}catch(e){return 0}}
+  function mergeArray(a,b){const m=new Map();[...(a||[]),...(b||[])].forEach(x=>{if(!x||typeof x!=="object")return;const id=x.id||JSON.stringify(x);const cur=m.get(id);if(!cur){m.set(id,x);return}const tx=entityTime(x),tc=entityTime(cur);if(tx>tc||(tx===tc&&entityScore(x)>entityScore(cur)))m.set(id,x)});return[...m.values()]}
+  function mergeStates(local,remote){
+    if(!remote)return local; if(!local)return remote;
+    const lt=Date.parse(local.updatedAt||"")||0, rt=Date.parse(remote.updatedAt||"")||0;
+    const out=Object.assign({},rt>=lt?remote:local);
+    ["patients","appointments","plans","notes","evolutions","checkins","packages","payments","recipes","planTemplates","workouts","customFoods","customExercises","workoutLogs"].forEach(k=>{out[k]=mergeArray(local[k],remote[k])});
+    out.config=Object.assign({},local.config||{},remote.config||{}); if(lt>rt)out.config=Object.assign({},remote.config||{},local.config||{});
+    out.shoppingChecked=Object.assign({},remote.shoppingChecked||{},local.shoppingChecked||{});
+    out.updatedAt=new Date(Math.max(lt,rt,Date.now())).toISOString();
+    return normalizeState(out)||out;
+  }
   function scheduleCloudPush() {
     const cloud = window.NutriCloud;
     if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn()) return;
@@ -384,7 +400,10 @@
     cloudSyncing = true;
     setCloudStatus({ mode: "syncing", error: "" });
     try {
-      await cloud.pushState(state);
+      const remote=await cloud.pullState().catch(()=>null);
+      if(remote&&remote.state){const merged=mergeStates(state,normalizeState(remote.state));if(JSON.stringify(merged)!==JSON.stringify(state)){state=merged;try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}catch(e){} if(!ui.modalStack.length)render();}}
+      const ok=await cloud.pushState(state);
+      if(!ok)throw new Error("Sessao expirada ou conta desconectada neste aparelho. Entre de novo em Ajustes.");
       const t = new Date();
       setCloudStatus({ mode: "online", lastSync: String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"), error: "" });
     } catch (e) {
@@ -409,22 +428,16 @@
       if (remote && remote.state) {
         const remoteState = normalizeState(remote.state);
         if (remoteState) {
-          const localUpdated = Date.parse(state.updatedAt || "") || 0;
-          const remoteUpdated = Date.parse(remoteState.updatedAt || remote.updated_at || "") || 0;
-          const localHasData = (state.patients || []).length || (state.appointments || []).length || (state.plans || []).length;
-          if (loadFellBack || !localHasData || remoteUpdated >= localUpdated) {
-            snapshotState("antes-de-sincronizar");
-            state = remoteState;
-            loadFellBack = false; loadFailedRaw = null;
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-            if (!ui.modalStack.length) render();
-            else toast("Dados atualizados da nuvem. Feche esta janela para ver.");
-          } else {
-            await cloud.pushState(state);
-          }
+          snapshotState("antes-de-sincronizar");
+          const localHasData=(state.patients||[]).length||(state.workouts||[]).length;
+          state=(loadFellBack||!localHasData)?remoteState:mergeStates(state,remoteState);
+          loadFellBack=false; loadFailedRaw=null;
+          try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}catch(e){}
+          if(!ui.modalStack.length)render(); else toast("Dados atualizados da nuvem. Feche esta janela para ver.");
+          const ok=await cloud.pushState(state); if(!ok)throw new Error("Sessao expirada ou conta desconectada neste aparelho. Entre de novo em Ajustes.");
         }
       } else if (!loadFellBack) {
-        await cloud.pushState(state);
+        const ok=await cloud.pushState(state); if(!ok)throw new Error("Sessao expirada ou conta desconectada neste aparelho. Entre de novo em Ajustes.");
       }
       const t = new Date();
       setCloudStatus({ mode: "online", lastSync: String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"), error: "" });

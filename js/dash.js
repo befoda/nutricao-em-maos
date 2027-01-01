@@ -1,5 +1,5 @@
 
-/* dash-entrada nutrios-v65 */
+/* dash-entrada nutrios-v68 compacto */
 (()=>{const APP="nutrios";const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function nums(){let out=[];
  if(APP==='nutrios'){document.querySelectorAll('.stat').forEach(s=>{const l=s.querySelector('.stat-head span')?.textContent.trim();const v=parseFloat((s.querySelector('.stat-value')?.textContent||'').replace(',','.'));if(l&&isFinite(v))out.push([l,v])})}
@@ -18,9 +18,8 @@ function render(){const host=APP==='nutrios'?document.querySelector('.dash'):doc
  const el=document.createElement('section');el.className='bz-dash';el.setAttribute('aria-label','Dashboard');
  el.innerHTML=`<div class="top"><div><div class="label">${APP==='nutrios'?'nutriOS':'LifeOS'} · hoje</div><div class="bz-hero-num" data-bz-hero>0</div><div class="label">${n[0][0]}</div></div>
  <div class="gauge" style="--p:${p}"><span>${p}%</span></div></div>
- <svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="var(--accent,#3b82f6)" stroke-width="2" points="${n.map((x,i)=>`${n.length>1?i/(n.length-1)*100:50},${34-(x[1]/max)*30}`).join(' ')}"/></svg>
  <div class="grid">${n.map(x=>`<div class="cell"><span class="label">${x[0]}</span><b data-bz-n="${x[1]}">0</b></div>`).join('')}</div>
- <div class="bars" aria-hidden="true">${n.map((x,i)=>`<i style="height:${Math.max(6,x[1]/max*100)}%;animation-delay:${i*70}ms"></i>`).join('')}</div>${cobrancas()}`;
+${cobrancas()}`;
  host.prepend(el);count(el.querySelector('[data-bz-hero]'),n[0][1]);
  el.querySelectorAll('[data-bz-n]').forEach(e=>count(e,+e.dataset.bzN));
  el.querySelector('#bz-cob-add')?.addEventListener('click',()=>{const name=el.querySelector('#bz-cob-name').value.trim(),value=parseFloat(el.querySelector('#bz-cob-val').value);if(!name||!(value>0))return;let list=[];try{list=JSON.parse(localStorage.getItem('nutrios-cobrancas')||'[]')}catch(e){}list.push({name,value,paid:false});localStorage.setItem('nutrios-cobrancas',JSON.stringify(list));el.remove();render();el.querySelector('details')?.setAttribute('open','')});
