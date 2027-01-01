@@ -268,6 +268,9 @@ function dragHandleHTML(workoutId, sessionId, exercise, position, total, name) {
 
 var TOUCH_LITE = !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse) and (min-width: 600px) and (min-height: 600px)').matches); /* v47 Redmi: SVG leve em toque */
 function exerciseIllustration(group) {
+  // v75: grupos do MoveKit (16) mapeados para o destaque certo; grupo
+  // desconhecido cai no corpo neutro, nunca no músculo de outro grupo.
+  group = ({ 'Quadríceps': 'Pernas', 'Panturrilhas': 'Panturrilha', 'Core': 'Abdominais' })[group] || group;
   // Redesign 29/12/2026: corpo frente/costas, músculo em preto sobre vidro claro.
   const highlight = {
     'Peitoral': '<path class="muscle-highlight" d="M39.5 25.5 Q43 23.5 47.3 24.5 L47.3 33 Q43 34.5 40 32.5 Q38.8 28.5 39.5 25.5Z"/><path class="muscle-highlight" d="M56.5 25.5 Q53 23.5 48.7 24.5 L48.7 33 Q53 34.5 56 32.5 Q57.2 28.5 56.5 25.5Z"/><path class="muscle-line" d="M40.5 29 Q44 27.8 47 28.5 M55.5 29 Q52 27.8 49 28.5"/>',
@@ -279,9 +282,15 @@ function exerciseIllustration(group) {
     'Panturrilha': '<path class="muscle-highlight" d="M41 69 Q44.5 67.5 46 70.5 Q45.8 76 44 79.5 Q41.8 79 41 75 Q40.6 71.5 41 69Z"/><path class="muscle-highlight" d="M55 69 Q51.5 67.5 50 70.5 Q50.2 76 52 79.5 Q54.2 79 55 75 Q55.4 71.5 55 69Z"/><path class="muscle-line" d="M43.5 71 L43.2 78 M52.5 71 L52.8 78"/>',
     'Glúteos': '<path class="muscle-highlight" d="M39.5 46.5 Q43.5 44.5 47.3 46 L47.3 55 Q43.5 57 40.5 54.5 Q38.8 50.5 39.5 46.5Z"/><path class="muscle-highlight" d="M56.5 46.5 Q52.5 44.5 48.7 46 L48.7 55 Q52.5 57 55.5 54.5 Q57.2 50.5 56.5 46.5Z"/><path class="muscle-line" d="M40.5 52.5 Q44 54.5 47 53.8 M55.5 52.5 Q52 54.5 49 53.8"/>',
     'Abdominais': '<path class="muscle-secondary" d="M39 34 Q40.5 42 41.5 50 L39.5 50 Q38.5 41 39 34Z M57 34 Q55.5 42 54.5 50 L56.5 50 Q57.5 41 57 34Z"/><rect class="muscle-highlight" x="41.6" y="35.5" width="5.4" height="4.6" rx="1.6"/><rect class="muscle-highlight" x="49.0" y="35.5" width="5.4" height="4.6" rx="1.6"/><rect class="muscle-highlight" x="41.6" y="41.3" width="5.4" height="4.6" rx="1.6"/><rect class="muscle-highlight" x="49.0" y="41.3" width="5.4" height="4.6" rx="1.6"/><rect class="muscle-highlight" x="41.6" y="47.1" width="5.4" height="4.6" rx="1.6"/><rect class="muscle-highlight" x="49.0" y="47.1" width="5.4" height="4.6" rx="1.6"/>',
-    'Antebraços': '<path class="muscle-highlight" d="M31.5 41 Q34.5 40 35.8 43 L34.8 50 Q32.5 51 31.2 48 Q30.5 44 31.5 41Z"/><path class="muscle-highlight" d="M64.5 41 Q61.5 40 60.2 43 L61.2 50 Q63.5 51 64.8 48 Q65.5 44 64.5 41Z"/><path class="muscle-line" d="M33.5 43 L33 49 M62.5 43 L63 49"/>'
+    'Antebraços': '<path class="muscle-highlight" d="M31.5 41 Q34.5 40 35.8 43 L34.8 50 Q32.5 51 31.2 48 Q30.5 44 31.5 41Z"/><path class="muscle-highlight" d="M64.5 41 Q61.5 40 60.2 43 L61.2 50 Q63.5 51 64.8 48 Q65.5 44 64.5 41Z"/><path class="muscle-line" d="M33.5 43 L33 49 M62.5 43 L63 49"/>',
+    'Posteriores de coxa': '<path class="muscle-highlight" d="M40.5 56 Q44 54.5 47 56.5 L46.2 68 Q43.5 69.5 41.5 67 Q40 61 40.5 56Z"/><path class="muscle-highlight" d="M55.5 56 Q52 54.5 49 56.5 L49.8 68 Q52.5 69.5 54.5 67 Q56 61 55.5 56Z"/><path class="muscle-line" d="M43.8 58 L43.6 66 M52.2 58 L52.4 66"/>',
+    'Adutores': '<path class="muscle-highlight" d="M45.5 55 Q47.5 55 47.8 59 L47 68 Q45.6 67.5 45.2 63 Q45 58 45.5 55Z"/><path class="muscle-highlight" d="M50.5 55 Q48.5 55 48.2 59 L49 68 Q50.4 67.5 50.8 63 Q51 58 50.5 55Z"/>',
+    'Lombar': '<path class="muscle-highlight" d="M43.5 38 Q46.5 37 47.3 41 L47 52 Q44.5 52 43.6 48 Q43 42 43.5 38Z"/><path class="muscle-highlight" d="M52.5 38 Q49.5 37 48.7 41 L49 52 Q51.5 52 52.4 48 Q53 42 52.5 38Z"/><path class="muscle-line" d="M45.4 41 L45.4 50 M50.6 41 L50.6 50"/>',
+    'Trapézio': '<path class="muscle-highlight" d="M39 20 Q48 17.5 57 20 L53.5 30 Q48 27.5 42.5 30Z"/><path class="muscle-line" d="M42 22 Q48 20.5 54 22"/>',
+    'Pescoço': '<path class="muscle-highlight" d="M44.5 14.5 L51.5 14.5 L52.5 20 Q48 21.5 43.5 20Z"/>',
+    'Tibial anterior': '<path class="muscle-highlight" d="M41.5 70 Q44 69.5 44.6 73 L44 82 Q42.4 81.5 41.6 77 Q41.2 72.5 41.5 70Z"/><path class="muscle-highlight" d="M54.5 70 Q52 69.5 51.4 73 L52 82 Q53.6 81.5 54.4 77 Q54.8 72.5 54.5 70Z"/>'
   }[group] || "";
-  const back = ({'Peitoral': 'front', 'Costas': 'back', 'Ombros': 'front', 'Bíceps': 'front', 'Tríceps': 'back', 'Pernas': 'front', 'Panturrilha': 'back', 'Glúteos': 'back', 'Abdominais': 'front', 'Antebraços': 'front'}[group] === "back");
+  const back = ({'Peitoral': 'front', 'Costas': 'back', 'Ombros': 'front', 'Bíceps': 'front', 'Tríceps': 'back', 'Pernas': 'front', 'Panturrilha': 'back', 'Glúteos': 'back', 'Abdominais': 'front', 'Antebraços': 'front', 'Posteriores de coxa': 'back', 'Adutores': 'front', 'Lombar': 'back', 'Trapézio': 'back', 'Pescoço': 'front', 'Tibial anterior': 'front'}[group] === "back");
   return '<svg class="exercise-illustration" viewBox="0 0 96 96" role="img" aria-label="Ilustração de ' + app.esc(group) + '">' +
     (TOUCH_LITE ? '' : '<rect class="illustration-backdrop" x="1" y="1" width="94" height="94" rx="22"/><circle class="illustration-ring" cx="48" cy="48" r="41"/>') +
     '<circle class="figure-head" cx="48" cy="11" r="6.5"/>' +
@@ -324,10 +333,18 @@ function muscleRegionsFor(exercise) {
     else if (/sóleo|soleo/.test(p)) add('soleus', lv);
     else if (/reto abdominal/.test(p)) add('abs', lv);
     else if (/oblíqu|obliqu/.test(p)) add('obliques', lv);
-    else if (/core/.test(p)) { add('abs', 'secondary'); add('obliques', 'secondary'); }
+    else if (/^ombros?$/.test(p)) { add('deltAnt', lv); add('deltLat', lv); add('deltPost', 'secondary'); }
+    else if (/^costas$/.test(p)) { add('lat', lv); add('trapMid', 'secondary'); add('rhomboid', 'secondary'); }
+    else if (/posteriores/.test(p)) add('hamstrings', lv);
+    else if (/panturrilhas?/.test(p)) { add('gastroc', lv); add('soleus', 'secondary'); }
+    else if (/^lombar$/.test(p)) add('erectors', lv);
+    else if (/^antebra/.test(p)) { add('forearmFlex', lv); add('forearmExt', 'secondary'); }
+    else if (/tibial/.test(p)) { /* sem região desenhada: não pinta músculo errado */ }
+    else if (/pesco/.test(p)) add('trapUpper', lv);
+    else if (/core/.test(p)) { add('abs', lv === 'primary' ? 'primary' : 'secondary'); add('obliques', 'secondary'); }
   });
   if (!found.length && exercise && exercise.grupo) {
-    const g = { 'Peitoral': ['pecUpper','pecLower'], 'Costas': ['lat'], 'Ombros': ['deltLat'], 'Bíceps': ['biceps'], 'Tríceps': ['triLong','triLat'], 'Pernas': ['rectusFem','vastusLat'], 'Panturrilha': ['gastroc'], 'Glúteos': ['gluteMax'], 'Abdominais': ['abs'], 'Antebraços': ['forearmFlex'] }[exercise.grupo] || [];
+    const g = { 'Peitoral': ['pecUpper','pecLower'], 'Costas': ['lat','trapMid'], 'Ombros': ['deltAnt','deltLat'], 'Bíceps': ['biceps'], 'Tríceps': ['triLong','triLat'], 'Pernas': ['rectusFem','vastusLat'], 'Quadríceps': ['rectusFem','vastusLat','vastusMed'], 'Panturrilha': ['gastroc'], 'Panturrilhas': ['gastroc','soleus'], 'Glúteos': ['gluteMax'], 'Abdominais': ['abs'], 'Core': ['abs','obliques'], 'Antebraços': ['forearmFlex'], 'Posteriores de coxa': ['hamstrings'], 'Adutores': ['adductors'], 'Lombar': ['erectors'], 'Trapézio': ['trapUpper','trapMid'], 'Pescoço': ['trapUpper'], 'Tibial anterior': [] }[exercise.grupo] || [];
     g.forEach(function (k) { add(k, 'primary'); });
   }
   return found;
@@ -389,39 +406,60 @@ function muscleIllustration(exercise, big) {
 
 // Ilustração de execução (v35): posição inicial -> final, por padrão de movimento.
 function executionPatternFor(exercise) {
-  const t = (((exercise && exercise.name) || '') + ' ' + ((exercise && exercise.grupo) || '')).toLowerCase();
-  if (/crucifixo/.test(t)) return 'fly';
-  if (/desenvolvimento deitado|supino/.test(t)) return 'benchPress';
-  if (/puxada vertical/.test(t)) return 'pulldown';
-  if (/pullover/.test(t)) return 'pullover';
-  if (/levantamento terra/.test(t)) return 'deadlift';
-  if (/puxada horizontal|barra em t/.test(t)) return 'row';
-  if (/posterior dos ombros|elevação lateral, tronco inclinado/.test(t)) return 'rearDelt';
-  if (/elevação lateral/.test(t)) return 'lateralRaise';
-  if (/elevação .*frontal|elevação alternada frontal/.test(t)) return 'frontRaise';
-  if (/elevação dos ombros/.test(t)) return 'shrug';
-  if (/desenvolvimento/.test(t)) return 'shoulderPress';
-  if (/tríceps com polia|triceps com polia/.test(t)) return 'pushdown';
-  if (/entre dois bancos/.test(t)) return 'dip';
-  if (/tronco inclinado para a frente/.test(t) && /extensão/.test(t)) return 'kickback';
-  if (/sentado.*haltere pelas duas|sentado com barra|extensão vertical/.test(t)) return 'overheadExt';
-  if (/extensão dos antebraços|extensão alternada/.test(t)) return 'skullcrusher';
-  if (/flexão.*antebraços|flexão alternada|flexão com halteres|bíceps|biceps/.test(t)) return 'curl';
-  if (/agachamento/.test(t)) return 'squat';
-  if (/prensa|hack/.test(t)) return 'legPress';
-  if (/flexão dos joelhos/.test(t)) return 'legCurl';
-  if (/flexão plantar, sentado|sóleos|soleos/.test(t)) return 'calfSeat';
-  if (/flexão plantar/.test(t)) return 'calfStand';
-  if (/abdução|abdutores/.test(t)) return 'abduction';
-  if (/adutores/.test(t)) return 'adduction';
-  if (/extensão do quadril/.test(t)) return 'hipExt';
-  if (/good morning|flexão do tronco para frente/.test(t)) return 'goodMorning';
-  if (/rotação do tronco/.test(t)) return 'rotation';
-  if (/elevação do tronco|abdominal|crunch/.test(t)) return 'crunch';
-  if (/extensão dos punhos/.test(t)) return 'wristExt';
-  if (/punhos/.test(t)) return 'wristCurl';
-  const g = (exercise && exercise.grupo) || '';
-  return { 'Peitoral': 'benchPress', 'Costas': 'row', 'Ombros': 'lateralRaise', 'Bíceps': 'curl', 'Tríceps': 'pushdown', 'Pernas': 'squat', 'Panturrilha': 'calfStand', 'Glúteos': 'hipExt', 'Abdominais': 'crunch', 'Antebraços': 'wristCurl' }[g] || 'curl';
+  // v75: pose de execução SÓ para movimentos exatos da lista abaixo
+  // (id do MoveKit ou nome exato de exercício antigo/customizado).
+  // Sem casamento, retorna null e a tela mostra músculo/equipamento —
+  // nunca a pose de outro exercício. Antes, o fallback era 'curl' e a
+  // maioria dos 697 exercícios caía em rosca de bíceps.
+  const id = String((exercise && exercise.id) || '');
+  const byId = {
+    'mk_barbell-bench-press': 'benchPress', 'mk_dumbbell-bench-press': 'benchPress',
+    'mk_machine-pulldown': 'pulldown',
+    'mk_barbell-bent-over-row-overhand': 'row', 'mk_underhand-barbell-row': 'row',
+    'mk_dumbbell-neutral-grip-bent-over-row': 'row', 'mk_dumbbell-row-bilateral': 'row',
+    'mk_barbell-deadlift': 'deadlift',
+    'mk_barbell-squat': 'squat',
+    'mk_machine-leg-press': 'legPress',
+    'mk_barbell-overhead-press': 'shoulderPress', 'mk_standing-dumbbell-overhead-press': 'shoulderPress',
+    'mk_dumbbell-lateral-raise': 'lateralRaise',
+    'mk_dumbbell-curl': 'curl', 'mk_barbell-curl': 'curl',
+    'mk_cable-rope-pushdown': 'pushdown', 'mk_cable-bar-pushdown': 'pushdown',
+    'mk_dumbbell-tricep-kickback': 'kickback',
+    'mk_cable-kickback': 'hipExt',
+    'mk_seated-calf-raise': 'calfSeat', 'mk_calf-raise-seated': 'calfSeat',
+    'mk_crunches': 'crunch'
+  };
+  if (byId[id]) return byId[id];
+  const name = String((exercise && exercise.name) || '').trim().toLowerCase();
+  const byName = {
+    'supino reto com barra': 'benchPress', 'supino reto com halteres': 'benchPress',
+    'puxada frontal na polia': 'pulldown', 'puxada vertical': 'pulldown',
+    'remada curvada com barra': 'row', 'remada curvada com halteres': 'row',
+    'levantamento terra com barra': 'deadlift', 'levantamento terra': 'deadlift',
+    'agachamento livre com barra': 'squat', 'agachamento com barra': 'squat',
+    'leg press 45°': 'legPress', 'leg press': 'legPress',
+    'desenvolvimento com barra em pé': 'shoulderPress', 'desenvolvimento com halteres em pé': 'shoulderPress',
+    'elevação lateral com halteres': 'lateralRaise',
+    'rosca direta': 'curl', 'rosca de bíceps com halteres': 'curl',
+    'tríceps corda': 'pushdown', 'tríceps pulley com barra reta': 'pushdown', 'tríceps na polia': 'pushdown',
+    'tríceps coice com halteres': 'kickback',
+    'coice na polia': 'hipExt',
+    'panturrilha sentado com halter': 'calfSeat', 'panturrilha sentado na máquina': 'calfSeat',
+    'abdominal supra': 'crunch'
+  };
+  return byName[name] || null;
+}
+function exerciseTileIllustration(exercise, mini) {
+  // Visual honesto sem pose: músculo do grupo + equipamento, sem fingir execução.
+  const grupo = (exercise && exercise.grupo) || '';
+  const equip = String((exercise && exercise.equipamento) || '').split(',')[0].trim();
+  const label = [grupo, equip].filter(Boolean).join(' · ');
+  return '<svg class="execution-illustration exercise-tile' + (mini ? ' execution-illustration-mini' : '') + '" viewBox="0 0 212 108" role="img" aria-label="' + app.esc(label || 'Exercício') + '">' +
+    '<rect class="illustration-backdrop" x="1" y="1" width="210" height="106" rx="18"/>' +
+    '<g transform="translate(14 6) scale(0.96)">' + exerciseIllustration(grupo).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '') + '</g>' +
+    '<text class="anat-label exercise-tile-label" x="150" y="50" text-anchor="middle">' + app.esc((grupo || 'EXERCÍCIO').toUpperCase()) + '</text>' +
+    (equip ? '<text class="anat-label exercise-tile-equip" x="150" y="66" text-anchor="middle">' + app.esc(equip.toUpperCase()) + '</text>' : '') +
+    '</svg>';
 }
 // Pose: [cabeça, ombro, quadril, cotovelo, mão, joelho, pé]
 const EXEC_POSES = {
@@ -480,7 +518,13 @@ function execFigure(pose, equip, ox, lite) {
 }
 function executionIllustration(exercise, mini) {
   const key = executionPatternFor(exercise);
-  const d = EXEC_POSES[key] || EXEC_POSES.curl;
+  if (!key || !EXEC_POSES[key]) return exerciseTileIllustration(exercise, mini);
+  const base = EXEC_POSES[key];
+  const equipTxt = String((exercise && exercise.equipamento) || '').toLowerCase() + ' ' + String((exercise && exercise.name) || '').toLowerCase();
+  let equip = base.equip;
+  if (key === 'benchPress') equip = /halter/.test(equipTxt) ? 'benchDb' : 'benchBar';
+  else if (key === 'row' || key === 'curl' || key === 'shoulderPress' || key === 'lateralRaise' || key === 'kickback') equip = /barra/.test(equipTxt) && !/halter/.test(equipTxt) ? 'bar' : 'db';
+  const d = { a: base.a, b: base.b, equip: equip, cue: base.cue };
   return '<svg class="execution-illustration' + (mini ? ' execution-illustration-mini' : '') + '" viewBox="0 0 212 108" role="img" aria-label="Como executar: posição inicial e final">' +
     ((mini && TOUCH_LITE) ? '' : '<rect class="illustration-backdrop" x="1" y="1" width="210" height="106" rx="18"/>') +
     '<line class="exec-ground" x1="8" y1="93" x2="96" y2="93"/><line class="exec-ground" x1="116" y1="93" x2="204" y2="93"/>' +
@@ -488,7 +532,7 @@ function executionIllustration(exercise, mini) {
     '<path class="exec-arrow" d="M99 50 L110 50 M105 44 L111 50 L105 56"/>' +
     '<text class="anat-label" x="52" y="104" text-anchor="middle">INÍCIO</text><text class="anat-label" x="160" y="104" text-anchor="middle">FIM</text></svg>';
 }
-function executionCue(exercise) { const d = EXEC_POSES[executionPatternFor(exercise)]; return d ? d.cue : ''; }
+function executionCue(exercise) { const d = EXEC_POSES[executionPatternFor(exercise)]; if (d) return d.cue; return (exercise && exercise.notes) || ''; }
 function viewTreino() {
   const state = app.getState();
   const ui = app.getUI();
