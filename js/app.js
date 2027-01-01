@@ -4499,7 +4499,7 @@
         if (ui.selectedPlanPatient === id) ui.selectedPlanPatient = null;
         ui.planId = null; ui.notesPatientId = null; ui.shoppingPlanId = null; ui.dashPatientId = null; ui.checkinPatientId = null;
         saveState(); render(); toast("Paciente excluído.");
-      }, { danger: true, requireType: p.name, okLabel: "Excluir definitivamente" });
+      }, { danger: true, extra: "Isso é irreversível e não dá para desfazer.", okLabel: "Excluir" });
     },
     "start-plan": function () { openPlanForm(); },
     "new-plan": function () { openPlanForm(); },
