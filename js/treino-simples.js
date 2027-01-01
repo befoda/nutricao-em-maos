@@ -604,7 +604,56 @@ if (typeof document !== 'undefined' && !window.__repdbFallbackBound) {
   }, true);
 }
 
+
+// v83: ilustração original só deste exercício antigo (sem par licenciado
+// conferido): agachamento sumô frontal, pés afastados e pontas para fora,
+// início em pé e pico com quadril baixo/joelhos seguindo os pés. Sem
+// equipamento presumido, porque o cadastro da Helen não informa carga.
+function isWideStanceSquat(exercise) {
+  var id = String((exercise && exercise.id) || '');
+  if (id === 'del_74') return true;
+  var name = String((exercise && (exercise.name || exercise.nome)) || '')
+    .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ').trim();
+  return name === 'agachamento com os membros inferiores afastados' ||
+    name === 'agachamento com os membros inferiores afastados (sumo)';
+}
+function wideStanceSquatIllustration(mini) {
+  function figure(cx, peak) {
+    var hipY = peak ? 132 : 104, shoulderY = peak ? 82 : 58, headY = peak ? 58 : 34;
+    var kneeY = peak ? 158 : 140, kneeDx = peak ? 48 : 34, footDx = 58;
+    var handY = peak ? 126 : 104;
+    return '<g stroke-linecap="round" stroke-linejoin="round">' +
+      '<line x1="' + (cx-footDx-18) + '" y1="190" x2="' + (cx+footDx+18) + '" y2="190" stroke="#d8d5cf" stroke-width="4"/>' +
+      // pernas: coxa e canela dos dois lados, base larga
+      '<path d="M' + (cx-14) + ' ' + hipY + ' L' + (cx-kneeDx) + ' ' + kneeY + ' L' + (cx-footDx) + ' 186" fill="none" stroke="#c98a5e" stroke-width="17"/>' +
+      '<path d="M' + (cx+14) + ' ' + hipY + ' L' + (cx+kneeDx) + ' ' + kneeY + ' L' + (cx+footDx) + ' 186" fill="none" stroke="#d99a68" stroke-width="17"/>' +
+      // shorts
+      '<path d="M' + (cx-27) + ' ' + (hipY-12) + ' L' + (cx+27) + ' ' + (hipY-12) + ' L' + (cx+(peak?42:34)) + ' ' + (hipY+(peak?30:38)) + ' L' + (cx+8) + ' ' + (hipY+(peak?24:34)) + ' L' + cx + ' ' + (hipY+12) + ' L' + (cx-8) + ' ' + (hipY+(peak?24:34)) + ' L' + (cx-(peak?42:34)) + ' ' + (hipY+(peak?30:38)) + ' Z" fill="#20242a"/>' +
+      // tronco/camiseta
+      '<path d="M' + (cx-25) + ' ' + shoulderY + ' Q' + cx + ' ' + (shoulderY-10) + ' ' + (cx+25) + ' ' + shoulderY + ' L' + (cx+20) + ' ' + (hipY-8) + ' L' + (cx-20) + ' ' + (hipY-8) + ' Z" fill="#b3202f"/>' +
+      // braços à frente, mãos juntas
+      '<path d="M' + (cx-23) + ' ' + (shoulderY+4) + ' L' + (cx-30) + ' ' + (shoulderY+34) + ' L' + (cx-5) + ' ' + handY + '" fill="none" stroke="#c98a5e" stroke-width="13"/>' +
+      '<path d="M' + (cx+23) + ' ' + (shoulderY+4) + ' L' + (cx+30) + ' ' + (shoulderY+34) + ' L' + (cx+5) + ' ' + handY + '" fill="none" stroke="#d99a68" stroke-width="13"/>' +
+      '<circle cx="' + cx + '" cy="' + handY + '" r="8" fill="#d99a68"/>' +
+      // cabeça/cabelo curto
+      '<circle cx="' + cx + '" cy="' + headY + '" r="17" fill="#d99a68"/>' +
+      '<path d="M' + (cx-17) + ' ' + (headY-3) + ' Q' + (cx-14) + ' ' + (headY-20) + ' ' + cx + ' ' + (headY-19) + ' Q' + (cx+15) + ' ' + (headY-20) + ' ' + (cx+17) + ' ' + (headY-3) + ' Q' + cx + ' ' + (headY-10) + ' ' + (cx-17) + ' ' + (headY-3) + ' Z" fill="#25211f"/>' +
+      // tênis com pontas para fora
+      '<path d="M' + (cx-footDx-17) + ' 190 L' + (cx-footDx+10) + ' 190 L' + (cx-footDx+7) + ' 180 L' + (cx-footDx-8) + ' 180 Z" fill="#f4f1ea" stroke="#20242a" stroke-width="2.5"/>' +
+      '<path d="M' + (cx+footDx-10) + ' 190 L' + (cx+footDx+17) + ' 190 L' + (cx+footDx+8) + ' 180 L' + (cx+footDx-7) + ' 180 Z" fill="#f4f1ea" stroke="#20242a" stroke-width="2.5"/>' +
+      '</g>';
+  }
+  return '<svg class="execution-illustration wide-squat-fig' + (mini ? ' execution-illustration-mini' : '') + '" viewBox="0 0 424 224" role="img" aria-label="Como executar: agachamento com membros inferiores afastados, início e pico">' +
+    '<rect x="1" y="1" width="422" height="222" rx="24" fill="#f4f1ea"/>' +
+    figure(106, false) + figure(318, true) +
+    '<path d="M198 104 L226 104 M216 94 L227 104 L216 114" fill="none" stroke="#b3202f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<text x="106" y="214" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="2" fill="#6b675f">INÍCIO</text>' +
+    '<text x="318" y="214" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="2" fill="#6b675f">PICO</text></svg>';
+}
+
 function executionIllustration(exercise, mini) {
+  if (isWideStanceSquat(exercise)) return wideStanceSquatIllustration(mini);
   var repdb = repdbIllustration(exercise, mini);
   if (repdb) return repdb;
   var ext = extIllustration(exercise, mini);
@@ -624,7 +673,7 @@ function executionIllustration(exercise, mini) {
     '<path class="exec-arrow" d="M99 50 L110 50 M105 44 L111 50 L105 56"/>' +
     '<text class="anat-label" x="52" y="104" text-anchor="middle">INÍCIO</text><text class="anat-label" x="160" y="104" text-anchor="middle">FIM</text></svg>';
 }
-function executionCue(exercise) { const d = EXEC_POSES[executionPatternFor(exercise)]; if (d) return d.cue; return (exercise && exercise.notes) || ''; }
+function executionCue(exercise) { if (isWideStanceSquat(exercise)) return 'Pés mais largos que os ombros e pontas para fora: desça com joelhos seguindo os pés e tronco firme; suba empurrando o chão.'; const d = EXEC_POSES[executionPatternFor(exercise)]; if (d) return d.cue; return (exercise && exercise.notes) || ''; }
 function viewTreino() {
   const state = app.getState();
   const ui = app.getUI();

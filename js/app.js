@@ -4213,6 +4213,18 @@
     doc.open(); doc.write(html); doc.close();
     setTimeout(function () { try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { toast("Não foi possível abrir o PDF. Tente permitir pop-ups.", true); } setTimeout(function(){ iframe.remove(); }, 1000); }, 400);
   }
+
+  function seriesTableHTML(ex) {
+    var total = parseInt(String(ex.sets || '3'), 10);
+    if (!isFinite(total) || total < 1) total = 3;
+    total = Math.min(total, 12);
+    var rows = '';
+    for (var i = 1; i <= total; i++) {
+      rows += '<tr><td class="set-n">' + i + '</td><td>' + esc(ex.reps || '10-12') + '</td>' +
+        '<td class="write"></td><td class="write"></td><td>' + esc(ex.descanso || ex.rest || '60-90s') + '</td></tr>';
+    }
+    return '<table class="series-table"><thead><tr><th>Série</th><th>Reps alvo</th><th>Peso feito</th><th>Reps feitas</th><th>Descanso</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
   function printTreinoPDF(workoutId) {
     const w = (state.workouts || []).find(function (x) { return x.id === workoutId; });
     if (!w) return;
@@ -4236,7 +4248,7 @@
           '<div class="presc"><strong>' + esc(ex.sets || '3') + ' séries × ' + esc(ex.reps || '10-12') + '</strong> · carga ' + esc(ex.load || '—') + ' · descanso ' + esc(ex.descanso || ex.rest || '60-90s') + '</div>' +
           (f && f.equipamento ? '<div class="note">Equipamento: ' + esc(f.equipamento) + '</div>' : '') +
           (ex.notes ? '<div class="note">' + esc(ex.notes) + '</div>' : '') +
-          '<div class="note">Registro: carga feita ______ · reps feitas ______</div>' +
+          seriesTableHTML(ex) +
           (execIllus ? '<div class="exec">' + execIllus + (cue ? '<div class="cue"><strong>Como executar:</strong> ' + esc(cue) + '</div>' : '') + '</div>' : '') +
           '</div></div>';
       });
@@ -4255,6 +4267,7 @@
       '.anat-detail{fill:none;stroke:#c9c9c6;stroke-width:.7}.muscle-primary{fill:#d81f3e}.muscle-secondary{fill:#f3a6b4}' +
       '.muscle-fiber{fill:none;stroke:rgba(255,255,255,.75);stroke-width:.8;stroke-linecap:round}.anat-label{font-size:6.5px;fill:#888;letter-spacing:.12em;font-family:Arial}' +
       '.ex-name{font-size:12.5pt;font-weight:700}.muscles{color:' + th.accent + ';font-weight:600;margin:2pt 0 6pt}.presc{font-size:11pt}.note{color:#555;margin-top:4pt}' +
+      '.series-table{width:100%;border-collapse:collapse;margin-top:8pt;font-size:9.5pt}.series-table th{background:#f1efe9;color:#333;text-align:left;padding:5pt 6pt;border:1pt solid #d9d5cc}.series-table td{padding:5pt 6pt;border:1pt solid #d9d5cc;height:19pt;vertical-align:middle}.series-table .set-n{font-weight:800;text-align:center;width:38pt}.series-table .write{background:#fff;min-width:74pt}.series-table thead{display:table-header-group}.series-table tr{page-break-inside:avoid}' +
       '.footer{margin-top:16pt;border-top:1pt solid #ddd;padding-top:8pt;color:#666;font-size:8.5pt}' + pdfTemplateCSS(th) +
       '</style></head><body>' + body + '</body></html>';
     const win = window.open("", "_blank");
