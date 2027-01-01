@@ -1,16 +1,16 @@
-const CACHE = "nutrios-v64";
-const VERSION = "nutrios-v64";
+const CACHE = "nutrios-v65";
+const VERSION = "nutrios-v65";
 const ASSETS = [
   "./",
   "./index.html",
-  "./css/styles.css?v=" + VERSION, "./css/dash.css?v=" + VERSION,
+  "./css/styles.css?v=" + VERSION,
   "./js/config.js?v=" + VERSION,
   "./js/data.js?v=" + VERSION,
   "./js/suplementos.js?v=" + VERSION,
   "./js/cloud.js?v=" + VERSION,
   "./js/exercicios-delavier.js?v=" + VERSION,
   "./js/treino-simples.js?v=" + VERSION,
-  "./js/app.js?v=" + VERSION, "./js/dash.js?v=" + VERSION,
+  "./js/app.js?v=" + VERSION,
   "./js/motion.js?v=" + VERSION,
   "./manifest.webmanifest?v=" + VERSION,
   "./icons/icon.svg",
