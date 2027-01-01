@@ -1,0 +1,23 @@
+
+/* dash-entrada v63/v33: denso, sem blur, transform/opacity */
+.bz-entry{position:fixed;inset:0;z-index:9999;background:#07090c;color:#f4f6f8;display:grid;place-items:center;text-align:center;transition:opacity .45s ease;font-family:system-ui,sans-serif}
+.bz-entry.out{opacity:0;pointer-events:none}
+.bz-entry .logo{width:44px;height:44px;margin:0 auto 14px;border-radius:12px;background:var(--accent,#2563eb);display:grid;place-items:center;font-weight:800;font-size:20px}
+.bz-entry h1{font-size:28px;margin:0 0 6px;letter-spacing:-.02em}.bz-entry p{opacity:.65;margin:0;font-size:14px}
+.bz-dash{background:#0b0e13;color:#eef2f6;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:16px;margin:0 0 14px;font-family:system-ui,sans-serif}
+.bz-dash .top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bz-dash .label{font-size:11px;text-transform:uppercase;letter-spacing:.12em;opacity:.6}
+.bz-dash .hero{font-size:32px;font-weight:800;line-height:1.05}
+.bz-dash .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:14px}
+.bz-dash .cell{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:10px}
+.bz-dash .cell b{font-size:20px;display:block}
+.bz-dash .bars{display:flex;align-items:flex-end;gap:6px;height:64px;margin-top:12px}
+.bz-dash .bars i{flex:1;background:var(--accent,#3b82f6);border-radius:4px 4px 0 0;min-height:4px;transform-origin:bottom;animation:bzup .7s ease both}
+@keyframes bzup{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.bz-dash svg.spark{width:100%;height:36px;margin-top:8px}
+.bz-dash .gauge{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--accent,#3b82f6) calc(var(--p)*1%),rgba(255,255,255,.1) 0)}
+.bz-dash .gauge span{background:#0b0e13;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-weight:800}
+.bz-dash details{margin-top:12px}.bz-dash summary{cursor:pointer;opacity:.85}
+.bz-dash input,.bz-dash button{font:inherit;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:inherit;padding:6px 8px}
+.bz-dash .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.bz-dash li{margin:6px 0}
+@media (prefers-reduced-motion:reduce){.bz-dash .bars i{animation:none}.bz-entry{transition:none}}
