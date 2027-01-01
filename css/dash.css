@@ -43,3 +43,17 @@
 
 /* dark-per-theme-v66 dash: herda --bz-* do tema */
 html[data-mode="dark"][data-theme] :is(.dash-panel,.bz-dash),html[data-theme]:has(>body[data-mode="dark"]) :is(.dash-panel,.bz-dash){border-color:var(--hair)!important}
+
+/* pente-fino dashboard: hierarquia, toque, overflow, foco */
+html{overflow-x:hidden}body{overflow-x:hidden;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+*,*::before,*::after{box-sizing:border-box}
+img,svg,video{max-width:100%}
+button,input,select,textarea{min-height:44px}
+input,select,textarea{font-size:16px}
+:focus-visible{outline:3px solid var(--accent,#3b82f6);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.bz-dash{border-radius:20px;padding:16px}
+.bz-dash .label{font-size:11px;letter-spacing:.12em}
+.bz-dash button{border-radius:12px;padding:10px 14px}
+.bz-dash input,.bz-dash select{border-radius:12px;padding:10px 12px;min-width:0;width:100%}
+@media(max-width:480px){.bz-dash{padding:14px;border-radius:18px}.bz-dash .hero,.bz-hero-num{font-size:32px}}
