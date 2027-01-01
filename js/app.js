@@ -4123,29 +4123,13 @@
   }
 
 
-  // v84: navegação da página de PDF (treino e dieta). Barra fixa só na
-  // tela — @media print esconde. Ações voltam pra janela do app (opener).
+  // v90: a barra do PDF mora no DOM pai, fora do iframe. Dentro do
+  // srcdoc ela morria no iOS: o script de segurança do index apaga
+  // atributos on* e sandboxa iframe sem sandbox (sem allow-same-origin/
+  // allow-modals), então onclick/window.parent/print nunca disparavam.
+  // Aqui os botões são criados com createElement + addEventListener.
   function pdfNavCSS() {
-    return '.pdf-nav{position:sticky;top:0;z-index:50;display:flex;gap:8px;flex-wrap:wrap;align-items:center;' +
-      'padding:10px 12px;margin:0 0 14pt;background:rgba(17,17,17,.94);border-radius:14px}' +
-      '.pdf-nav button,.pdf-nav select{min-height:44px;border:0;border-radius:999px;padding:0 16px;' +
-      'font:700 14px "Segoe UI",Arial,sans-serif;cursor:pointer;background:#fff;color:#111}' +
-      '.pdf-nav .pdf-nav-whats{background:#25d366;color:#062b16}' +
-      '.pdf-nav .pdf-nav-main{background:#f4f1ea}' +
-      '.pdf-nav label{color:#fff;font:700 13px "Segoe UI",Arial,sans-serif;display:flex;align-items:center;gap:6px}' +
-      '@media screen{body{padding:12px}}@media print{.pdf-nav{display:none!important}}';
-  }
-  function pdfNavHTML(kind, id) {
-    var opts = PDF_TEMPLATES.map(function (t) {
-      return '<option value="' + esc(t.id) + '"' + (pdfTemplate() === t.id ? ' selected' : '') + '>' + esc(t.label) + '</option>';
-    }).join('');
-    var call = "window.parent&&window.parent.NutriOSPdfActions&&window.parent.NutriOSPdfActions.";
-    return '<nav class="pdf-nav no-print" aria-label="Ações do PDF">' +
-      '<button type="button" onclick="' + call + 'close()">← Voltar</button>' +
-      '<label>Estilo <select aria-label="Mudar estilo do PDF" onchange="' + call + 'style(\'' + kind + '\',\'' + esc(id) + '\',this.value)">' + opts + '</select></label>' +
-      '<button type="button" onclick="' + call + 'add(\'' + kind + '\',\'' + esc(id) + '\')">+ Acrescentar</button>' +
-      '<button type="button" class="pdf-nav-whats" onclick="' + call + 'whatsapp(\'' + kind + '\',\'' + esc(id) + '\')">WhatsApp</button>' +
-      '<button type="button" class="pdf-nav-main" onclick="window.print()">Baixar / Imprimir</button></nav>';
+    return '@media screen{body{padding:12px}}';
   }
   function workoutWhatsAppText(w) {
     var p = getPatient(w.patientId);
@@ -4161,25 +4145,85 @@
     lines.push('Anota o peso feito em cada série e me manda como foi.');
     return lines.join('\n');
   }
-  // v86: PDF dentro do app (overlay + iframe na mesma aba). iPhone bloqueia
-  // window.open depois de trabalho assíncrono; aqui não há pop-up nenhum.
+  // v86/v90: PDF dentro do app (overlay + iframe na mesma aba), barra
+  // de ações no pai. iPhone bloqueia window.open assíncrono; sem pop-up.
   var pdfOverlayEl = null;
   function closePdfOverlay() {
     if (pdfOverlayEl) { pdfOverlayEl.remove(); pdfOverlayEl = null; }
     document.documentElement.style.overflow = '';
   }
-  function openPdfWindow(html) {
+  function pdfToolbarButton(label, action, bg, color) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.dataset.pdfAction = action;
+    b.style.cssText = 'min-height:44px;border:0;border-radius:999px;padding:0 15px;' +
+      'font:700 14px -apple-system,"Segoe UI",Arial,sans-serif;cursor:pointer;' +
+      'background:' + bg + ';color:' + color + ';-webkit-tap-highlight-color:transparent;touch-action:manipulation';
+    return b;
+  }
+  function openPdfWindow(html, kind, id) {
     closePdfOverlay();
     var wrap = document.createElement('div');
     wrap.className = 'pdf-overlay';
     wrap.setAttribute('role', 'dialog');
     wrap.setAttribute('aria-label', 'Visualização do PDF');
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:90;background:#fff;display:flex;flex-direction:column';
+    wrap.dataset.pdfKind = kind || '';
+    wrap.dataset.pdfId = id || '';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:120;background:#fff;display:flex;flex-direction:column';
+
+    var bar = document.createElement('nav');
+    bar.className = 'pdf-toolbar';
+    bar.setAttribute('aria-label', 'Ações do PDF');
+    bar.style.cssText = 'flex:0 0 auto;display:flex;gap:7px;flex-wrap:wrap;align-items:center;' +
+      'padding:calc(env(safe-area-inset-top,0px) + 9px) 10px 9px;background:#111';
+
+    var back = pdfToolbarButton('← Voltar', 'close', '#fff', '#111');
+    back.addEventListener('click', function () { window.NutriOSPdfActions.close(); });
+
+    var label = document.createElement('label');
+    label.textContent = 'Estilo ';
+    label.style.cssText = 'color:#fff;font:700 13px -apple-system,"Segoe UI",Arial,sans-serif;display:flex;align-items:center;gap:6px';
+    var select = document.createElement('select');
+    select.setAttribute('aria-label', 'Mudar estilo do PDF');
+    select.dataset.pdfAction = 'style';
+    select.style.cssText = 'min-height:44px;max-width:150px;border:0;border-radius:999px;padding:0 12px;' +
+      'font:700 14px -apple-system,"Segoe UI",Arial,sans-serif;background:#fff;color:#111;touch-action:manipulation';
+    PDF_TEMPLATES.forEach(function (t) {
+      var opt = document.createElement('option');
+      opt.value = t.id;
+      opt.textContent = t.label;
+      if (pdfTemplate() === t.id) opt.selected = true;
+      select.appendChild(opt);
+    });
+    select.addEventListener('change', function () {
+      window.NutriOSPdfActions.style(kind, id, select.value);
+    });
+    label.appendChild(select);
+
+    var add = pdfToolbarButton('+ Acrescentar', 'add', '#fff', '#111');
+    add.addEventListener('click', function () { window.NutriOSPdfActions.add(kind, id); });
+    var whats = pdfToolbarButton('WhatsApp', 'whatsapp', '#25d366', '#062b16');
+    whats.addEventListener('click', function () { window.NutriOSPdfActions.whatsapp(kind, id); });
+    var print = pdfToolbarButton('Baixar / Imprimir', 'print', '#f4f1ea', '#111');
+    print.addEventListener('click', function () { window.NutriOSPdfActions.print(); });
+
+    bar.appendChild(back);
+    bar.appendChild(label);
+    bar.appendChild(add);
+    bar.appendChild(whats);
+    bar.appendChild(print);
+
     var frame = document.createElement('iframe');
     frame.className = 'pdf-overlay-frame';
     frame.title = 'PDF';
-    frame.style.cssText = 'flex:1;width:100%;border:0;background:#fff;-webkit-overflow-scrolling:touch';
+    // Sandbox explícito ANTES de entrar no DOM: sem isso o script de
+    // segurança do index impõe um sem allow-same-origin/allow-modals e
+    // o pai perde acesso ao contentWindow (print quebra no iOS).
+    frame.setAttribute('sandbox', 'allow-same-origin allow-scripts allow-modals');
+    frame.style.cssText = 'flex:1 1 auto;width:100%;min-height:0;border:0;background:#fff;-webkit-overflow-scrolling:touch';
     frame.srcdoc = html;
+    wrap.appendChild(bar);
     wrap.appendChild(frame);
     document.body.appendChild(wrap);
     pdfOverlayEl = wrap;
@@ -4246,7 +4290,7 @@
       '.meal-total{display:flex;justify-content:space-between;gap:12pt;background:' + th.soft + ';border-radius:8pt;padding:7pt 10pt;margin-top:8pt;font-size:9.3pt;color:' + th.muted + '}.meal-total strong{color:' + th.text + '}' +
       '.footer{margin-top:14pt;padding-top:10pt;border-top:1.4pt solid ' + th.border + ';color:' + th.muted + ';font-size:8.5pt}' +
       '@media print{.no-print{display:none}}' + pdfNavCSS() + pdfTemplateCSS(th) +
-      '</style></head><body>' + pdfNavHTML('dieta', plan.id) +
+      '</style></head><body>' +
       '<div class="cover"><div class="brand">nutriOS · Plano alimentar</div><h1>' + esc(plan.name) + '</h1>' +
       '<div class="meta"><span>Paciente <b>' + esc(patient ? patient.name : "—") + '</b></span><span>Profissional <b>' + esc(c.professionalName) + '</b>' + (c.professionalRole ? ' · ' + esc(c.professionalRole) : '') + (c.professionalRegistration ? ' · ' + esc(c.professionalRegistration) : '') + '</span><span>Emitido em <b>' + esc(dateBR(todayISO())) + '</b></span>' +
       (function () { const nx = appointmentsSorted().find(function (a) { return a.patientId === plan.patientId && a.date >= todayISO() && a.status !== "concluida" && a.status !== "faltou"; }); return nx ? '<span>Próximo retorno <b>' + esc(dateBR(nx.date)) + ' · ' + esc(nx.time) + '</b></span>' : ''; })() + '</div>' +
@@ -4260,7 +4304,7 @@
       '<p><em>Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada. Quantidades e valores podem ser ajustados conforme a evolução do paciente.</em></p></div>' +
       '</body></html>';
   }
-  function printPlanPDF(plan) { openPdfWindow(planPrintHTML(plan)); }
+  function printPlanPDF(plan) { openPdfWindow(planPrintHTML(plan), 'dieta', plan.id); }
 
   function seriesTableHTML(ex) {
     var total = parseInt(String(ex.sets || '3'), 10);
@@ -4318,11 +4362,11 @@
       '.ex-name{font-size:12.5pt;font-weight:700}.muscles{color:' + th.accent + ';font-weight:600;margin:2pt 0 6pt}.presc{font-size:11pt}.note{color:#555;margin-top:4pt}' +
       '.series-table{width:100%;border-collapse:collapse;margin-top:8pt;font-size:9.5pt}.series-table th{background:#f1efe9;color:#333;text-align:left;padding:5pt 6pt;border:1pt solid #d9d5cc}.series-table td{padding:5pt 6pt;border:1pt solid #d9d5cc;height:19pt;vertical-align:middle}.series-table .set-n{font-weight:800;text-align:center;width:38pt}.series-table .write{background:#fff;min-width:74pt}.series-table thead{display:table-header-group}.series-table tr{page-break-inside:avoid}' +
       '.footer{margin-top:16pt;border-top:1pt solid #ddd;padding-top:8pt;color:#666;font-size:8.5pt}' + pdfNavCSS() + pdfTemplateCSS(th) +
-      '</style></head><body>' + pdfNavHTML('treino', w.id) + body + '</body></html>';
-    openPdfWindow(html);
+      '</style></head><body>' + body + '</body></html>';
+    openPdfWindow(html, 'treino', w.id);
   }
 
-  // Ações chamadas pela barra da janela de PDF (v84).
+  // Ações da barra do PDF (v90: barra no DOM pai, listeners diretos).
   window.NutriOSPdfActions = {
     close: function () { closePdfOverlay(); },
     style: function (kind, id, template) {
@@ -4330,12 +4374,23 @@
       saveState(); render();
       if (kind === 'treino') { printTreinoPDF(id); return; }
       var plan = getPlan(id);
-      if (plan) openPdfWindow(planPrintHTML(plan));
+      if (plan) openPdfWindow(planPrintHTML(plan), 'dieta', plan.id);
+    },
+    print: function () {
+      var frame = pdfOverlayEl && pdfOverlayEl.querySelector('.pdf-overlay-frame');
+      if (!frame || !frame.contentWindow) { toast('PDF ainda carregando. Tenta de novo.', true); return; }
+      try {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+      } catch (e) {
+        toast('Não foi possível abrir a impressão neste aparelho.', true);
+      }
     },
     add: function (kind, id) {
       closePdfOverlay();
       if (kind === 'treino') {
         if (workoutModule && workoutModule.openWorkoutExercisesModal) workoutModule.openWorkoutExercisesModal(id);
+        else toast('Módulo de treino não carregado. Reabre o app e tenta de novo.', true);
       } else {
         var plan = getPlan(id);
         var meal = plan && (plan.meals || [])[0];
