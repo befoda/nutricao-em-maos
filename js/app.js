@@ -4205,10 +4205,10 @@
 
     var add = pdfToolbarButton('+ Acrescentar', 'add', '#fff', '#111');
     add.addEventListener('click', function () { window.NutriOSPdfActions.add(kind, id); });
-    var whats = pdfToolbarButton('WhatsApp', 'whatsapp', '#25d366', '#062b16');
+    var whats = pdfToolbarButton('WhatsApp · PDF', 'whatsapp', '#25d366', '#062b16');
     whats.addEventListener('click', function () { window.NutriOSPdfActions.whatsapp(kind, id); });
-    var print = pdfToolbarButton('Baixar / Imprimir', 'print', '#f4f1ea', '#111');
-    print.addEventListener('click', function () { window.NutriOSPdfActions.print(); });
+    var print = pdfToolbarButton('Baixar PDF', 'print', '#f4f1ea', '#111');
+    print.addEventListener('click', function () { window.NutriOSPdfActions.print(kind, id); });
 
     bar.appendChild(back);
     bar.appendChild(label);
@@ -4369,6 +4369,345 @@
     openPdfWindow(html, 'treino', w.id);
   }
 
+  // v92: PDF REAL gerado no aparelho (arquivo .pdf), compartilhado como
+  // arquivo via Web Share (WhatsApp recebe o documento bonito, não texto).
+  // Escritor PDF próprio, sem biblioteca: Helvetica/WinAnsi, A4, paginado.
+  function pdfBytes(str) {
+    var map = { '—': 0x97, '–': 0x96, '“': 0x93, '”': 0x94, '‘': 0x91, '’': 0x92, '…': 0x85, '•': 0x95, '←': 0x3c, '→': 0x3e, '✓': 0x76 };
+    var out = new Uint8Array(str.length);
+    for (var i = 0; i < str.length; i++) {
+      var ch = str[i], code = str.charCodeAt(i);
+      out[i] = code < 256 ? code : (map[ch] || 0x3f);
+    }
+    return out;
+  }
+  function pdfEsc(s) {
+    return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/[\r\n]+/g, ' ');
+  }
+  var pdfMeasureCtx = null;
+  try { pdfMeasureCtx = document.createElement('canvas').getContext('2d'); } catch (e) { pdfMeasureCtx = null; }
+  function pdfTextW(s, size, bold) {
+    s = String(s == null ? '' : s);
+    if (pdfMeasureCtx) {
+      pdfMeasureCtx.font = (bold ? '700 ' : '400 ') + size + 'px Arial, Helvetica, sans-serif';
+      return pdfMeasureCtx.measureText(s).width;
+    }
+    return s.length * size * (bold ? 0.56 : 0.52);
+  }
+  function pdfWrap(s, size, bold, width) {
+    var words = String(s == null ? '' : s).split(/\s+/).filter(Boolean), lines = [], cur = '';
+    words.forEach(function (w) {
+      while (pdfTextW(w, size, bold) > width && w.length > 1) {
+        var cut = Math.max(1, Math.floor(w.length * width / pdfTextW(w, size, bold)) - 1);
+        if (cur) { lines.push(cur); cur = ''; }
+        lines.push(w.slice(0, cut)); w = w.slice(cut);
+      }
+      var next = cur ? cur + ' ' + w : w;
+      if (pdfTextW(next, size, bold) <= width || !cur) cur = next;
+      else { lines.push(cur); cur = w; }
+    });
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  }
+  function pdfColor(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '#111111'));
+    if (!m) return '0 0 0';
+    var v = parseInt(m[1], 16);
+    return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]
+      .map(function (x) { return x.toFixed(3); }).join(' ');
+  }
+  function makePdfDoc() {
+    var W = 595.28, H = 841.89, M = 40, pages = [[]], y = H - M;
+    var doc = { W: W, H: H, M: M, cw: W - M * 2 };
+    function ops() { return pages[pages.length - 1]; }
+    doc.y = function () { return y; };
+    doc.setY = function (v) { y = v; };
+    doc.newPage = function () { pages.push([]); y = H - M; };
+    doc.ensure = function (h) { if (y - h < M + 4) doc.newPage(); };
+    doc.rect = function (x, top, w, h, fill, stroke) {
+      var o = ops();
+      if (fill) o.push(pdfColor(fill) + ' rg');
+      if (stroke) o.push(pdfColor(stroke) + ' RG 0.8 w');
+      o.push(x.toFixed(1) + ' ' + (top - h).toFixed(1) + ' ' + w.toFixed(1) + ' ' + h.toFixed(1) + ' re ' + (fill && stroke ? 'B' : fill ? 'f' : 'S'));
+    };
+    doc.line = function (x1, yy, x2, color, wdt) {
+      ops().push(pdfColor(color) + ' RG ' + (wdt || 0.8) + ' w ' + x1.toFixed(1) + ' ' + yy.toFixed(1) + ' m ' + x2.toFixed(1) + ' ' + yy.toFixed(1) + ' l S');
+    };
+    doc.text = function (x, top, s, size, bold, color, align, width) {
+      s = String(s == null ? '' : s);
+      var tx = x;
+      if (align === 'right' && width) tx = x + width - pdfTextW(s, size, bold);
+      if (align === 'center' && width) tx = x + (width - pdfTextW(s, size, bold)) / 2;
+      ops().push('BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf ' + pdfColor(color || '#171717') + ' rg ' +
+        tx.toFixed(1) + ' ' + (top - size).toFixed(1) + ' Td (' + pdfEsc(s) + ') Tj ET');
+    };
+    // Parágrafo com quebra; devolve altura usada. Avança o cursor.
+    doc.para = function (x, s, size, bold, color, width, leading) {
+      var lines = pdfWrap(s, size, bold, width), lh = leading || size * 1.32;
+      lines.forEach(function (ln) {
+        doc.ensure(lh + 2);
+        doc.text(x, y, ln, size, bold, color);
+        y -= lh;
+      });
+      return lines.length * lh;
+    };
+    doc.gap = function (h) { y -= h; };
+    doc.finish = function (title) {
+      var total = pages.length;
+      pages.forEach(function (p, i) {
+        p.push('BT /F1 8 Tf ' + pdfColor('#999999') + ' rg ' + M + ' 26 Td (nutriOS · Página ' + (i + 1) + ' de ' + total + ') Tj ET');
+      });
+      var objects = [];
+      function obj(body) { objects.push(body); return objects.length; }
+      var fontR = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+      var fontB = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+      var pageIds = [], contentIds = [];
+      pages.forEach(function (p) {
+        var stream = p.join('\n');
+        contentIds.push(obj('<< /Length ' + pdfBytes(stream).length + ' >>\nstream\n' + stream + '\nendstream'));
+        pageIds.push(0);
+      });
+      var pagesId = objects.length + pageIds.length + 1;
+      pages.forEach(function (p, i) {
+        pageIds[i] = obj('<< /Type /Page /Parent ' + pagesId + ' 0 R /MediaBox [0 0 ' + W + ' ' + H + '] ' +
+          '/Resources << /Font << /F1 ' + fontR + ' 0 R /F2 ' + fontB + ' 0 R >> >> /Contents ' + contentIds[i] + ' 0 R >>');
+      });
+      obj('<< /Type /Pages /Kids [' + pageIds.map(function (id) { return id + ' 0 R'; }).join(' ') + '] /Count ' + total + ' >>');
+      var infoId = obj('<< /Title (' + pdfEsc(title || 'nutriOS') + ') /Creator (nutriOS) >>');
+      var catalogId = obj('<< /Type /Catalog /Pages ' + pagesId + ' 0 R >>');
+      var chunks = [], offsets = [], len = 0;
+      function push(s) { var b = pdfBytes(s); chunks.push(b); len += b.length; }
+      push('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+      objects.forEach(function (body, i) {
+        offsets[i] = len;
+        push((i + 1) + ' 0 obj\n' + body + '\nendobj\n');
+      });
+      var xref = len;
+      push('xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n');
+      offsets.forEach(function (off) {
+        push(('0000000000' + off).slice(-10) + ' 00000 n \n');
+      });
+      push('trailer\n<< /Size ' + (objects.length + 1) + ' /Root ' + catalogId + ' 0 R /Info ' + infoId + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+      var all = new Uint8Array(len), pos = 0;
+      chunks.forEach(function (b) { all.set(b, pos); pos += b.length; });
+      return new Blob([all], { type: 'application/pdf' });
+    };
+    return doc;
+  }
+  function pdfCover(doc, th, brand, title, metaLines) {
+    var top = doc.y(), titleLines = pdfWrap(title, 24, true, doc.cw - 40);
+    var h = 34 + titleLines.length * 29 + metaLines.length * 15 + 16;
+    doc.rect(doc.M, top, doc.cw, h, th.headBg);
+    var yy = top - 16;
+    doc.text(doc.M + 20, yy, brand.toUpperCase(), 9, true, th.headText);
+    yy -= 12;
+    titleLines.forEach(function (ln) { doc.text(doc.M + 20, yy, ln, 24, true, th.headText); yy -= 29; });
+    yy -= 2;
+    metaLines.forEach(function (ln) { doc.text(doc.M + 20, yy, ln, 10, false, th.headText); yy -= 15; });
+    doc.rect(doc.M, top - h + 5, doc.cw, 5, th.accent);
+    doc.setY(top - h - 12);
+  }
+  function pdfFileName(base, patient) {
+    var clean = function (s) {
+      return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'nutriOS';
+    };
+    return clean(base) + (patient && patient.name ? '-' + clean(patient.name) : '') + '.pdf';
+  }
+  function planPdfBlob(plan) {
+    var c = cfg(), patient = getPatient(plan.patientId), t = planTotals(plan), target = plan.target || {};
+    var th = pdfTheme(), doc = makePdfDoc();
+    pdfCover(doc, th, 'nutriOS · Plano alimentar', plan.name, [
+      'Paciente: ' + (patient ? patient.name : '—') + '    Profissional: ' + c.professionalName + (c.professionalRole ? ' · ' + c.professionalRole : ''),
+      'Emitido em ' + dateBR(todayISO())
+    ]);
+    // KPIs
+    var kpis = [
+      ['ENERGIA', n(t.kcal, 0) + ' kcal', target.kcal ? 'meta ' + n(target.kcal, 0) + ' kcal' : ''],
+      ['PROTEÍNAS', n(t.p, 1) + ' g', target.p ? 'meta ' + n(target.p, 0) + ' g' : ''],
+      ['CARBOIDRATOS', n(t.c, 1) + ' g', target.c ? 'meta ' + n(target.c, 0) + ' g' : ''],
+      ['GORDURAS', n(t.fat, 1) + ' g', target.f ? 'meta ' + n(target.f, 0) + ' g' : '']
+    ];
+    var kw = (doc.cw - 24) / 4, ky = doc.y();
+    kpis.forEach(function (k, i) {
+      var x = doc.M + i * (kw + 8);
+      doc.rect(x, ky, kw, 58, th.soft, th.border);
+      doc.text(x + 10, ky - 8, k[0], 7.5, true, th.muted);
+      doc.text(x + 10, ky - 22, k[1], 15, true, th.text);
+      if (k[2]) doc.text(x + 10, ky - 42, k[2], 8.5, false, th.muted);
+    });
+    doc.setY(ky - 58 - 12);
+    var cols = [196, 58, 112, 42, 36, 36, 35]; // soma = cw (515)
+    (plan.meals || []).forEach(function (m, mi) {
+      var mt = mealTotals(m);
+      doc.ensure(64);
+      doc.rect(doc.M, doc.y(), 26, 26, th.accent);
+      doc.text(doc.M, doc.y() - 5, String(mi + 1), 13, true, '#ffffff', 'center', 26);
+      doc.text(doc.M + 36, doc.y() - 1, m.name, 14, true, th.text);
+      doc.text(doc.M + 36, doc.y() - 19, (m.time ? m.time + ' · ' : '') + (m.items || []).length + ' itens', 9, false, th.muted);
+      doc.text(doc.M + doc.cw - 110, doc.y() - 1, n(mt.kcal, 0) + ' kcal', 15, true, th.accent, 'right', 110);
+      doc.gap(36);
+      if (!(m.items || []).length) {
+        doc.para(doc.M, 'Sem alimentos cadastrados nesta refeição.', 10, false, th.muted, doc.cw);
+        doc.gap(10);
+        return;
+      }
+      var heads = ['ALIMENTO', 'QTD', 'MEDIDA CASEIRA', 'KCAL', 'P (g)', 'C (g)', 'G (g)'];
+      doc.ensure(20);
+      var hx = doc.M;
+      heads.forEach(function (hd, ci) {
+        doc.text(hx, doc.y(), hd, 7.5, true, th.muted, ci >= 3 ? 'right' : 'left', cols[ci] - 6);
+        hx += cols[ci];
+      });
+      doc.gap(12);
+      doc.line(doc.M, doc.y(), doc.M + doc.cw, th.border, 1.4);
+      doc.gap(6);
+      (m.items || []).forEach(function (it) {
+        var f = FOOD_MAP[it.foodId]; if (!f) return;
+        var mm = itemMacros(it);
+        var nameLines = pdfWrap(f.name + (it.flagged ? ' [ALÉRGENO]' : ''), 10, true, cols[0] - 8);
+        var measLines = pdfWrap(bestMeasure(f, it.grams), 9.5, false, cols[2] - 8);
+        var rows = Math.max(nameLines.length, measLines.length), rh = rows * 13 + 5;
+        doc.ensure(rh + 4);
+        var ry = doc.y();
+        nameLines.forEach(function (ln, li) { doc.text(doc.M, ry - li * 13, ln, 10, true, th.text); });
+        doc.text(doc.M + cols[0], ry, n(it.grams, 0) + ' g', 10, false, th.text);
+        measLines.forEach(function (ln, li) { doc.text(doc.M + cols[0] + cols[1], ry - li * 13, ln, 9.5, false, th.muted); });
+        var nums = [n(mm.kcal, 0), n(mm.p, 1), n(mm.c, 1), n(mm.fat, 1)], nx = doc.M + cols[0] + cols[1] + cols[2];
+        nums.forEach(function (v, ci) {
+          doc.text(nx, ry, v, 10, ci === 0, th.text, 'right', cols[3 + ci] - 6);
+          nx += cols[3 + ci];
+        });
+        doc.gap(rh);
+        doc.line(doc.M, doc.y() + 3, doc.M + doc.cw, th.border, 0.6);
+      });
+      doc.ensure(30);
+      doc.rect(doc.M, doc.y(), doc.cw, 24, th.soft);
+      doc.text(doc.M + 10, doc.y() - 6, 'Total da refeição', 9.5, false, th.muted);
+      doc.text(doc.M + doc.cw - 260, doc.y() - 6,
+        n(mt.kcal, 0) + ' kcal · P ' + n(mt.p, 1) + ' g · C ' + n(mt.c, 1) + ' g · G ' + n(mt.fat, 1) + ' g',
+        9.5, true, th.text, 'right', 250);
+      doc.gap(24 + 12);
+    });
+    if (plan.guidance) {
+      doc.ensure(40);
+      doc.text(doc.M, doc.y(), 'Orientações', 13, true, th.text); doc.gap(20);
+      doc.para(doc.M, plan.guidance, 10.5, false, th.text, doc.cw);
+      doc.gap(6);
+    }
+    if (plan.waterGoal) { doc.para(doc.M, 'Meta de água: ' + plan.waterGoal, 10.5, true, th.text, doc.cw); doc.gap(4); }
+    doc.ensure(38);
+    doc.line(doc.M, doc.y(), doc.M + doc.cw, th.border, 1.2); doc.gap(8);
+    doc.para(doc.M, 'Elaborado por: ' + c.professionalName + (c.professionalRole ? ' — ' + c.professionalRole : ''), 9.5, true, th.text, doc.cw);
+    doc.para(doc.M, 'Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada.', 9, false, th.muted, doc.cw);
+    return { blob: doc.finish(plan.name), fileName: pdfFileName('Plano-alimentar-' + plan.name, patient), patient: patient };
+  }
+  function workoutPdfBlob(w) {
+    var c = cfg(), p = getPatient(w.patientId), th = pdfTheme(), doc = makePdfDoc();
+    pdfCover(doc, th, 'nutriOS · Plano de treino', w.name, [
+      'Paciente: ' + (p ? p.name : '—') + '    Objetivo: ' + (w.goal || '—'),
+      'Emitido em ' + dateBR(todayISO()) + '    Profissional: ' + c.professionalName
+    ]);
+    (w.sessions || []).forEach(function (s, si) {
+      doc.ensure(44);
+      doc.text(doc.M, doc.y(), 'Sessão ' + (si + 1) + ': ' + s.name, 14, true, th.accent);
+      doc.gap(20);
+      doc.line(doc.M, doc.y(), doc.M + doc.cw, th.border, 1.4);
+      doc.gap(12);
+      if (!(s.exercises || []).length) {
+        doc.para(doc.M, 'Sem exercícios cadastrados nesta sessão.', 10, false, th.muted, doc.cw);
+        doc.gap(10);
+      }
+      (s.exercises || []).forEach(function (ex, i) {
+        var f = window.EXERCICIOS_MOVEKIT && window.EXERCICIOS_MOVEKIT.find(function (e) { return e.id === (ex.movekitId || ex.delavierId); });
+        var total = parseInt(String(ex.sets || '3'), 10);
+        if (!isFinite(total) || total < 1) total = 3;
+        total = Math.min(total, 12);
+        doc.ensure(76 + total * 19);
+        doc.para(doc.M, (i + 1) + '. ' + (ex.name || (f ? f.name : 'Exercício')), 12.5, true, th.text, doc.cw, 16);
+        if (f && f.musculos) doc.para(doc.M, f.musculos, 9.5, true, th.accent, doc.cw, 13);
+        doc.para(doc.M, (ex.sets || '3') + ' séries × ' + (ex.reps || '10-12') + ' · carga ' + (ex.load || '—') +
+          ' · descanso ' + (ex.descanso || ex.rest || '60-90s') + (f && f.equipamento ? ' · ' + f.equipamento : ''), 10.5, false, th.text, doc.cw, 14);
+        if (ex.notes) doc.para(doc.M, ex.notes, 9.5, false, th.muted, doc.cw, 13);
+        doc.gap(4);
+        var cols = [52, 96, 128, 128, 111];
+        var heads = ['SÉRIE', 'REPS ALVO', 'PESO FEITO', 'REPS FEITAS', 'DESCANSO'];
+        var hx = doc.M, hy = doc.y();
+        doc.rect(doc.M, hy, doc.cw, 20, th.soft, th.border);
+        heads.forEach(function (hd, ci) {
+          doc.text(hx + 8, hy - 5, hd, 8, true, th.text);
+          hx += cols[ci];
+        });
+        doc.gap(20);
+        for (var r = 1; r <= total; r++) {
+          doc.ensure(22);
+          var ry = doc.y();
+          doc.rect(doc.M, ry, doc.cw, 19, null, th.border);
+          var vx = doc.M;
+          [String(r), String(ex.reps || '10-12'), '', '', String(ex.descanso || ex.rest || '60-90s')].forEach(function (v, ci) {
+            if (v) doc.text(vx + 8, ry - 4, v, 9.5, ci === 0, th.text);
+            if (ci > 0) doc.line(vx, ry, vx, th.border, 0.6);
+            vx += cols[ci];
+          });
+          doc.gap(19);
+        }
+        doc.gap(14);
+      });
+    });
+    if (w.notes) {
+      doc.ensure(40);
+      doc.text(doc.M, doc.y(), 'Orientações gerais', 13, true, th.text); doc.gap(20);
+      doc.para(doc.M, w.notes, 10.5, false, th.text, doc.cw);
+      doc.gap(10);
+    }
+    doc.ensure(40);
+    doc.line(doc.M, doc.y(), doc.M + doc.cw, th.border, 1.2); doc.gap(8);
+    doc.para(doc.M, 'Gerado pelo nutriOS — ferramenta de apoio ao profissional. Não substitui avaliação individualizada.', 9, false, th.muted, doc.cw);
+    return { blob: doc.finish(w.name), fileName: pdfFileName('Treino-' + w.name, p), patient: p };
+  }
+  function pdfForKind(kind, id) {
+    if (kind === 'treino') {
+      var w = (state.workouts || []).find(function (x) { return x.id === id; });
+      return w ? workoutPdfBlob(w) : null;
+    }
+    var plan = getPlan(id);
+    return plan ? planPdfBlob(plan) : null;
+  }
+  function downloadPdfFile(file) {
+    var url = URL.createObjectURL(file.blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = file.fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  // Compartilha o ARQUIVO .pdf (folha do sistema → WhatsApp). Sem Web
+  // Share de arquivo, baixa o PDF pra anexar manualmente. Nunca texto.
+  function sharePdfFile(kind, id) {
+    var file;
+    try { file = pdfForKind(kind, id); } catch (e) { file = null; }
+    if (!file) { toast('Não foi possível gerar o PDF. Tenta de novo.', true); return; }
+    var pdfFile = null;
+    try { pdfFile = new File([file.blob], file.fileName, { type: 'application/pdf' }); } catch (e) { pdfFile = null; }
+    var first = file.patient && file.patient.name ? String(file.patient.name).split(' ')[0] : '';
+    var shareData = pdfFile ? {
+      files: [pdfFile],
+      title: file.fileName.replace(/\.pdf$/, ''),
+      text: (first ? 'Oi, ' + first + '! ' : 'Oi! ') + 'Segue seu ' + (kind === 'treino' ? 'plano de treino' : 'plano alimentar') + ' em PDF.'
+    } : null;
+    if (shareData && navigator.share && (!navigator.canShare || navigator.canShare(shareData))) {
+      navigator.share(shareData).then(function () {
+        toast('PDF enviado.');
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return; // ele cancelou a folha
+        downloadPdfFile(file);
+        toast('Compartilhar falhou: PDF baixado. Anexa o arquivo no WhatsApp.', true);
+      });
+      return;
+    }
+    downloadPdfFile(file);
+    toast('PDF baixado: ' + file.fileName + '. Anexa o arquivo no WhatsApp.');
+  }
+
   // Ações da barra do PDF (v90: barra no DOM pai, listeners diretos).
   window.NutriOSPdfActions = {
     close: function () { closePdfOverlay(); },
@@ -4379,15 +4718,12 @@
       var plan = getPlan(id);
       if (plan) openPdfWindow(planPrintHTML(plan), 'dieta', plan.id);
     },
-    print: function () {
-      var frame = pdfOverlayEl && pdfOverlayEl.querySelector('.pdf-overlay-frame');
-      if (!frame || !frame.contentWindow) { toast('PDF ainda carregando. Tenta de novo.', true); return; }
-      try {
-        frame.contentWindow.focus();
-        frame.contentWindow.print();
-      } catch (e) {
-        toast('Não foi possível abrir a impressão neste aparelho.', true);
-      }
+    print: function (kind, id) {
+      var file;
+      try { file = pdfForKind(kind, id); } catch (e) { file = null; }
+      if (!file) { toast('Não foi possível gerar o PDF. Tenta de novo.', true); return; }
+      downloadPdfFile(file);
+      toast('PDF baixado: ' + file.fileName);
     },
     add: function (kind, id) {
       closePdfOverlay();
@@ -4401,19 +4737,7 @@
         else toast('Este plano ainda não tem refeição para acrescentar alimento.', true);
       }
     },
-    whatsapp: function (kind, id) {
-      var patient = null, text = '';
-      if (kind === 'treino') {
-        var w = (state.workouts || []).find(function (x) { return x.id === id; });
-        if (!w) return;
-        patient = getPatient(w.patientId); text = workoutWhatsAppText(w);
-      } else {
-        var plan = getPlan(id);
-        if (!plan) return;
-        patient = getPatient(plan.patientId); text = planWhatsAppText(plan);
-      }
-      openWhatsAppTo(patient, text);
-    }
+    whatsapp: function (kind, id) { sharePdfFile(kind, id); }
   };
   function openExportModal(planId) {
     const plan = getPlan(planId);
@@ -4431,7 +4755,7 @@
       '<div class="card card-flat"><strong>Resumo para WhatsApp</strong><div class="small muted">Texto limpo do plano para copiar ou abrir direto no WhatsApp.</div>' +
       '<div class="doc-preview" style="margin-top:10px">' + esc(txt) + '</div>' +
       '<div class="row" style="margin-top:10px"><button type="button" class="btn btn-secondary" data-act="copy-whatsapp" data-id="' + esc(plan.id) + '">' + icon("copy") + ' Copiar texto</button>' +
-      '<button type="button" class="btn" data-act="open-whatsapp" data-id="' + esc(plan.id) + '">' + icon("check") + ' Abrir no WhatsApp</button></div></div>' +
+      '<button type="button" class="btn" data-act="share-pdf" data-id="' + esc(plan.id) + '">' + icon("check") + ' Abrir no WhatsApp</button></div></div>' +
       '</div>';
     openModal("Exportar e compartilhar", body, '<button type="button" class="btn btn-secondary" data-act="close-modal">Fechar</button>');
   }
@@ -4918,12 +5242,7 @@
       const plan = getPlan(el.dataset.id);
       if (plan) copyText(planWhatsAppText(plan));
     },
-    "open-whatsapp": function (el) {
-      const plan = getPlan(el.dataset.id);
-      if (!plan) return;
-      var waUrl = "https://wa.me/?text=" + encodeURIComponent(planWhatsAppText(plan));
-      if (!window.open(waUrl, "_blank", "noopener,noreferrer")) window.location.href = waUrl;
-    },
+    "share-pdf": function (el) { sharePdfFile('dieta', el.dataset.id); },
     "open-shopping-for": function (el) {
       ui.tab = "mais"; ui.sub = "shopping"; ui.shoppingPlanId = el.dataset.id; render();
     },
