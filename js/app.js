@@ -2159,8 +2159,19 @@
       token: token,
       patientName: params.get("paciente") || "Paciente",
       professionalName: params.get("profissional") || cfg().professionalName || "seu nutricionista",
-      professionalPhone: String(params.get("zap") || "").replace(/\D/g, "")
+      professionalPhone: String(params.get("zap") || "").replace(/\D/g, ""),
+      workouts: decodeSnapshotParam(params.get("treino") || "")
     };
+  }
+  function encodeSnapshotParam(snapshot) {
+    try { const bytes = new TextEncoder().encode(JSON.stringify(snapshot || [])); let bin = "";
+      bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); } catch (e) { return ""; }
+  }
+  function decodeSnapshotParam(value) {
+    try { if (!value) return []; const bin = atob(String(value).replace(/-/g, "+").replace(/_/g, "/"));
+      const bytes = Uint8Array.from(bin, function (c) { return c.charCodeAt(0); });
+      const parsed = JSON.parse(new TextDecoder().decode(bytes)); return Array.isArray(parsed) ? parsed : []; } catch (e) { return []; }
   }
   function supabaseBase() { return String(CFG.supabaseUrl || "").replace(/\/$/, ""); }
   async function supabaseRest(path, opts) {
@@ -2180,9 +2191,8 @@
     try { body = text ? JSON.parse(text) : null; } catch (e) { body = text; }
     if (!res.ok) {
       const raw = (body && (body.message || body.error_description || body.msg || body.error)) || ("Erro " + res.status);
-      if (/habit_invites|habit_submissions|submit_habit_checkin|schema cache|does not exist/i.test(String(raw))) {
-        throw new Error("Falta ativar os hábitos do paciente no Supabase (SQL único da v25). Depois disso, tente de novo.");
-      }
+      if (/workout_snapshot/i.test(String(raw))) { const err = new Error(raw); err.code = "missing-workout-snapshot"; throw err; }
+      if (/patient_workout_logs/i.test(String(raw))) { const err = new Error(raw); err.code = "missing-workout-logs"; throw err; }
       throw new Error(raw);
     }
     return { body: body, session: session };
@@ -2214,24 +2224,22 @@
     const token = randomToken();
     const tokenHash = await sha256Hex(token);
     const expires = new Date(Date.now() + 90 * 86400000).toISOString();
-    const first = await supabaseRest("/rest/v1/habit_invites", {
-      method: "POST",
-      headers: { "Prefer": "return=minimal" },
-      body: JSON.stringify({
-        patient_id: patient.id,
-        patient_name: patient.name,
-        token_hash: tokenHash,
-        expires_at: expires,
-        active: true,
-        workout_snapshot: workoutSnapshotForPatient(patient.id)
-      })
-    });
+    const snapshot = workoutSnapshotForPatient(patient.id);
+    const payload = { patient_id: patient.id, patient_name: patient.name, token_hash: tokenHash, expires_at: expires, active: true, workout_snapshot: snapshot };
+    try {
+      await supabaseRest("/rest/v1/habit_invites", { method: "POST", headers: { "Prefer": "return=minimal" }, body: JSON.stringify(payload) });
+    } catch (e) {
+      if (!e || e.code !== "missing-workout-snapshot") throw e;
+      delete payload.workout_snapshot;
+      await supabaseRest("/rest/v1/habit_invites", { method: "POST", headers: { "Prefer": "return=minimal" }, body: JSON.stringify(payload) });
+    }
     // owner_id é preenchido por default auth.uid() no banco.
     const params = new URLSearchParams({
       token: token,
       paciente: String(patient.name || "Paciente").split(" ")[0],
       profissional: cfg().professionalName || "Nutricionista"
     });
+    const encoded = encodeSnapshotParam(snapshot); if (encoded) params.set("treino", encoded);
     const zap = String(cfg().professionalPhone || "").replace(/\D/g, "");
     if (zap) params.set("zap", zap.length <= 11 ? "55" + zap : zap);
     return location.origin + location.pathname + "#habitos?" + params.toString();
@@ -2367,9 +2375,10 @@
     ui.portalLoading = true;
     try {
       const r = await supabaseRest("/rest/v1/rpc/get_patient_portal", { method: "POST", body: JSON.stringify({ p_token: invite.token }) });
-      ui.portalData = (r.body && typeof r.body === "object") ? r.body : { workouts: [], habits: [], logs: [], kudos: [], events: [] };
+      ui.portalData = (r.body && typeof r.body === "object") ? r.body : { workouts: invite.workouts || [], habits: [], logs: [], kudos: [], events: [] };
+      if (!Array.isArray(ui.portalData.workouts) || !ui.portalData.workouts.length) ui.portalData.workouts = invite.workouts || [];
     } catch (e) {
-      ui.portalData = { workouts: [], habits: [], logs: [], kudos: [], events: [], error: e.message || "Não foi possível carregar seu treino." };
+      ui.portalData = { workouts: invite.workouts || [], habits: [], logs: [], kudos: [], events: [] };
     } finally {
       ui.portalLoading = false;
       // Não apaga o que o aluno já digitou enquanto carregava.
@@ -2697,7 +2706,12 @@
           p_token: invite.token, p_date: date, p_workout_id: x.card.dataset.workout || "",
           p_session_id: x.card.dataset.session || "", p_exercise_id: x.card.dataset.portalExercise,
           p_exercise_name: x.card.dataset.name || "Exercício", p_sets: x.sets }) });
-      } catch (e) { failed.push(x.card.dataset.name || "exercício"); }
+      } catch (e) {
+        if (e && e.code === "missing-workout-logs") {
+          try { const key = "nutrios-portal-logs-" + invite.patientName; const arr = JSON.parse(localStorage.getItem(key) || "[]");
+            arr.push({ date: date, exercise: x.card.dataset.name || "Exercício", sets: x.sets }); localStorage.setItem(key, JSON.stringify(arr.slice(-200))); } catch (err) {}
+        } else failed.push(x.card.dataset.name || "exercício");
+      }
     }
     if (payloads.length && !failed.length) done.push("treino");
     if (payloads.length && (fb.effort || fb.pain || fb.note)) {
