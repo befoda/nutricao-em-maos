@@ -3036,3 +3036,16 @@ html[data-theme="aurora"]:not(:has(>body[data-mode="dark"])) .patient-habits { -
   html body .bottom-nav .nav-item,
   html body .bottom-nav .nav-item span{transition:none!important}
 }
+
+/* nutrios-v101: editor-documento, dias, meta refeicao */
+.plan-days{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.plan-days::-webkit-scrollbar{display:none}
+.plan-day{flex:none;border:1px solid var(--hair);background:var(--surface);color:var(--text);border-radius:999px;padding:8px 13px;font:inherit;font-size:13px;cursor:pointer}
+.plan-day.active{background:var(--ac);color:var(--on-ac,#fff);border-color:transparent;font-weight:700}
+.doc-editor-card textarea{width:100%;box-sizing:border-box;margin-top:10px;border:1px solid var(--hair);border-radius:12px;background:var(--surface);color:var(--text);padding:12px;font:14px/1.55 ui-monospace,Menlo,monospace;resize:vertical}
+.meal-goal-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:7px 0;border-top:1px solid var(--hair)}
+.meal-goal-row .meal-goal-bar{grid-column:1/-1}
+.meal-goal-bar{height:6px;border-radius:99px;background:var(--hair);overflow:hidden}
+.meal-goal-bar i{display:block;height:100%;background:var(--ac);border-radius:99px;transition:width .3s}
+.meal-goal-edit{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.meal-goal-edit input{width:76px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
