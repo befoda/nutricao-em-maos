@@ -2857,3 +2857,52 @@ body.pdf-open #modal-root {
   z-index: 1 !important;
   min-height: 0 !important;
 }
+
+/* v97: contraste da página da paciente em todos os temas, claro e escuro.
+   Fundo e texto sempre do mesmo par de tokens: nada de branco fixo com
+   --mist (que vira branco nos temas escuros) — era o branco-sobre-branco
+   dos botões 1–5 do check-in. */
+.patient-habits .habit-scale-opt,
+.patient-habits .habit-trained,
+.patient-habits .portal-chip,
+.patient-habits .portal-choice span {
+  background: var(--input-bg) !important;
+  color: var(--mist) !important;
+  box-shadow: inset 0 0 0 1px var(--hair) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.patient-habits .habit-scale-num { display: block; color: var(--mist) !important; text-align: center; }
+.patient-habits .habit-scale-lab { display: block; color: var(--mist) !important; text-align: center; }
+.patient-habits .habit-scale-opt:has(input:checked),
+.patient-habits .habit-trained:has(input:checked),
+.patient-habits .portal-chip.on,
+.patient-habits .portal-choice:has(input:checked) span {
+  background: var(--ac) !important;
+  color: var(--on-ac) !important;
+}
+.patient-habits .habit-scale-opt:has(input:checked) .habit-scale-num,
+.patient-habits .habit-scale-opt:has(input:checked) .habit-scale-lab,
+.patient-habits .habit-trained:has(input:checked) .habit-trained-txt,
+.patient-habits .habit-trained:has(input:checked) .habit-trained-txt small {
+  color: var(--on-ac) !important;
+}
+.patient-habits .habit-trained-txt { color: var(--mist) !important; }
+.patient-habits .habit-trained-txt small { color: var(--mist) !important; }
+.patient-habits .habit-q-label { color: var(--mist) !important; }
+.patient-habits .habit-q-hint,
+.patient-habits .portal-choice-label,
+.patient-habits .portal-date summary,
+.patient-habits .portal-reminder label { color: var(--mist) !important; }
+.patient-habits input:not([type="radio"]):not([type="checkbox"]),
+.patient-habits textarea,
+.patient-habits select {
+  background: var(--input-bg) !important;
+  color: var(--mist) !important;
+}
+.patient-habits input::placeholder,
+.patient-habits textarea::placeholder { color: var(--mist) !important; opacity: 1; }
+/* v97 auditoria: acento claro com texto branco ficava <4.5 nesses temas */
+html[data-theme="pulsetrack"]:not(:has(>body[data-mode="dark"])) .patient-habits { --on-ac: #14240a; }
+html[data-theme="fusion"]:not(:has(>body[data-mode="dark"])) .patient-habits { --on-ac: #1c0d02; }
+html[data-theme="aurora"]:not(:has(>body[data-mode="dark"])) .patient-habits { --on-ac: #160b33; }
