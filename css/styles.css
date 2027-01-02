@@ -2984,3 +2984,55 @@ html[data-theme="aurora"]:not(:has(>body[data-mode="dark"])) .patient-habits { -
   html body .bottom-nav .nav-item[aria-current="page"] span{font-weight:700!important}
   html body .bottom-nav .nav-item:active{transform:scale(.97)!important;box-shadow:none!important}
 }
+
+/* nutrios-v100: pilula C — ilha expansivel.
+   Inativas mostram so o icone; a ativa abre em pilula com o nome. */
+@media (max-width:900px){
+  html[data-theme] body .bottom-nav,
+  html[data-mode] body .bottom-nav{
+    left:50%!important;right:auto!important;top:auto!important;
+    bottom:calc(env(safe-area-inset-bottom,0px) + 10px)!important;
+    transform:translateX(-50%)!important;
+    width:min(430px,calc(100vw - 20px))!important;max-width:430px!important;
+    height:62px!important;min-height:62px!important;margin:0!important;
+    padding:6px!important;display:flex!important;align-items:stretch!important;gap:4px!important;
+    background:var(--nav-bg,#ffffff)!important;background-image:none!important;
+    border:1px solid var(--hair,rgba(127,127,127,.3))!important;border-radius:999px!important;
+    box-shadow:0 14px 34px rgba(0,0,0,.22)!important;
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  }
+  html body .bottom-nav .nav-indicator{display:none!important}
+  html body .bottom-nav .nav-item{
+    flex:0 0 46px!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;
+    margin:0!important;padding:0 10px!important;
+    display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:0!important;
+    background:transparent!important;background-image:none!important;
+    border:0!important;border-radius:999px!important;box-shadow:none!important;
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+    color:var(--dim,#5a5a5a)!important;font-size:.82rem!important;font-weight:600!important;line-height:1!important;
+    overflow:hidden!important;white-space:nowrap!important;
+    transition:flex-basis .38s cubic-bezier(.22,1.25,.36,1),background-color .25s ease,color .25s ease,transform .16s ease!important;
+  }
+  html body .bottom-nav .nav-item::before,
+  html body .bottom-nav .nav-item::after{content:none!important;display:none!important;background:none!important;box-shadow:none!important}
+  html body .bottom-nav .nav-item svg{width:22px!important;height:22px!important;flex:none!important;filter:none!important;animation:none!important}
+  html body .bottom-nav .nav-item span{
+    max-width:0!important;margin-left:0!important;opacity:0!important;overflow:hidden!important;
+    white-space:nowrap!important;text-overflow:ellipsis!important;
+    transition:max-width .38s cubic-bezier(.22,1.25,.36,1),opacity .2s ease,margin-left .38s cubic-bezier(.22,1.25,.36,1)!important;
+  }
+  html body .bottom-nav .nav-item[aria-current="page"]{
+    flex:1 1 112px!important;max-width:138px!important;
+    background:var(--ac,#111111)!important;background-image:none!important;
+    color:var(--on-ac,#ffffff)!important;box-shadow:0 8px 20px rgba(var(--rgb,17,17,17),.30)!important;
+  }
+  html body .bottom-nav .nav-item[aria-current="page"] span{
+    max-width:92px!important;margin-left:7px!important;opacity:1!important;font-weight:700!important;
+  }
+  html body .bottom-nav .nav-item:focus-visible{outline:2px solid var(--ac,#111111)!important;outline-offset:-2px!important}
+  html body .bottom-nav .nav-item:active{transform:scale(.96)!important;box-shadow:none!important}
+}
+@media (max-width:900px) and (prefers-reduced-motion:reduce){
+  html body .bottom-nav .nav-item,
+  html body .bottom-nav .nav-item span{transition:none!important}
+}
