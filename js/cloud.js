@@ -42,16 +42,36 @@
     if (!res.ok) throw errFrom(body, res.status);
     return body;
   }
-  async function refreshSession() {
+  var refreshPromise = null;
+  // v102: single-flight. Pull+push simultaneos com token vencido usavam o
+  // mesmo refresh_token duas vezes; a rotacao do Supabase derrubava a sessao
+  // em silencio e o aparelho parava de sincronizar sem avisar.
+  function refreshSession() {
+    if (refreshPromise) return refreshPromise;
+    refreshPromise = refreshSessionInner().finally(function () { refreshPromise = null; });
+    return refreshPromise;
+  }
+  async function refreshSessionInner() {
     var s = getSession();
     if (!s || !s.refresh_token) return null;
-    var res = await fetch(URL + "/auth/v1/token?grant_type=refresh_token", {
-      method: "POST",
-      headers: { "apikey": KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: s.refresh_token })
-    });
-    var body = await readBody(res);
-    if (!res.ok || !body || !body.access_token) { setSession(null); return null; }
+    var res, body;
+    try {
+      res = await fetch(URL + "/auth/v1/token?grant_type=refresh_token", {
+        method: "POST",
+        headers: { "apikey": KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: s.refresh_token })
+      });
+      body = await readBody(res);
+    } catch (e) {
+      // Rede caiu: mantem a sessao para tentar de novo, nao desloga.
+      throw new Error("Sem conexao para renovar a sessao. Tentando de novo automaticamente.");
+    }
+    if (!res.ok || !body || !body.access_token) {
+      // So apaga a sessao se o servidor recusou o refresh de verdade;
+      // erro 5xx/transitorio mantem a sessao e vira erro visivel+retry.
+      if (res.status === 400 || res.status === 401 || res.status === 403) { setSession(null); return null; }
+      throw errFrom(body, res.status, "Falha ao renovar a sessao.");
+    }
     var next = {
       access_token: body.access_token,
       refresh_token: body.refresh_token || s.refresh_token,
@@ -61,8 +81,8 @@
     setSession(next);
     return next;
   }
-  async function ensureSession() {
-    if (token()) return getSession();
+  async function ensureSession(force) {
+    if (!force && token()) return getSession();
     return await refreshSession();
   }
   function saveAuthBody(body) {
@@ -114,7 +134,7 @@
     if (prefer) h["Prefer"] = prefer;
     return h;
   }
-  async function pullState() {
+  async function pullStateOnce() {
     var s = await ensureSession();
     if (!s || !s.user) return null;
     var res = await fetch(
@@ -132,7 +152,7 @@
   // linha em nutri_states, o PostgREST responde 204 (sucesso) afetando
   // 0 linhas, então o POST de criação nunca rodava e nada era salvo na
   // nuvem — o app mostrava "Sincronizado" sem ter sincronizado.
-  async function pushState(state) {
+  async function pushStateOnce(state) {
     var s = await ensureSession();
     if (!s || !s.user) return false;
     var uid = s.user.id;
@@ -143,10 +163,14 @@
     };
 
     // 1) Upsert atômico por user_id (cria ou atualiza numa chamada só).
+    var payloadText = JSON.stringify(payload);
     var res = await fetch(URL + "/rest/v1/nutri_states?on_conflict=user_id", {
       method: "POST",
       headers: authHeaders(s, "resolution=merge-duplicates,return=representation"),
-      body: JSON.stringify(payload)
+      body: payloadText,
+      // keepalive: fechar o app logo apos salvar nao mata o envio
+      // (limite do navegador ~64KB; acima disso, envio normal).
+      keepalive: payloadText.length < 60000
     });
     var body = await readBody(res);
     if (res.ok) {
@@ -195,6 +219,21 @@
     }
     throw errFrom(body, res.status, "Não foi possível salvar na nuvem (criar).");
   }
+
+  // v102: token recusado (401/403) renova a sessao e tenta 1 vez mais,
+  // em vez de ficar em erro para sempre com sessao aparentemente ativa.
+  async function withAuthRetry(fn) {
+    try { return await fn(); }
+    catch (e) {
+      if (e && (e.status === 401 || e.status === 403)) {
+        var s = await ensureSession(true);
+        if (s && s.user) return await fn();
+      }
+      throw e;
+    }
+  }
+  function pullState() { return withAuthRetry(pullStateOnce); }
+  function pushState(state) { return withAuthRetry(function () { return pushStateOnce(state); }); }
 
   async function testConnection() {
     var results = [];

@@ -360,6 +360,9 @@
     rebuildFoodMap();
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch (e) { toast("Não foi possível salvar neste navegador: " + e.message, true); }
+    // v102: pendencia persistida. Fechar o app antes do push nao perde o
+    // envio: na proxima abertura/volta de foco ela e empurrada.
+    try { localStorage.setItem(STORAGE_KEY + "_cloud_dirty", new Date().toISOString()); } catch (e) {}
     scheduleCloudPush();
   }
 
@@ -392,14 +395,58 @@
     Object.keys(state.tombstones).forEach(function (id) { if (!(Date.parse(state.tombstones[id]) >= cut)) delete state.tombstones[id]; });
   }
   let cloudTimer = null;
-  let cloudSyncing = false;
-  let cloudDirty = false;
+  let cloudRetryTimer = null;
+  let cloudRetryCount = 0;
+  let cloudChain = Promise.resolve();
   let syncPromise = null;
+  function cloudDirtyAt() { try { return localStorage.getItem(STORAGE_KEY + "_cloud_dirty") || ""; } catch (e) { return ""; } }
+  function clearCloudDirtyIfUnchanged(stamp) {
+    try { if (cloudDirtyAt() === stamp) localStorage.removeItem(STORAGE_KEY + "_cloud_dirty"); } catch (e) {}
+  }
+  // v102: fila unica. Push e pull nunca rodam ao mesmo tempo (antes os dois
+  // baixavam-mesclavam-empurravam em paralelo e um sobrescrevia o outro).
+  function enqueueCloud(fn) {
+    const run = cloudChain.then(fn, fn);
+    cloudChain = run.catch(function () {});
+    return run;
+  }
+  function scheduleCloudRetry() {
+    clearTimeout(cloudRetryTimer);
+    const waits = [5000, 15000, 30000, 60000];
+    const wait = waits[Math.min(cloudRetryCount, waits.length - 1)];
+    cloudRetryCount++;
+    cloudRetryTimer = setTimeout(function () { syncFromCloud({ silent: true }); }, wait);
+  }
+  function isSampleOnlyState(st) {
+    const ps = (st && st.patients) || [];
+    return ps.length > 0 && ps.every(function (x) { return /@exemplo\.invalid$/.test(String(x.email || "")); });
+  }
   function cloudStatus() { return window.__cloudStatus || { mode: "local" }; }
   function setCloudStatus(patch) {
     window.__cloudStatus = Object.assign({ mode: "local", lastSync: "", error: "" }, window.__cloudStatus || {}, patch || {});
     const el = document.getElementById("cloud-status");
     if (el) el.innerHTML = cloudStatusHTML();
+    updateCloudPill();
+  }
+  // v102: aviso visivel fora dos Ajustes. Conta desconectada ou erro de sync
+  // nao pode ficar escondido: era assim que paciente "sumia" entre aparelhos.
+  function updateCloudPill() {
+    if (!document.body) return;
+    const st = window.__cloudStatus || { mode: "local" };
+    let pill = document.getElementById("cloud-pill");
+    const show = st.mode === "error" || st.mode === "signedout";
+    if (!show) { if (pill) pill.remove(); return; }
+    if (!pill) {
+      pill = document.createElement("button");
+      pill.id = "cloud-pill";
+      pill.type = "button";
+      pill.setAttribute("style", "position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);z-index:2147483001;max-width:92vw;padding:8px 14px;border-radius:999px;border:1px solid rgba(0,0,0,.25);background:#b3202f;color:#fff;font:600 13px/1.3 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3);cursor:pointer");
+      pill.addEventListener("click", function () { ui.tab = "mais"; ui.sub = "settings"; render(); });
+      document.body.appendChild(pill);
+    }
+    pill.textContent = st.mode === "signedout"
+      ? "Conta desconectada — dados só neste aparelho. Toque para entrar."
+      : "Sem sincronizar — toque para ver o erro e tentar de novo.";
   }
   function cloudStatusHTML() {
     const st = window.__cloudStatus || { mode: "local" };
@@ -410,6 +457,24 @@
     return '<span class="badge">Somente neste aparelho</span>';
   }
 
+  // v102: sync em segundo plano nao pode apagar o que ele esta digitando.
+  let cloudRenderPending = false;
+  function renderFromCloud() {
+    const a = document.activeElement;
+    const typing = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || "");
+    if (typing || ui.modalStack.length) { cloudRenderPending = true; return; }
+    render();
+  }
+  document.addEventListener("focusout", function () {
+    if (cloudRenderPending && !ui.modalStack.length) {
+      setTimeout(function () {
+        const a = document.activeElement;
+        if (cloudRenderPending && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || ""))) {
+          cloudRenderPending = false; render();
+        }
+      }, 50);
+    }
+  });
   // v69: merge por entidade. Estado inteiro LWW fazia treino sumir quando
   // outro aparelho (mais novo no relogio, mais velho no dado) empurrava por cima.
   function entityTime(x){return Date.parse((x&&(x.updatedAt||x.updated_at||x.createdAt||x.created_at||x.date))||"")||0}
@@ -432,33 +497,37 @@
   }
   function scheduleCloudPush() {
     const cloud = window.NutriCloud;
-    if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn()) return;
+    if (!cloud || !cloud.hasConfig()) return;
+    if (!cloud.isLoggedIn()) { setCloudStatus({ mode: "signedout", error: "" }); return; }
     clearTimeout(cloudTimer);
-    cloudTimer = setTimeout(function () { pushToCloud(); }, 900);
+    cloudTimer = setTimeout(function () { pushToCloud(); }, 400);
   }
-  async function pushToCloud() {
+  function pushToCloud() { return enqueueCloud(pushToCloudInner); }
+  async function pushToCloudInner() {
     const cloud = window.NutriCloud;
-    if (!cloud || !cloud.hasConfig() || !cloud.isLoggedIn()) return;
-    if (cloudSyncing) { cloudDirty = true; return; }
-    cloudSyncing = true;
+    if (!cloud || !cloud.hasConfig()) return;
+    if (!cloud.isLoggedIn()) { setCloudStatus({ mode: "signedout", error: "" }); return; }
+    const dirtyStamp = cloudDirtyAt();
     setCloudStatus({ mode: "syncing", error: "" });
     try {
       const remote=await cloud.pullState(); // v73: erro aqui aborta; antes empurrava local por cima
-      if(remote&&remote.state){const merged=mergeStates(state,normalizeState(remote.state));if(JSON.stringify(merged)!==JSON.stringify(state)){state=merged;try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}catch(e){} if(!ui.modalStack.length)render();}}
+      if(remote&&remote.state){const merged=mergeStates(state,normalizeState(remote.state));if(JSON.stringify(merged)!==JSON.stringify(state)){state=merged;try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}catch(e){} if(!ui.modalStack.length)renderFromCloud();}}
       const ok=await cloud.pushState(state);
       if(!ok)throw new Error("Sessao expirada ou conta desconectada neste aparelho. Entre de novo em Ajustes.");
+      clearCloudDirtyIfUnchanged(dirtyStamp);
+      cloudRetryCount = 0;
       const t = new Date();
       setCloudStatus({ mode: "online", lastSync: String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"), error: "" });
+      if (cloudDirtyAt()) scheduleCloudPush();
     } catch (e) {
       setCloudStatus({ mode: "error", error: e.message || "Falha ao sincronizar." });
-    } finally {
-      cloudSyncing = false;
-      if (cloudDirty) { cloudDirty = false; scheduleCloudPush(); }
+      scheduleCloudRetry();
     }
   }
-  async function syncFromCloud(opts) {
+  function syncFromCloud(opts) {
     if (syncPromise) return syncPromise;
-    syncPromise = syncFromCloudInner(opts).finally(function () { syncPromise = null; });
+    syncPromise = enqueueCloud(function () { return syncFromCloudInner(opts); })
+      .finally(function () { syncPromise = null; });
     return syncPromise;
   }
   async function syncFromCloudInner(opts) {
@@ -469,29 +538,55 @@
       if (opts.toast) toast("Conta desconectada neste aparelho. Entre em Ajustes → Conta e sincronização para sincronizar.", true);
       return;
     }
-    setCloudStatus({ mode: "syncing", error: "" });
+    if (!opts.silent) setCloudStatus({ mode: "syncing", error: "" });
+    const dirtyStamp = cloudDirtyAt();
     try {
       const remote = await cloud.pullState();
+      const uidNow = cloud.user() && cloud.user().id;
+      let ownerBefore = "";
+      try { ownerBefore = localStorage.getItem(STORAGE_KEY + "_cloud_owner") || ""; } catch (e) {}
+      const accountSwitched = !!(ownerBefore && uidNow && ownerBefore !== uidNow);
+      const beforeJSON = JSON.stringify(state);
       if (remote && remote.state) {
         const remoteState = normalizeState(remote.state);
         if (remoteState) {
           snapshotState("antes-de-sincronizar");
-          const localHasData=(state.patients||[]).length||(state.workouts||[]).length;
-          state=(loadFellBack||!localHasData)?remoteState:mergeStates(state,remoteState);
+          const localHasData=((state.patients||[]).length||(state.workouts||[]).length) && !isSampleOnlyState(state);
+          // Troca de conta no mesmo aparelho: dado da conta anterior nao
+          // mescla na nova. Exemplo ficticio tambem nao polui a conta real.
+          state=(loadFellBack||!localHasData||accountSwitched)?remoteState:mergeStates(state,remoteState);
           loadFellBack=false; loadFailedRaw=null;
           try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}catch(e){}
-          if(!ui.modalStack.length)render(); else toast("Dados atualizados da nuvem. Feche esta janela para ver.");
-          const ok=await cloud.pushState(state); if(!ok)throw new Error("Sessao expirada ou conta desconectada neste aparelho. Entre de novo em Ajustes.");
+          if (JSON.stringify(state) !== beforeJSON) {
+            if(!ui.modalStack.length)renderFromCloud();
+            else if (!opts.silent) toast("Dados atualizados da nuvem. Feche esta janela para ver.");
+          }
+          // So empurra se algo mudou ou ha pendencia local: empurrar a cada
+          // busca periodica criava corrida com o outro aparelho e gasto a toa.
+          if (JSON.stringify(state) !== JSON.stringify(remoteState) || dirtyStamp) {
+            const ok=await cloud.pushState(state); if(!ok)throw new Error("Sessao expirada ou conta desconectada neste aparelho. Entre de novo em Ajustes.");
+          }
         }
       } else if (!loadFellBack) {
+        if (accountSwitched) {
+          snapshotState("antes-de-trocar-de-conta");
+          state = normalizeState({ patients: [] }) || state;
+          try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}catch(e){}
+          if(!ui.modalStack.length)render();
+        }
         const ok=await cloud.pushState(state); if(!ok)throw new Error("Sessao expirada ou conta desconectada neste aparelho. Entre de novo em Ajustes.");
       }
+      if (uidNow) { try { localStorage.setItem(STORAGE_KEY + "_cloud_owner", uidNow); } catch (e) {} }
+      clearCloudDirtyIfUnchanged(dirtyStamp);
+      cloudRetryCount = 0;
       const t = new Date();
       setCloudStatus({ mode: "online", lastSync: String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"), error: "" });
       if (opts.toast) toast("Conta conectada. Seus dados vão sincronizar.");
+      if (cloudDirtyAt()) scheduleCloudPush();
     } catch (e) {
       setCloudStatus({ mode: "error", error: e.message || "Falha ao sincronizar." });
       if (opts.toast) toast("Entrou, mas não deu para sincronizar: " + (e.message || "erro"), true);
+      scheduleCloudRetry();
     }
   }
   function applyTheme() {
@@ -6959,13 +7054,29 @@
       setCloudStatus({ mode: "signedout" });
     }
     document.addEventListener("visibilitychange", function () {
-      if (!patientInvite && !document.hidden && window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud();
+      if (patientInvite || !window.NutriCloud) return;
+      if (!document.hidden && window.NutriCloud.isLoggedIn()) syncFromCloud({ silent: true });
+      if (document.hidden && cloudDirtyAt() && window.NutriCloud.isLoggedIn()) { clearTimeout(cloudTimer); pushToCloud(); }
     });
     if (typeof window.addEventListener === "function") {
       window.addEventListener("online", function () {
-        if (!patientInvite && window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud();
+        if (!patientInvite && window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud({ silent: true });
+      });
+      window.addEventListener("focus", function () {
+        if (!patientInvite && window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud({ silent: true });
+      });
+      window.addEventListener("pageshow", function () {
+        if (!patientInvite && window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud({ silent: true });
+      });
+      window.addEventListener("pagehide", function () {
+        if (!patientInvite && cloudDirtyAt() && window.NutriCloud && window.NutriCloud.isLoggedIn()) { clearTimeout(cloudTimer); pushToCloud(); }
       });
     }
+    // v102: tablet aberto em primeiro plano nunca buscava de novo; paciente
+    // criado no celular so aparecia reabrindo o app. Agora busca a cada 20s.
+    setInterval(function () {
+      if (!patientInvite && !document.hidden && window.NutriCloud && window.NutriCloud.isLoggedIn()) syncFromCloud({ silent: true });
+    }, 20000);
     document.addEventListener("click", function (e) {
       if (e.target.matches && e.target.matches("[data-backdrop]")) { closeModal(e.target); return; }
       const el = e.target.closest("[data-act]");
