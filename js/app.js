@@ -2153,10 +2153,11 @@
     if (!hash.startsWith("#habitos")) return null;
     const q = hash.indexOf("?");
     const params = new URLSearchParams(q >= 0 ? hash.slice(q + 1) : "");
-    const token = params.get("token") || "";
+    const token = params.get("t") || params.get("token") || "";
     if (!token) return null;
     return {
       token: token,
+      code: params.get("c") || "",
       patientName: params.get("paciente") || "Paciente",
       professionalName: params.get("profissional") || cfg().professionalName || "seu nutricionista",
       professionalPhone: String(params.get("zap") || "").replace(/\D/g, ""),
@@ -2197,8 +2198,8 @@
     }
     return { body: body, session: session };
   }
-  function randomToken() {
-    const bytes = new Uint8Array(32);
+  function randomToken(size) {
+    const bytes = new Uint8Array(size || 24);
     crypto.getRandomValues(bytes);
     let bin = "";
     bytes.forEach(function (b) { bin += String.fromCharCode(b); });
@@ -2221,28 +2222,51 @@
     });
   }
   async function createHabitInvite(patient) {
-    const token = randomToken();
+    const token = randomToken(24); // 32 caracteres: mínimo aceito pelas funções
     const tokenHash = await sha256Hex(token);
     const expires = new Date(Date.now() + 90 * 86400000).toISOString();
     const snapshot = workoutSnapshotForPatient(patient.id);
     const payload = { patient_id: patient.id, patient_name: patient.name, token_hash: tokenHash, expires_at: expires, active: true, workout_snapshot: snapshot };
+    let created;
     try {
-      await supabaseRest("/rest/v1/habit_invites", { method: "POST", headers: { "Prefer": "return=minimal" }, body: JSON.stringify(payload) });
+      created = await supabaseRest("/rest/v1/habit_invites", { method: "POST", headers: { "Prefer": "return=minimal" }, body: JSON.stringify(payload) });
     } catch (e) {
       if (!e || e.code !== "missing-workout-snapshot") throw e;
       delete payload.workout_snapshot;
-      await supabaseRest("/rest/v1/habit_invites", { method: "POST", headers: { "Prefer": "return=minimal" }, body: JSON.stringify(payload) });
+      created = await supabaseRest("/rest/v1/habit_invites", { method: "POST", headers: { "Prefer": "return=minimal" }, body: JSON.stringify(payload) });
     }
-    // owner_id é preenchido por default auth.uid() no banco.
-    const params = new URLSearchParams({
-      token: token,
-      paciente: String(patient.name || "Paciente").split(" ")[0],
-      profissional: cfg().professionalName || "Nutricionista"
-    });
-    const encoded = encodeSnapshotParam(snapshot); if (encoded) params.set("treino", encoded);
+    // Snapshot fica no servidor, atrás de código curto — nunca na URL.
+    // nutri_aluno_portal(codigo) devolve o evento com o treino; o link
+    // carrega só token (hábitos) + código (treino/nomes).
+    const code = randomToken(12);
+    const ownerId = created && created.session && created.session.user && created.session.user.id;
+    const aluno = await supabaseRest("/rest/v1/nutri_alunos", { method: "POST", headers: { "Prefer": "return=representation" },
+      body: JSON.stringify({ nutri_id: ownerId, nome: String(patient.name || "Paciente").slice(0, 80), codigo: code, ativo: true }) });
+    const alunoId = aluno.body && aluno.body[0] && aluno.body[0].id;
+    if (!alunoId) throw new Error("Não consegui guardar o treino no servidor. Tente gerar o link de novo.");
     const zap = String(cfg().professionalPhone || "").replace(/\D/g, "");
-    if (zap) params.set("zap", zap.length <= 11 ? "55" + zap : zap);
-    return location.origin + location.pathname + "#habitos?" + params.toString();
+    await supabaseRest("/rest/v1/nutri_aluno_eventos", { method: "POST", headers: { "Prefer": "return=minimal" },
+      body: JSON.stringify({ aluno_id: alunoId, nutri_id: ownerId, tipo: "workout_snapshot", titulo: "Treino do portal", pontos: 0,
+        dedupe_key: "portal-" + code,
+        meta: { patientId: patient.id, workouts: snapshot,
+          patientName: String(patient.name || "Paciente").split(" ")[0],
+          professionalName: cfg().professionalName || "Nutricionista",
+          professionalPhone: zap ? (zap.length <= 11 ? "55" + zap : zap) : "" } }) });
+    return location.origin + location.pathname + "#habitos?t=" + token + "&c=" + code;
+  }
+  async function loadSnapshotByCode(invite) {
+    if (!invite.code) return;
+    const res = await fetch(supabaseBase() + "/rest/v1/rpc/nutri_aluno_portal", { method: "POST",
+      headers: { "apikey": CFG.supabaseAnonKey || "", "Authorization": "Bearer " + (CFG.supabaseAnonKey || ""), "Content-Type": "application/json" },
+      body: JSON.stringify({ p_codigo: invite.code }) });
+    if (!res.ok) return;
+    const body = await res.json().catch(function () { return null; });
+    const ev = body && Array.isArray(body.eventos) && body.eventos.find(function (e) { return e && e.tipo === "workout_snapshot" && e.meta; });
+    if (!ev) return;
+    if (Array.isArray(ev.meta.workouts)) invite.workouts = ev.meta.workouts;
+    if (ev.meta.patientName) invite.patientName = ev.meta.patientName;
+    if (ev.meta.professionalName) invite.professionalName = ev.meta.professionalName;
+    if (ev.meta.professionalPhone) invite.professionalPhone = String(ev.meta.professionalPhone).replace(/\D/g, "");
   }
   function openHabitShare(patientId) {
     const p = getPatient(patientId) || state.patients[0];
@@ -2374,6 +2398,7 @@
     if (ui.portalLoading || ui.portalData) return;
     ui.portalLoading = true;
     try {
+      try { await loadSnapshotByCode(invite); } catch (e) {}
       const r = await supabaseRest("/rest/v1/rpc/get_patient_portal", { method: "POST", body: JSON.stringify({ p_token: invite.token }) });
       ui.portalData = (r.body && typeof r.body === "object") ? r.body : { workouts: invite.workouts || [], habits: [], logs: [], kudos: [], events: [] };
       if (!Array.isArray(ui.portalData.workouts) || !ui.portalData.workouts.length) ui.portalData.workouts = invite.workouts || [];
@@ -2656,7 +2681,7 @@
     document.getElementById("bottomnav").innerHTML = "";
     document.getElementById("view").innerHTML = patientHabitHTML(invite);
     portalRefreshProgress();
-    if (window.NutriCloud && window.NutriCloud.isLoggedIn() && !ui.portalData && !ui.portalLoading) loadPatientPortal(invite);
+    if (!ui.portalData && !ui.portalLoading && (invite.code || (window.NutriCloud && window.NutriCloud.isLoggedIn()))) loadPatientPortal(invite);
   }
   async function portalSubmitEvent(invite, kind, date, effort, pain, note) {
     await supabaseRest("/rest/v1/rpc/submit_day_event", { method: "POST", body: JSON.stringify({
@@ -5678,6 +5703,7 @@
           await supabaseRest("/rest/v1/habit_invites?patient_id=eq." + encodeURIComponent(p.id), {
             method: "PATCH", headers: { "Prefer": "return=minimal" }, body: JSON.stringify({ active: false })
           });
+          try { await supabaseRest("/rest/v1/nutri_aluno_eventos?tipo=eq.workout_snapshot&meta->>patientId=eq." + encodeURIComponent(p.id), { method: "DELETE", headers: { "Prefer": "return=minimal" } }); } catch (e) {}
           closeModal(); toast("Links revogados.");
         } catch (e) { toast(e.message || "Não foi possível revogar.", true); }
       }, { danger: true, okLabel: "Revogar" });
