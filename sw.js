@@ -1,5 +1,5 @@
-const CACHE = "nutrios-v92";
-const VERSION = "nutrios-v92";
+const CACHE = "nutrios-v93";
+const VERSION = "nutrios-v93";
 const ASSETS = [
   "./",
   "./index.html",
@@ -25,25 +25,38 @@ const ASSETS = [
   "./assets/sky-light.webp"
 ];
 
+self.addEventListener("message", function (event) {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
 self.addEventListener("install", function (event) {
-  event.waitUntil(
-    caches.open(CACHE)
-      .then(function (cache) {
-        return Promise.allSettled(ASSETS.map(function (a) { return cache.add(a); }));
-      })
-      .then(function () { return self.skipWaiting(); })
-  );
+  // v93: não deixar imagem/fonte lenta segurar a versão nova no "waiting".
+  // skipWaiting já; precache com teto de tempo e sempre furando HTTP cache.
+  var precache = caches.open(CACHE).then(function (cache) {
+    return Promise.allSettled(ASSETS.map(function (a) {
+      return cache.add(new Request(a, { cache: "reload" }));
+    }));
+  });
+  var teto = new Promise(function (resolve) { setTimeout(resolve, 2500); });
+  event.waitUntil(Promise.race([precache, teto]).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener("activate", function (event) {
-  event.waitUntil(
-    caches.keys()
-      .then(function (keys) {
-        return Promise.all(keys.filter(function (key) { return key !== CACHE && key.indexOf("nutrios-") === 0; })
-          .map(function (key) { return caches.delete(key); }));
-      })
-      .then(function () { return self.clients.claim(); })
-  );
+  // claim em paralelo com a limpeza: a página aberta passa a ser controlada
+  // pela versão nova na hora (controllerchange), sem esperar apagar cache.
+  event.waitUntil(Promise.all([
+    self.clients.claim(),
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.filter(function (key) { return key !== CACHE && key.indexOf("nutrios-") === 0; })
+        .map(function (key) { return caches.delete(key); }));
+    })
+  ]).then(function () {
+    return self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  }).then(function (clients) {
+    clients.forEach(function (client) {
+      client.postMessage({ type: "NUTRIOS_SW_ACTIVATED", version: VERSION });
+    });
+  }));
 });
 
 function isCodeRequest(request, url) {
@@ -60,7 +73,7 @@ self.addEventListener("fetch", function (event) { if (event.request.method !== '
   if (isCodeRequest(event.request, url)) {
     // Código nunca fica preso numa versão antiga quando há rede.
     event.respondWith(
-      fetch(event.request, { cache: "no-cache" }).then(function (response) {
+      fetch(event.request, { cache: "no-store" }).then(function (response) {
         if (response && response.ok) {
           const copy = response.clone();
           caches.open(CACHE).then(function (cache) { cache.put(event.request, copy); });
