@@ -4231,6 +4231,9 @@
     document.body.appendChild(wrap);
     pdfOverlayEl = wrap;
     document.documentElement.style.overflow = 'hidden';
+    // v94: prepara o PDF real (com desenhos) enquanto ele olha a prévia,
+    // pra o clique em WhatsApp compartilhar na hora, sem perder o gesto.
+    if (kind && id) { try { preparePdfFile(kind, id); } catch (e) {} }
     return true;
   }
 
@@ -4315,10 +4318,18 @@
     total = Math.min(total, 12);
     var rows = '';
     for (var i = 1; i <= total; i++) {
-      rows += '<tr><td class="set-n">' + i + '</td><td>' + esc(ex.reps || '10-12') + '</td>' +
-        '<td class="write"></td><td class="write"></td><td>' + esc(ex.descanso || ex.rest || '60-90s') + '</td></tr>';
+      rows += '<tr><td class="set-n">' + i + '</td><td>' + esc(ex.reps || '10-12') + '</td>';
+      for (var wk = 0; wk < 4; wk++) rows += '<td class="write"></td><td class="write"></td>';
+      rows += '</tr>';
     }
-    return '<table class="series-table"><thead><tr><th>Série</th><th>Reps alvo</th><th>Peso feito</th><th>Reps feitas</th><th>Descanso</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    var weekHeads = '', subHeads = '';
+    for (var w = 1; w <= 4; w++) {
+      weekHeads += '<th colspan="2" class="week-head">Semana ' + w + '</th>';
+      subHeads += '<th>Peso</th><th>Reps</th>';
+    }
+    return '<div class="month-note"><strong>Registro de 1 mês:</strong> anote peso e reps de cada série nas semanas 1, 2, 3 e 4.</div>' +
+      '<table class="series-table month-table"><thead><tr><th rowspan="2">Série</th><th rowspan="2">Reps alvo</th>' + weekHeads + '</tr>' +
+      '<tr>' + subHeads + '</tr></thead><tbody>' + rows + '</tbody></table>';
   }
   function printTreinoPDF(workoutId) {
     const w = (state.workouts || []).find(function (x) { return x.id === workoutId; });
@@ -4329,7 +4340,7 @@
       '<p class="meta">Paciente <strong>' + esc(p ? p.name : '—') + '</strong> · Objetivo <strong>' + esc(w.goal || '—') + '</strong> · Emitido em <strong>' + esc(dateBR(todayISO())) + '</strong></p><div class="accent-bar"></div>' +
       '<p class="legend"><span class="dot primary"></span> músculo principal &nbsp; <span class="dot secondary"></span> músculos auxiliares</p></div>';
     (w.sessions || []).forEach(function (s, si) {
-      body += '<h2>Sessão ' + (si + 1) + ': ' + esc(s.name) + '</h2>';
+      body += '<h2>Sessão ' + (si + 1) + ': ' + esc(s.name) + '</h2><p class="month-dates">Datas — Semana 1: ______ &nbsp; Semana 2: ______ &nbsp; Semana 3: ______ &nbsp; Semana 4: ______</p>';
       if (!(s.exercises || []).length) body += '<p class="note">Sem exercícios cadastrados nesta sessão.</p>';
       (s.exercises || []).forEach(function (ex, i) {
         var f = window.EXERCICIOS_MOVEKIT && window.EXERCICIOS_MOVEKIT.find(function (e) { return e.id === (ex.movekitId || ex.delavierId); });
@@ -4363,7 +4374,8 @@
       '.anat-detail{fill:none;stroke:#c9c9c6;stroke-width:.7}.muscle-primary{fill:#d81f3e}.muscle-secondary{fill:#f3a6b4}' +
       '.muscle-fiber{fill:none;stroke:rgba(255,255,255,.75);stroke-width:.8;stroke-linecap:round}.anat-label{font-size:6.5px;fill:#888;letter-spacing:.12em;font-family:Arial}' +
       '.ex-name{font-size:12.5pt;font-weight:700}.muscles{color:' + th.accent + ';font-weight:600;margin:2pt 0 6pt}.presc{font-size:11pt}.note{color:#555;margin-top:4pt}' +
-      '.series-table{width:100%;border-collapse:collapse;margin-top:8pt;font-size:9.5pt}.series-table th{background:#f1efe9;color:#333;text-align:left;padding:5pt 6pt;border:1pt solid #d9d5cc}.series-table td{padding:5pt 6pt;border:1pt solid #d9d5cc;height:19pt;vertical-align:middle}.series-table .set-n{font-weight:800;text-align:center;width:38pt}.series-table .write{background:#fff;min-width:74pt}.series-table thead{display:table-header-group}.series-table tr{page-break-inside:avoid}' +
+      '.month-note{font-size:9pt;color:' + th.muted + ';margin-top:8pt}.month-dates{font-size:9.5pt;color:' + th.muted + ';margin:-2pt 0 10pt}' +
+      '.series-table{width:100%;border-collapse:collapse;margin-top:5pt;font-size:8.6pt;table-layout:fixed}.series-table th{background:' + th.soft + ';color:' + th.text + ';text-align:center;padding:4pt 3pt;border:1pt solid ' + th.border + '}.series-table .week-head{background:' + th.accent + ';color:#fff}.series-table td{padding:4pt 3pt;border:1pt solid ' + th.border + ';height:21pt;vertical-align:middle;text-align:center}.series-table .set-n{font-weight:800;width:34pt}.series-table .write{background:#fff}.series-table thead{display:table-header-group}.series-table tr{page-break-inside:avoid}' +
       '.footer{margin-top:16pt;border-top:1pt solid #ddd;padding-top:8pt;color:#666;font-size:8.5pt}' + pdfNavCSS() + pdfTemplateCSS(th) +
       '</style></head><body>' + body + '</body></html>';
     openPdfWindow(html, 'treino', w.id);
@@ -4418,7 +4430,7 @@
   }
   function makePdfDoc(st) {
     st = st || {};
-    var W = 595.28, H = 841.89, M = st.margin || 40, pages = [[]], y = H - M;
+    var W = 595.28, H = 841.89, M = st.margin || 40, pages = [[]], y = H - M, images = [];
     var doc = { W: W, H: H, M: M, cw: W - M * 2, serif: !!st.serif, st: st };
     try { window.__pdfSerif = !!st.serif; } catch (e) {}
     function pageBg() { if (st.pageBg && st.pageBg !== '#ffffff') pages[pages.length-1].push(pdfColor(st.pageBg) + ' rg 0 0 ' + W + ' ' + H + ' re f'); }
@@ -4436,6 +4448,19 @@
     };
     doc.line = function (x1, yy, x2, color, wdt) {
       ops().push(pdfColor(color) + ' RG ' + (wdt || 0.8) + ' w ' + x1.toFixed(1) + ' ' + yy.toFixed(1) + ' m ' + x2.toFixed(1) + ' ' + yy.toFixed(1) + ' l S');
+    };
+    doc.vline = function (x, top, bottom, color, wdt) {
+      ops().push(pdfColor(color) + ' RG ' + (wdt || 0.8) + ' w ' + x.toFixed(1) + ' ' + top.toFixed(1) + ' m ' + x.toFixed(1) + ' ' + bottom.toFixed(1) + ' l S');
+    };
+    doc.addImage = function (jpeg) {
+      if (!jpeg || !jpeg.bytes || !jpeg.bytes.length) return null;
+      var name = 'Im' + (images.length + 1);
+      images.push({ name: name, bytes: jpeg.bytes, w: jpeg.w || 512, h: jpeg.h || 512 });
+      return name;
+    };
+    doc.image = function (name, x, top, w, h) {
+      if (!name) return;
+      ops().push('q ' + w.toFixed(1) + ' 0 0 ' + h.toFixed(1) + ' ' + x.toFixed(1) + ' ' + (top - h).toFixed(1) + ' cm /' + name + ' Do Q');
     };
     doc.text = function (x, top, s, size, bold, color, align, width) {
       s = String(s == null ? '' : s);
@@ -4467,6 +4492,14 @@
       var fontB = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
       var fontS = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>');
       var fontSB = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>');
+      var imageIds = {};
+      images.forEach(function (im) {
+        imageIds[im.name] = obj({ dict: '<< /Type /XObject /Subtype /Image /Width ' + im.w + ' /Height ' + im.h +
+          ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + im.bytes.length + ' >>', bytes: im.bytes });
+      });
+      var xobjectDict = images.length
+        ? ' /XObject << ' + images.map(function (im) { return '/' + im.name + ' ' + imageIds[im.name] + ' 0 R'; }).join(' ') + ' >>'
+        : '';
       var pageIds = [], contentIds = [];
       pages.forEach(function (p) {
         var stream = p.join('\n');
@@ -4476,17 +4509,23 @@
       var pagesId = objects.length + pageIds.length + 1;
       pages.forEach(function (p, i) {
         pageIds[i] = obj('<< /Type /Page /Parent ' + pagesId + ' 0 R /MediaBox [0 0 ' + W + ' ' + H + '] ' +
-          '/Resources << /Font << /F1 ' + fontR + ' 0 R /F2 ' + fontB + ' 0 R /F3 ' + fontS + ' 0 R /F4 ' + fontSB + ' 0 R >> >> /Contents ' + contentIds[i] + ' 0 R >>');
+          '/Resources << /Font << /F1 ' + fontR + ' 0 R /F2 ' + fontB + ' 0 R /F3 ' + fontS + ' 0 R /F4 ' + fontSB + ' 0 R >>' + xobjectDict + ' >> /Contents ' + contentIds[i] + ' 0 R >>');
       });
       obj('<< /Type /Pages /Kids [' + pageIds.map(function (id) { return id + ' 0 R'; }).join(' ') + '] /Count ' + total + ' >>');
       var infoId = obj('<< /Title (' + pdfEsc(title || 'nutriOS') + ') /Creator (nutriOS) >>');
       var catalogId = obj('<< /Type /Catalog /Pages ' + pagesId + ' 0 R >>');
       var chunks = [], offsets = [], len = 0;
-      function push(s) { var b = pdfBytes(s); chunks.push(b); len += b.length; }
+      function push(s) { var b = typeof s === 'string' ? pdfBytes(s) : s; chunks.push(b); len += b.length; }
       push('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
       objects.forEach(function (body, i) {
         offsets[i] = len;
-        push((i + 1) + ' 0 obj\n' + body + '\nendobj\n');
+        if (body && typeof body === 'object' && body.bytes) {
+          push((i + 1) + ' 0 obj\n' + body.dict + '\nstream\n');
+          push(body.bytes);
+          push('\nendstream\nendobj\n');
+        } else {
+          push((i + 1) + ' 0 obj\n' + body + '\nendobj\n');
+        }
       });
       var xref = len;
       push('xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n');
@@ -4643,18 +4682,145 @@
     doc.para(doc.M, 'Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada.', 9, false, st.muted, doc.cw);
     return { blob: doc.finish(plan.name), fileName: pdfFileName('Plano-alimentar-' + plan.name, patient), patient: patient };
   }
-  function workoutPdfBlob(w) {
+  // v94: desenhos início/pico embutidos no PDF real. As imagens são
+  // baixadas do CDN já usado na prévia, rasterizadas em JPEG no aparelho
+  // e embutidas como XObject — o arquivo enviado abre com desenho, sem
+  // depender de internet na hora de ler. Sem par conferido, entra o SVG
+  // honesto músculo/equipamento (nunca desenho de outro exercício).
+  var pdfIllustrationCache = {};
+  function pdfSvgBlob(svg, th) {
+    var styled = String(svg || '');
+    var vb = /viewBox="([\d.\s-]+)"/.exec(styled);
+    var dims = vb ? vb[1].trim().split(/\s+/).map(Number) : [0, 0, 212, 108];
+    var w = Math.max(212, Math.round((dims[2] || 212) * 3));
+    var h = Math.round(w * (dims[3] || 108) / (dims[2] || 212));
+    styled = styled.replace(/<svg([^>]*)>/, '<svg$1 xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' +
+      '<style>' + pdfExecCSS(th) +
+      '.illustration-backdrop{fill:#f4f4f2}.anat-body,.anat-head{fill:#e8e8e6;stroke:#c9c9c6}' +
+      '.anat-detail{fill:none;stroke:#c9c9c6;stroke-width:.7}.muscle-primary{fill:#d81f3e}.muscle-secondary{fill:#f3a6b4}' +
+      '.muscle-fiber{fill:none;stroke:rgba(255,255,255,.75);stroke-width:.8;stroke-linecap:round}' +
+      '.anat-label{font-size:6.5px;fill:#777;letter-spacing:.12em;font-family:Arial}</style>');
+    return new Blob([styled], { type: 'image/svg+xml;charset=utf-8' });
+  }
+  function pdfRasterize(blob, bg) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var scale = Math.min(1, 640 / Math.max(1, img.naturalWidth || img.width));
+          var w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+          var h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+          var canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          var ctx = canvas.getContext('2d');
+          ctx.fillStyle = bg || '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          canvas.toBlob(function (jpg) {
+            if (!jpg) { reject(new Error('jpeg')); return; }
+            jpg.arrayBuffer().then(function (buf) {
+              resolve({ bytes: new Uint8Array(buf), w: w, h: h });
+            }, reject);
+          }, 'image/jpeg', 0.84);
+        } catch (e) { URL.revokeObjectURL(url); reject(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('image')); };
+      img.src = url;
+    });
+  }
+  function loadPdfIllustration(exercise, th) {
+    var sources = null;
+    try {
+      sources = (workoutModule && workoutModule.executionIllustrationSources)
+        ? workoutModule.executionIllustrationSources(exercise) : null;
+    } catch (e) { sources = null; }
+    if (!sources) return Promise.resolve(null);
+    var key = sources.images
+      ? sources.images.map(function (i) { return i.src; }).join('|')
+      : 'svg:' + String(sources.svg || '').length + ':' + String(exercise && exercise.name || '');
+    if (pdfIllustrationCache[key]) return pdfIllustrationCache[key];
+    var promise;
+    if (sources.images && sources.images.length) {
+      promise = Promise.all(sources.images.map(function (item) {
+        return fetch(item.src, { mode: 'cors', referrerPolicy: 'no-referrer' })
+          .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.blob(); })
+          .then(function (blob) { return pdfRasterize(blob, sources.dark ? '#1d2320' : '#ffffff'); })
+          .then(function (jpeg) { return { jpeg: jpeg, label: item.label || '' }; });
+      })).then(function (items) {
+        return { items: items, dark: !!sources.dark };
+      }).catch(function () {
+        if (!sources.fallbackSvg) return null;
+        return pdfRasterize(pdfSvgBlob(sources.fallbackSvg, th), '#ffffff')
+          .then(function (jpeg) { return { items: [{ jpeg: jpeg, label: '' }], dark: false }; })
+          .catch(function () { return null; });
+      });
+    } else if (sources.svg) {
+      promise = pdfRasterize(pdfSvgBlob(sources.svg, th), '#ffffff')
+        .then(function (jpeg) { return { items: [{ jpeg: jpeg, label: '' }], dark: false }; })
+        .catch(function () { return null; });
+    } else {
+      promise = Promise.resolve(null);
+    }
+    pdfIllustrationCache[key] = promise;
+    return promise;
+  }
+  function loadWorkoutIllustrations(w, th) {
+    var jobs = [];
+    (w.sessions || []).forEach(function (s, si) {
+      (s.exercises || []).forEach(function (ex, i) {
+        var f = window.EXERCICIOS_MOVEKIT && window.EXERCICIOS_MOVEKIT.find(function (e) { return e.id === (ex.movekitId || ex.delavierId); });
+        if (!f && ex.customExerciseId) f = (state.customExercises || []).find(function (e) { return e.id === ex.customExerciseId; });
+        var execEx = Object.assign({}, f || {}, ex, { name: ex.name || (f && f.name) || 'Exercício' });
+        jobs.push(loadPdfIllustration(execEx, th).then(function (illus) {
+          return { key: si + ':' + i, illus: illus };
+        }));
+      });
+    });
+    return Promise.all(jobs).then(function (list) {
+      var map = {};
+      list.forEach(function (x) { map[x.key] = x.illus; });
+      return map;
+    });
+  }
+  function drawPdfIllustration(doc, st, illus, x, top, w, h) {
+    doc.rect(x, top, w, h, illus && illus.dark ? '#1d2320' : st.soft, st.border);
+    if (!illus || !illus.items || !illus.items.length) {
+      doc.text(x, top - h / 2 + 6, 'Desenho indisponível', 8.5, false, st.muted, 'center', w);
+      return;
+    }
+    var n = illus.items.length, gap = 6, labelH = 14;
+    var boxW = (w - gap * (n + 1)) / n, boxH = h - labelH - 8;
+    illus.items.forEach(function (item, i) {
+      var bx = x + gap + i * (boxW + gap);
+      var ratio = Math.min(boxW / item.jpeg.w, boxH / item.jpeg.h);
+      var iw = item.jpeg.w * ratio, ih = item.jpeg.h * ratio;
+      var name = doc.addImage(item.jpeg);
+      doc.image(name, bx + (boxW - iw) / 2, top - 4 - (boxH - ih) / 2, iw, ih);
+      if (item.label) {
+        doc.text(bx, top - h + labelH - 3, item.label, 7.5, true,
+          illus.dark ? '#f5f5f4' : st.muted, 'center', boxW);
+      }
+    });
+  }
+  function workoutPdfBlob(w, illustrations) {
     var c = cfg(), p = getPatient(w.patientId), th = pdfTheme(), st = pdfRealStyle(th), doc = makePdfDoc(st);
     pdfCover(doc, th, 'nutriOS · Plano de treino', w.name, [
       'Paciente: ' + (p ? p.name : '—') + '    Objetivo: ' + (w.goal || '—'),
-      'Emitido em ' + dateBR(todayISO()) + '    Profissional: ' + c.professionalName
+      'Emitido em ' + dateBR(todayISO()) + '    Profissional: ' + c.professionalName,
+      'Registro de 1 mês · Semanas 1, 2, 3 e 4'
     ]);
+    doc.para(doc.M, 'Como usar: em cada exercício, siga o desenho de início e pico. A cada treino, anote na semana correspondente o peso usado e as reps feitas em cada série.', 10, false, st.muted, doc.cw, 14);
+    doc.gap(10 * st.k);
     (w.sessions || []).forEach(function (s, si) {
-      doc.ensure(44);
+      doc.ensure(58);
       doc.text(doc.M, doc.y(), 'Sessão ' + (si + 1) + ': ' + s.name, 14, true, st.accent);
-      doc.gap(20 * st.k);
+      doc.gap(19 * st.k);
+      doc.para(doc.M, 'Datas — Semana 1: __________    Semana 2: __________    Semana 3: __________    Semana 4: __________', 9.5, false, st.muted, doc.cw, 13);
+      doc.gap(4 * st.k);
       doc.line(doc.M, doc.y(), doc.M + doc.cw, st.border, 1.4);
-      doc.gap(12 * st.k);
+      doc.gap(13 * st.k);
       if (!(s.exercises || []).length) {
         doc.para(doc.M, 'Sem exercícios cadastrados nesta sessão.', 10, false, st.muted, doc.cw);
         doc.gap(10 * st.k);
@@ -4664,35 +4830,61 @@
         var total = parseInt(String(ex.sets || '3'), 10);
         if (!isFinite(total) || total < 1) total = 3;
         total = Math.min(total, 12);
-        doc.ensure(76 + total * 19);
+        var rowH = st.tpl === 'compacto' ? 20 : 23;
+        var tableH = 34 + total * rowH;
+        var illusH = st.tpl === 'compacto' ? 96 : 112;
+        doc.ensure(illusH + tableH + 78);
         doc.para(doc.M, (i + 1) + '. ' + (ex.name || (f ? f.name : 'Exercício')), 12.5, true, st.text, doc.cw, 16);
-        if (f && f.musculos) doc.para(doc.M, f.musculos, 9.5, true, st.accent, doc.cw, 13);
-        doc.para(doc.M, (ex.sets || '3') + ' séries × ' + (ex.reps || '10-12') + ' · carga ' + (ex.load || '—') +
-          ' · descanso ' + (ex.descanso || ex.rest || '60-90s') + (f && f.equipamento ? ' · ' + f.equipamento : ''), 10.5, false, st.text, doc.cw, 14);
-        if (ex.notes) doc.para(doc.M, ex.notes, 9.5, false, st.muted, doc.cw, 13);
-        doc.gap(4 * st.k);
-        var cols = [52, 96, 128, 128, 111].map(function (v) { return v * doc.cw / 515; });
-        var heads = ['SÉRIE', 'REPS ALVO', 'PESO FEITO', 'REPS FEITAS', 'DESCANSO'];
+        var topY = doc.y(), illusW = 198, leftW = doc.cw - illusW - 12;
+        if (f && f.musculos) doc.para(doc.M, f.musculos, 9.5, true, st.accent, leftW, 13);
+        doc.para(doc.M, (ex.sets || '3') + ' séries × ' + (ex.reps || '10-12') + ' · carga inicial ' + (ex.load || '—') +
+          ' · descanso ' + (ex.descanso || ex.rest || '60-90s') + (f && f.equipamento ? ' · ' + f.equipamento : ''), 10.5, false, st.text, leftW, 14);
+        if (ex.notes) doc.para(doc.M, ex.notes, 9.5, false, st.muted, leftW, 13);
+        var leftEnd = doc.y();
+        drawPdfIllustration(doc, st, illustrations && illustrations[si + ':' + i],
+          doc.M + doc.cw - illusW, topY, illusW, illusH);
+        doc.setY(Math.min(leftEnd, topY - illusH) - 7);
+        var execEx = Object.assign({}, f || {}, ex, { name: ex.name || (f && f.name) || 'Exercício' });
+        var cue = (workoutModule && workoutModule.executionCue) ? workoutModule.executionCue(execEx) : '';
+        if (cue && ex.notes && cue === ex.notes) cue = (f && f.notes) || '';
+        if (cue && cue !== ex.notes) doc.para(doc.M, 'Como executar: ' + cue, 9.5, false, st.muted, doc.cw, 13);
+        doc.gap(5 * st.k);
+        // Tabela do mês inteiro: série x (peso/reps em cada semana).
+        var scale = doc.cw / 515;
+        var fixed = [36, 63], weekW = (515 - fixed[0] - fixed[1]) / 4;
+        var cols = [fixed[0] * scale, fixed[1] * scale];
+        for (var wk0 = 0; wk0 < 4; wk0++) cols.push(weekW * scale);
         var hx = doc.M, hy = doc.y();
-        doc.rect(doc.M, hy, doc.cw, 20, st.tableHead, st.border);
-        heads.forEach(function (hd, ci) {
-          doc.text(hx + 8, hy - 5, hd, 8, true, st.text);
-          hx += cols[ci];
-        });
-        doc.gap(20 * st.k);
-        for (var r = 1; r <= total; r++) {
-          doc.ensure(22);
-          var ry = doc.y();
-          doc.rect(doc.M, ry, doc.cw, 19, null, st.border);
-          var vx = doc.M;
-          [String(r), String(ex.reps || '10-12'), '', '', String(ex.descanso || ex.rest || '60-90s')].forEach(function (v, ci) {
-            if (v) doc.text(vx + 8, ry - 4, v, 9.5, ci === 0, st.text);
-            if (ci > 0) doc.line(vx, ry, vx, st.border, 0.6);
-            vx += cols[ci];
-          });
-          doc.gap(19 * st.k);
+        doc.rect(doc.M, hy, doc.cw, 34, st.tableHead, st.border);
+        doc.text(hx, hy - 10, 'SÉRIE', 8, true, st.text, 'center', cols[0]);
+        doc.text(hx + cols[0], hy - 10, 'REPS ALVO', 8, true, st.text, 'center', cols[1]);
+        var wx = hx + cols[0] + cols[1];
+        for (var wk = 1; wk <= 4; wk++) {
+          var weekBg = st.tpl === 'editorial' || st.tpl === 'minimal' ? st.tableHead : st.accent;
+          var weekInk = st.tpl === 'editorial' || st.tpl === 'minimal' ? st.accent : '#ffffff';
+          doc.rect(wx, hy, cols[1 + wk], 18, weekBg, st.border);
+          doc.text(wx, hy - 4, 'SEMANA ' + wk, 8.5, true, weekInk, 'center', cols[1 + wk]);
+          doc.text(wx, hy - 21, 'Peso', 8, true, st.muted, 'center', cols[1 + wk] / 2);
+          doc.text(wx + cols[1 + wk] / 2, hy - 21, 'Reps', 8, true, st.muted, 'center', cols[1 + wk] / 2);
+          wx += cols[1 + wk];
         }
-        doc.gap(14 * st.k);
+        doc.gap(34);
+        for (var r = 1; r <= total; r++) {
+          doc.ensure(rowH + 4);
+          var ry = doc.y();
+          if (r % 2 === 0) doc.rect(doc.M, ry, doc.cw, rowH, st.soft);
+          doc.rect(doc.M, ry, doc.cw, rowH, null, st.border);
+          doc.text(doc.M, ry - (rowH / 2 - 4), String(r), 10, true, st.text, 'center', cols[0]);
+          doc.text(doc.M + cols[0], ry - (rowH / 2 - 4), String(ex.reps || '10-12'), 9.5, false, st.text, 'center', cols[1]);
+          var vx = doc.M;
+          cols.forEach(function (cw2, ci) {
+            if (ci > 0) doc.vline(vx, ry, ry - rowH, st.border, 0.6);
+            if (ci >= 2) doc.vline(vx + cw2 / 2, ry, ry - rowH, st.border, 0.6);
+            vx += cw2;
+          });
+          doc.gap(rowH);
+        }
+        doc.gap(15 * st.k);
       });
     });
     if (w.notes) {
@@ -4701,9 +4893,10 @@
       doc.para(doc.M, w.notes, 10.5, false, st.text, doc.cw);
       doc.gap(10 * st.k);
     }
-    doc.ensure(40);
+    doc.ensure(52);
     doc.line(doc.M, doc.y(), doc.M + doc.cw, st.border, 1.2); doc.gap(8 * st.k);
     doc.para(doc.M, 'Gerado pelo nutriOS — ferramenta de apoio ao profissional. Não substitui avaliação individualizada.', 9, false, st.muted, doc.cw);
+    doc.para(doc.M, 'Ilustrações de execução: RepDB (repdb.co), Workout Guide/Bryl Lim e wger, com créditos e licenças no aplicativo; desenhos esquemáticos nos demais exercícios.', 8.5, false, st.muted, doc.cw);
     return { blob: doc.finish(w.name), fileName: pdfFileName('Treino-' + w.name, p), patient: p };
   }
   function pdfForKind(kind, id) {
@@ -4713,6 +4906,40 @@
     }
     var plan = getPlan(id);
     return plan ? planPdfBlob(plan) : null;
+  }
+  var pdfReadyCache = {};
+  function pdfCacheKey(kind, id) {
+    var base = kind + ':' + id + ':' + pdfTemplate() + ':' + (cfg().defaultTheme || '');
+    try {
+      var obj = kind === 'treino'
+        ? (state.workouts || []).find(function (x) { return x.id === id; })
+        : getPlan(id);
+      var json = JSON.stringify(obj || {}), hash = 0;
+      for (var i = 0; i < json.length; i++) hash = ((hash << 5) - hash + json.charCodeAt(i)) | 0;
+      return base + ':' + json.length + ':' + hash;
+    } catch (e) { return base; }
+  }
+  function preparePdfFile(kind, id) {
+    var key = pdfCacheKey(kind, id);
+    if (pdfReadyCache[key]) return pdfReadyCache[key];
+    var promise;
+    if (kind === 'treino') {
+      var w = (state.workouts || []).find(function (x) { return x.id === id; });
+      if (!w) return Promise.resolve(null);
+      promise = loadWorkoutIllustrations(w, pdfTheme())
+        .then(function (illustrations) { return workoutPdfBlob(w, illustrations); })
+        .catch(function () { return workoutPdfBlob(w, {}); });
+    } else {
+      promise = Promise.resolve().then(function () { return pdfForKind(kind, id); });
+    }
+    pdfReadyCache[key] = promise;
+    promise.then(function (file) {
+      if (file) pdfReadyCache[key + ':file'] = file;
+    }).catch(function () { delete pdfReadyCache[key]; });
+    return promise;
+  }
+  function readyPdfFile(kind, id) {
+    return pdfReadyCache[pdfCacheKey(kind, id) + ':file'] || null;
   }
   function downloadPdfFile(file) {
     var url = URL.createObjectURL(file.blob);
@@ -4724,9 +4951,18 @@
   // Compartilha o ARQUIVO .pdf (folha do sistema → WhatsApp). Sem Web
   // Share de arquivo, baixa o PDF pra anexar manualmente. Nunca texto.
   function sharePdfFile(kind, id) {
-    var file;
-    try { file = pdfForKind(kind, id); } catch (e) { file = null; }
-    if (!file) { toast('Não foi possível gerar o PDF. Tenta de novo.', true); return; }
+    var file = readyPdfFile(kind, id);
+    if (!file) {
+      toast('Preparando PDF com os desenhos…');
+      preparePdfFile(kind, id).then(function (prepared) {
+        if (!prepared) { toast('Não foi possível gerar o PDF. Tenta de novo.', true); return; }
+        sharePreparedPdfFile(kind, prepared);
+      }).catch(function () { toast('Não foi possível gerar o PDF. Tenta de novo.', true); });
+      return;
+    }
+    sharePreparedPdfFile(kind, file);
+  }
+  function sharePreparedPdfFile(kind, file) {
     var pdfFile = null;
     try { pdfFile = new File([file.blob], file.fileName, { type: 'application/pdf' }); } catch (e) { pdfFile = null; }
     var first = file.patient && file.patient.name ? String(file.patient.name).split(' ')[0] : '';
@@ -4760,11 +4996,18 @@
       if (plan) openPdfWindow(planPrintHTML(plan), 'dieta', plan.id);
     },
     print: function (kind, id) {
-      var file;
-      try { file = pdfForKind(kind, id); } catch (e) { file = null; }
-      if (!file) { toast('Não foi possível gerar o PDF. Tenta de novo.', true); return; }
-      downloadPdfFile(file);
-      toast('PDF baixado: ' + file.fileName);
+      var file = readyPdfFile(kind, id);
+      if (file) {
+        downloadPdfFile(file);
+        toast('PDF baixado: ' + file.fileName);
+        return;
+      }
+      toast('Preparando PDF com os desenhos…');
+      preparePdfFile(kind, id).then(function (prepared) {
+        if (!prepared) { toast('Não foi possível gerar o PDF. Tenta de novo.', true); return; }
+        downloadPdfFile(prepared);
+        toast('PDF baixado: ' + prepared.fileName);
+      }).catch(function () { toast('Não foi possível gerar o PDF. Tenta de novo.', true); });
     },
     add: function (kind, id) {
       closePdfOverlay();

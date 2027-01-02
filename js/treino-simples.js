@@ -675,6 +675,35 @@ function executionIllustration(exercise, mini) {
     '<path class="exec-arrow" d="M99 50 L110 50 M105 44 L111 50 L105 56"/>' +
     '<text class="anat-label" x="52" y="104" text-anchor="middle">INÍCIO</text><text class="anat-label" x="160" y="104" text-anchor="middle">FIM</text></svg>';
 }
+// v94: fontes da ilustração para embutir no PDF real (início/pico).
+// Mesma resolução da prévia: RepDB -> Workout Guide/wger -> SVG honesto.
+function executionIllustrationSources(exercise) {
+  if (isWideStanceSquat(exercise)) return { svg: wideStanceSquatIllustration(false), labels: [] };
+  var resolved = exercise;
+  if ((!exercise || !REPDB_MAP[exercise.id]) && exercise && exercise.name && typeof findExerciseByName === 'function') {
+    try { resolved = findExerciseByName(exercise.name) || exercise; } catch (e) { resolved = exercise; }
+  }
+  var raw = resolved && REPDB_MAP[resolved.id];
+  if (raw) {
+    var main = /:main$/.test(raw), rid = main ? raw.slice(0, -5) : raw;
+    var base = 'https://exercise-dataset.com/images/flat/' + rid;
+    return main
+      ? { images: [{ src: base + '-main.webp', label: 'EXECUÇÃO' }], fallbackSvg: exerciseTileIllustration(resolved, false) }
+      : { images: [{ src: base + '-start.webp', label: 'INÍCIO' }, { src: base + '-peak.webp', label: 'PICO' }], fallbackSvg: exerciseTileIllustration(resolved, false) };
+  }
+  var extResolved = exercise;
+  if (exercise && exercise.name && typeof findExerciseByName === 'function' && !WG_MAP[exercise.id] && !WGER_MAP[exercise.id]) {
+    try { extResolved = findExerciseByName(exercise.name) || exercise; } catch (e) { extResolved = exercise; }
+  }
+  var wg = extResolved && WG_MAP[extResolved.id];
+  if (wg) {
+    var wb = 'https://cdn.jsdelivr.net/npm/@bryllim/workout-guide@1.0.0/assets/' + wg + '/frame-';
+    return { dark: true, images: [{ src: wb + '1.png', label: 'INÍCIO' }, { src: wb + '3.png', label: 'PICO' }], fallbackSvg: exerciseTileIllustration(extResolved, false) };
+  }
+  var wg2 = extResolved && WGER_MAP[extResolved.id];
+  if (wg2) return { images: [{ src: wg2.u, label: 'EXECUÇÃO' }], fallbackSvg: exerciseTileIllustration(extResolved, false) };
+  return { svg: executionIllustration(exercise, false), labels: [] };
+}
 function executionCue(exercise) { if (isWideStanceSquat(exercise)) return 'Pés mais largos que os ombros e pontas para fora: desça com joelhos seguindo os pés e tronco firme; suba empurrando o chão.'; const d = EXEC_POSES[executionPatternFor(exercise)]; if (d) return d.cue; return (exercise && exercise.notes) || ''; }
 function viewTreino() {
   const state = app.getState();
@@ -978,5 +1007,5 @@ function openEditExerciseModal(wId, sId, eId) {
 }
 
 bindExerciseReorder();
-return { muscleIllustration: muscleIllustration, executionIllustration: executionIllustration, executionCue: executionCue, findExercise: findExercise, findExerciseByName: findExerciseByName, repdbCreditHTML: REPDB_CREDIT_HTML, viewTreino: viewTreino, openWorkoutExercisesModal: openWorkoutExercisesModal, openGroupExercisesForPatient: openGroupExercisesForPatient, openEditExerciseModal: openEditExerciseModal, refreshExerciseGroup: function (group) { if (refreshExerciseGroup) refreshExerciseGroup(group); } };
+return { muscleIllustration: muscleIllustration, executionIllustration: executionIllustration, executionIllustrationSources: executionIllustrationSources, executionCue: executionCue, findExercise: findExercise, findExerciseByName: findExerciseByName, repdbCreditHTML: REPDB_CREDIT_HTML, viewTreino: viewTreino, openWorkoutExercisesModal: openWorkoutExercisesModal, openGroupExercisesForPatient: openGroupExercisesForPatient, openEditExerciseModal: openEditExerciseModal, refreshExerciseGroup: function (group) { if (refreshExerciseGroup) refreshExerciseGroup(group); } };
 }
