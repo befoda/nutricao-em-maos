@@ -1482,6 +1482,56 @@
           (p.phone ? '<button type="button" class="btn btn-sm btn-soft" data-act="whatsapp-patient" data-id="' + esc(p.id) + '">WhatsApp</button>' : "") +
         '</div></div></div>';
     })();
+
+    // v95: dieta + treino + acompanhamento na mesma página da paciente.
+    (function () {
+      const workouts = getWorkouts(p.id);
+      const plan = plans[0] || null;
+      const workout = workouts[0] || null;
+      const planCard = !plan
+        ? '<div class="card"><div class="eyebrow">Dieta</div><h3 style="margin:4px 0 6px">Nenhum plano alimentar</h3>' +
+          '<div class="small muted">Crie a dieta para ela entrar no pacote da paciente.</div>' +
+          '<button type="button" class="btn btn-sm" style="margin-top:12px" data-act="new-plan-for" data-id="' + esc(p.id) + '">' + icon("plus") + ' Criar dieta</button></div>'
+        : '<div class="card"><div class="row-between"><div><div class="eyebrow">Dieta atual</div><h3 style="margin:4px 0 2px">' + esc(plan.name) + '</h3>' +
+          '<div class="small muted num">' + n(planTotals(plan).kcal, 0) + ' kcal · P ' + n(planTotals(plan).p, 0) + ' g · ' + (plan.meals || []).length + ' refeições</div></div>' +
+          '<span class="badge">PDF pronto</span></div>' +
+          '<div class="stack" style="gap:7px;margin-top:12px">' + (plan.meals || []).map(function (meal) {
+            return '<div class="row-between small"><span><strong>' + esc(meal.name) + '</strong> <span class="muted">· ' + (meal.items || []).length + ' itens</span></span><span class="num muted">' + n(mealTotals(meal).kcal, 0) + ' kcal</span></div>';
+          }).join("") + '</div>' +
+          (plans.length > 1 ? '<div class="divider"></div><div class="small muted">Outros planos: ' + plans.slice(1).map(function (pl) { return esc(pl.name); }).join(" · ") + '</div>' : "") +
+          '<div class="row" style="margin-top:14px;flex-wrap:wrap"><button type="button" class="btn btn-sm" data-act="open-plan" data-id="' + esc(plan.id) + '">Abrir dieta</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" data-act="print-pdf" data-id="' + esc(plan.id) + '">Ver PDF</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-act="new-plan-for" data-id="' + esc(p.id) + '">Novo plano</button></div></div>';
+      const workoutCard = !workout
+        ? '<div class="card"><div class="eyebrow">Treino</div><h3 style="margin:4px 0 6px">Nenhum treino prescrito</h3>' +
+          '<div class="small muted">Crie o treino para ele sair junto com a dieta e o link de hábitos.</div>' +
+          '<button type="button" class="btn btn-sm" style="margin-top:12px" data-act="new-workout" data-id="' + esc(p.id) + '">' + icon("plus") + ' Criar treino</button></div>'
+        : '<div class="card"><div class="row-between"><div><div class="eyebrow">Treino atual</div><h3 style="margin:4px 0 2px">' + esc(workout.name) + '</h3>' +
+          '<div class="small muted">' + esc(workout.goal || "Sem objetivo") + ' · ' + (workout.sessions || []).length + ' sessão(ões)</div></div>' +
+          '<span class="badge">PDF + desenhos</span></div>' +
+          '<div class="stack" style="gap:9px;margin-top:12px">' + (workout.sessions || []).map(function (sess, si) {
+            const names = (sess.exercises || []).map(function (ex) { return ex.name; }).filter(Boolean);
+            return '<div class="small"><strong>Sessão ' + (si + 1) + ': ' + esc(sess.name || "Sessão") + '</strong>' +
+              '<div class="muted" style="margin-top:2px">' + (names.length ? esc(names.join(" · ")) : "Sem exercícios") + '</div></div>';
+          }).join("") + '</div>' +
+          (workouts.length > 1 ? '<div class="divider"></div><div class="small muted">Outros treinos: ' + workouts.slice(1).map(function (w) { return esc(w.name); }).join(" · ") + '</div>' : "") +
+          '<div class="row" style="margin-top:14px;flex-wrap:wrap"><button type="button" class="btn btn-sm" data-act="open-patient-workout" data-id="' + esc(p.id) + '">Abrir treino</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" data-act="print-treino-pdf" data-id="' + esc(workout.id) + '">Ver PDF</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-act="new-workout" data-id="' + esc(p.id) + '">Novo treino</button></div></div>';
+      const ready = !!(plan && workout);
+      html += '<div class="section"><div class="section-head"><div><h2>Dieta e treino da paciente</h2>' +
+        '<div class="section-sub">Tudo junto nesta página: dieta, treino e acompanhamento de hábitos.</div></div></div>' +
+        '<div class="grid-2">' + planCard + workoutCard + '</div>' +
+        '<div class="card card-tint" style="margin-top:10px"><div class="row-between" style="gap:12px;flex-wrap:wrap"><div>' +
+        '<div class="eyebrow">Pacote completo</div><h3 style="margin:4px 0 6px">Enviar dieta + treino + hábitos</h3>' +
+        '<div class="small muted">' + (plan ? '✓ Dieta em PDF' : '○ Falta a dieta') + ' &nbsp;·&nbsp; ' +
+        (workout ? '✓ Treino em PDF com desenhos' : '○ Falta o treino') + ' &nbsp;·&nbsp; ✓ Link de acompanhamento gerado no envio</div></div>' +
+        '<div class="row" style="flex-wrap:wrap"><button type="button" class="btn btn-secondary" data-act="share-habit-link" data-id="' + esc(p.id) + '">Só o link</button>' +
+        '<button type="button" class="btn" data-act="send-patient-package" data-id="' + esc(p.id) + '"' + (ready ? '' : ' disabled') + '>Enviar pacote completo</button></div></div>' +
+        (ready ? '<div class="tiny muted" style="margin-top:8px">Na folha de compartilhamento, escolha o WhatsApp e a paciente: vão os dois PDFs anexados e a mensagem com o link.</div>'
+               : '<div class="tiny muted" style="margin-top:8px">Complete dieta e treino para liberar o envio junto.</div>') +
+        '</div></div>';
+    })();
     const pm = p.measurements || {};
     const hasMeasures = ["neck","waist","hip","arm","thigh","calf"].some(function (k) { return Number(pm[k]) > 0; });
     html += '<div class="section"><div class="section-head"><h2>Medidas e circunferências</h2>' +
@@ -1495,17 +1545,6 @@
         }).join("") + '</div><div class="divider"></div>' +
         measuresResultsHTML(p.sex, p.age, p.height, p.weight, pm) + '</div>';
     }
-    html += '</div>';
-
-    html += '<div class="section"><div class="section-head"><h2>Planos alimentares (' + plans.length + ')</h2>' +
-      '<button type="button" class="btn btn-sm btn-soft" data-act="new-plan-for" data-id="' + esc(p.id) + '">' + icon("plus") + ' Novo plano</button></div>';
-    if (!plans.length) html += emptyState("Sem planos ainda", "Crie o primeiro plano alimentar para este paciente.", "Criar plano", "new-plan-for", ' data-id="' + esc(p.id) + '"');
-    else html += '<div class="card">' + plans.map(function (pl) {
-      const t = planTotals(pl);
-      return '<div class="list-item"><div class="item-main"><div class="item-title">' + esc(pl.name) + '</div>' +
-        '<div class="item-sub">' + n(t.kcal, 0) + ' kcal · ' + n(t.p, 0) + ' g proteína · ' + (pl.meals || []).length + ' refeições</div></div>' +
-        '<button type="button" class="btn btn-sm btn-secondary" data-act="open-plan" data-id="' + esc(pl.id) + '">Abrir</button></div>';
-    }).join("") + '</div>';
     html += '</div>';
 
     const diaryAll = diaryEntries(p);
@@ -4592,7 +4631,7 @@
     };
     return clean(base) + (patient && patient.name ? '-' + clean(patient.name) : '') + '.pdf';
   }
-  function planPdfBlob(plan) {
+  function planPdfBlob(plan, opts) {
     var c = cfg(), patient = getPatient(plan.patientId), t = planTotals(plan), target = plan.target || {};
     var th = pdfTheme(), st = pdfRealStyle(th), doc = makePdfDoc(st);
     pdfCover(doc, th, 'nutriOS · Plano alimentar', plan.name, [
@@ -4676,6 +4715,13 @@
       doc.gap(6 * st.k);
     }
     if (plan.waterGoal) { doc.para(doc.M, 'Meta de água: ' + plan.waterGoal, 10.5, true, st.text, doc.cw); doc.gap(4 * st.k); }
+    if (opts && opts.habitLink) {
+      doc.ensure(64);
+      doc.text(doc.M, doc.y(), 'Acompanhamento de hábitos', 13, true, st.text); doc.gap(19 * st.k);
+      doc.para(doc.M, 'Abra o link, crie sua conta e registre seu dia e as cargas do treino:', 10, false, st.muted, doc.cw);
+      doc.para(doc.M, opts.habitLink, 9, true, st.accent, doc.cw, 12);
+      doc.gap(8 * st.k);
+    }
     doc.ensure(38);
     doc.line(doc.M, doc.y(), doc.M + doc.cw, st.border, 1.2); doc.gap(8 * st.k);
     doc.para(doc.M, 'Elaborado por: ' + c.professionalName + (c.professionalRole ? ' — ' + c.professionalRole : ''), 9.5, true, st.text, doc.cw);
@@ -4763,6 +4809,10 @@
     } else {
       promise = Promise.resolve(null);
     }
+    promise = Promise.race([
+      promise,
+      new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 9000); })
+    ]);
     pdfIllustrationCache[key] = promise;
     return promise;
   }
@@ -4804,7 +4854,7 @@
       }
     });
   }
-  function workoutPdfBlob(w, illustrations) {
+  function workoutPdfBlob(w, illustrations, opts) {
     var c = cfg(), p = getPatient(w.patientId), th = pdfTheme(), st = pdfRealStyle(th), doc = makePdfDoc(st);
     pdfCover(doc, th, 'nutriOS · Plano de treino', w.name, [
       'Paciente: ' + (p ? p.name : '—') + '    Objetivo: ' + (w.goal || '—'),
@@ -4892,6 +4942,13 @@
       doc.text(doc.M, doc.y(), 'Orientações gerais', 13, true, st.text); doc.gap(20 * st.k);
       doc.para(doc.M, w.notes, 10.5, false, st.text, doc.cw);
       doc.gap(10 * st.k);
+    }
+    if (opts && opts.habitLink) {
+      doc.ensure(64);
+      doc.text(doc.M, doc.y(), 'Acompanhamento de hábitos', 13, true, st.text); doc.gap(19 * st.k);
+      doc.para(doc.M, 'Abra o link, crie sua conta e registre seu dia e as cargas deste treino:', 10, false, st.muted, doc.cw);
+      doc.para(doc.M, opts.habitLink, 9, true, st.accent, doc.cw, 12);
+      doc.gap(8 * st.k);
     }
     doc.ensure(52);
     doc.line(doc.M, doc.y(), doc.M + doc.cw, st.border, 1.2); doc.gap(8 * st.k);
@@ -4983,6 +5040,149 @@
     }
     downloadPdfFile(file);
     toast('PDF baixado: ' + file.fileName + '. Anexa o arquivo no WhatsApp.');
+  }
+
+  // v95: pacote da paciente — dieta PDF + treino PDF + link de hábitos
+  // numa folha de compartilhamento só (WhatsApp recebe 2 documentos e a
+  // mensagem com o link). Prepara antes do toque final pra não perder o
+  // gesto do iPhone gerando PDF/link depois do clique de compartilhar.
+  var patientPackage = null;
+  function patientPackageMessage(pkg) {
+    var first = pkg.patient && pkg.patient.name ? String(pkg.patient.name).split(' ')[0] : '';
+    return 'Oi' + (first ? ', ' + first : '') + '! Segue seu pacote completo:\n' +
+      '1) Dieta em PDF anexada\n' +
+      '2) Treino em PDF anexado, com desenhos e tabela das semanas 1 a 4\n' +
+      '3) Acompanhamento de hábitos: ' + pkg.link + '\n\n' +
+      'Abre o link, cria sua conta com e-mail e senha, preenche como foi seu dia, registra as cargas do treino série a série e toca em enviar.';
+  }
+  function setPackageStatus(html, isErr) {
+    var box = document.getElementById('patient-package-status');
+    if (box) box.innerHTML = '<div class="' + (isErr ? 'alert-box' : 'info-box') + '">' + icon(isErr ? 'alert' : 'info') + '<div>' + html + '</div></div>';
+  }
+  function openPatientPackage(patientId) {
+    var p = getPatient(patientId);
+    if (!p) return;
+    var plans = plansForPatient(p.id), workouts = getWorkouts(p.id);
+    if (!plans.length || !workouts.length) {
+      toast('Complete a dieta e o treino antes de enviar o pacote.', true);
+      return;
+    }
+    var logged = !!(window.NutriCloud && window.NutriCloud.isLoggedIn());
+    patientPackage = { patient: p, patientId: p.id, planId: plans[0].id, workoutId: workouts[0].id,
+      link: '', linkWorkoutId: '', dietFile: null, workoutFile: null, ready: false };
+    var selectHTML = function (id, label, items) {
+      if (items.length < 2) return '<div class="small"><span class="muted">' + label + ':</span> <strong>' + esc(items[0].name) + '</strong></div>';
+      return '<label class="field"><span class="field-label">' + label + '</span><select id="' + id + '">' +
+        items.map(function (it) { return '<option value="' + esc(it.id) + '">' + esc(it.name) + '</option>'; }).join('') + '</select></label>';
+    };
+    var body = '<div class="stack" style="gap:12px">' +
+      '<p class="small muted" style="margin:0">Prepara os dois PDFs e gera um link novo de acompanhamento já com o treino atual. Depois, um toque abre a folha de compartilhamento: escolha <strong>WhatsApp</strong> e a paciente.</p>' +
+      selectHTML('package-plan-sel', 'Dieta', plans) +
+      selectHTML('package-workout-sel', 'Treino', workouts) +
+      '<div class="small muted">✓ Dieta em PDF &nbsp;·&nbsp; ✓ Treino em PDF com desenhos &nbsp;·&nbsp; ✓ Link de hábitos na mensagem</div>' +
+      (logged ? '' : '<div class="alert-box">' + icon('alert') + '<div>Entre na sua conta em <strong>Configurações → Conta e sincronização</strong> para gerar o link de hábitos.</div></div>') +
+      '<div id="patient-package-status"></div>' +
+      '<div id="patient-package-link"></div></div>';
+    var foot = '<button type="button" class="btn btn-secondary" data-act="close-modal">Fechar</button>' +
+      '<button type="button" class="btn btn-ghost" id="patient-package-fallback" data-act="fallback-patient-package" disabled>Baixar + copiar link</button>' +
+      '<button type="button" class="btn btn-secondary" id="patient-package-prepare" data-act="prepare-patient-package"' + (logged ? '' : ' disabled') + '>Preparar pacote</button>' +
+      '<button type="button" class="btn" id="patient-package-share" data-act="share-patient-package" disabled>Compartilhar no WhatsApp</button>';
+    var wrap = openModal('Pacote completo · ' + p.name, body, foot);
+    [['package-plan-sel', 'planId'], ['package-workout-sel', 'workoutId']].forEach(function (pair) {
+      var sel = wrap.querySelector('#' + pair[0]);
+      if (!sel) return;
+      sel.addEventListener('change', function () {
+        patientPackage[pair[1]] = sel.value;
+        patientPackage.ready = false;
+        patientPackage.dietFile = null;
+        patientPackage.workoutFile = null;
+        var share = document.getElementById('patient-package-share');
+        var fallback = document.getElementById('patient-package-fallback');
+        if (share) share.disabled = true;
+        if (fallback) fallback.disabled = true;
+        setPackageStatus('Seleção mudou. Toque em <strong>Preparar pacote</strong> de novo.');
+      });
+    });
+  }
+  function preparePatientPackage(el) {
+    var pkg = patientPackage;
+    if (!pkg) return;
+    var plan = getPlan(pkg.planId);
+    if (!plan) { toast('Dieta não encontrada.', true); return; }
+    guardPlanSafety(plan, 'enviar este pacote', function () {
+      el.disabled = true;
+      el.textContent = 'Preparando...';
+      setPackageStatus('Gerando dieta, treino com desenhos e link de acompanhamento...');
+      var linkPromise = (pkg.link && pkg.linkWorkoutId === pkg.workoutId)
+        ? Promise.resolve(pkg.link)
+        : createHabitInvite(pkg.patient);
+      linkPromise.then(function (link) {
+        var workout = getWorkouts(pkg.patientId).find(function (w) { return w.id === pkg.workoutId; });
+        if (!workout) throw new Error('Treino não encontrado.');
+        return Promise.all([
+          Promise.resolve(planPdfBlob(plan, { habitLink: link })),
+          loadWorkoutIllustrations(workout, pdfTheme())
+            .then(function (illustrations) { return workoutPdfBlob(workout, illustrations, { habitLink: link }); })
+            .catch(function () { return workoutPdfBlob(workout, {}, { habitLink: link }); }),
+          Promise.resolve(link)
+        ]);
+      }).then(function (res) {
+        if (!res[0] || !res[1] || !res[2]) throw new Error('Não foi possível preparar todos os itens do pacote.');
+        pkg.dietFile = res[0];
+        pkg.workoutFile = res[1];
+        pkg.link = res[2];
+        pkg.linkWorkoutId = pkg.workoutId;
+        pkg.ready = true;
+        var linkBox = document.getElementById('patient-package-link');
+        if (linkBox) linkBox.innerHTML = '<label class="field"><span class="field-label">Link de acompanhamento</span>' +
+          '<input id="patient-package-link-input" readonly value="' + esc(pkg.link) + '"></label>';
+        setPackageStatus('<strong>Pacote pronto.</strong> ' + esc(pkg.dietFile.fileName) + ' + ' + esc(pkg.workoutFile.fileName) + ' + link. Toque em compartilhar e escolha o WhatsApp.');
+        var share = document.getElementById('patient-package-share');
+        var fallback = document.getElementById('patient-package-fallback');
+        if (share) share.disabled = false;
+        if (fallback) fallback.disabled = false;
+        el.textContent = 'Preparar de novo';
+      }).catch(function (e) {
+        pkg.ready = false;
+        setPackageStatus(esc(e.message || 'Não foi possível preparar o pacote.'), true);
+        toast(e.message || 'Não foi possível preparar o pacote.', true);
+        el.textContent = 'Tentar de novo';
+      }).finally(function () { el.disabled = false; });
+    });
+  }
+  function fallbackPatientPackage() {
+    var pkg = patientPackage;
+    if (!pkg || !pkg.ready) return;
+    downloadPdfFile(pkg.dietFile);
+    setTimeout(function () { downloadPdfFile(pkg.workoutFile); }, 400);
+    copyText(patientPackageMessage(pkg));
+    toast('PDFs baixados e mensagem com o link copiada. Anexa os dois no WhatsApp.');
+  }
+  function sharePatientPackage() {
+    var pkg = patientPackage;
+    if (!pkg || !pkg.ready) { toast('Prepare o pacote primeiro.', true); return; }
+    var files = [];
+    try {
+      files = [
+        new File([pkg.dietFile.blob], pkg.dietFile.fileName, { type: 'application/pdf' }),
+        new File([pkg.workoutFile.blob], pkg.workoutFile.fileName, { type: 'application/pdf' })
+      ];
+    } catch (e) { files = []; }
+    var shareData = files.length === 2 ? {
+      files: files,
+      title: 'Pacote completo · ' + pkg.patient.name,
+      text: patientPackageMessage(pkg)
+    } : null;
+    if (shareData && navigator.share && (!navigator.canShare || navigator.canShare(shareData))) {
+      navigator.share(shareData).then(function () {
+        toast('Pacote enviado: dieta, treino e link juntos.');
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        fallbackPatientPackage();
+      });
+      return;
+    }
+    fallbackPatientPackage();
   }
 
   // Ações da barra do PDF (v90: barra no DOM pai, listeners diretos).
@@ -5422,6 +5622,11 @@
       } finally { el.disabled = false; }
     },
     "share-habit-link": function (el) { openHabitShare(el.dataset.id); },
+    "send-patient-package": function (el) { openPatientPackage(el.dataset.id); },
+    "prepare-patient-package": function (el) { preparePatientPackage(el); },
+    "share-patient-package": function () { sharePatientPackage(); },
+    "fallback-patient-package": function () { fallbackPatientPackage(); },
+    "open-patient-workout": function (el) { ui.tab = "treino"; ui.sub = null; ui.patientId = el.dataset.id; ui.workoutPatientId = el.dataset.id; render(); },
     "import-habit-submissions": function (el) { importHabitSubmissions(el.dataset.id, false); },
     "create-habit-link": async function (el) {
       const p = getPatient(el.dataset.id);
