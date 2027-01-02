@@ -1438,7 +1438,7 @@
       '<div class="dash">' +
       '<section class="hero-greeting">' +
         '<div class="hero-date">' + esc(dateLong(today)) + '</div>' +
-        '<h1>' + esc(greeting) + ', nutricionista</h1>' +
+        '<h1>' + esc(greeting) + ', Bernardo</h1>' +
         '<div class="dash-ask">' + icon("search") +
           '<input type="search" id="dash-quick" data-live="dash-quick" value="' + esc(ui.dashQuick || "") + '" placeholder="Buscar alimento e ver macros ou abrir paciente…" aria-label="Busca rápida">' +
           '<button type="button" class="btn" data-act="start-plan">' + icon("plus") + ' Montar dieta</button>' +
@@ -2681,7 +2681,7 @@
     if (!sources) return '<span class="portal-ex-thumb empty" aria-hidden="true">' + icon("dumbbell") + '</span>';
     if (sources.images && sources.images.length) {
       const im = sources.images[0];
-      return '<span class="portal-ex-thumb' + (sources.dark ? ' dark' : '') + '"><img src="' + esc(im.src) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add(\'img-failed\')">' +
+      return '<span class="portal-ex-thumb' + (sources.dark ? ' dark' : '') + '"><img src="' + esc(im.src) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' +
         (sources.fallbackSvg ? '<span class="portal-ex-fallback">' + sources.fallbackSvg + '</span>' : '') + '</span>';
     }
     return sources.svg ? '<span class="portal-ex-thumb svg">' + sources.svg + '</span>' : '<span class="portal-ex-thumb empty" aria-hidden="true">' + icon("dumbbell") + '</span>';
@@ -2692,6 +2692,7 @@
     const nums = t.match(/\d+/g); if (!nums) return 0;
     return parseInt(nums[nums.length - 1], 10) || 0;
   }
+  document.addEventListener('error', function (e) { var t = e.target; if (t && t.tagName === 'IMG' && t.parentNode) t.parentNode.classList.add('img-failed'); }, true);
   let portalRestTimer = null;
   function portalStartRest(el) {
     const card = el.closest("[data-portal-exercise]"); if (!card) return;
@@ -3148,8 +3149,8 @@
         '<button type="button" class="btn btn-secondary" data-act="import-backup">' + icon("upload") + ' Importar backup</button>' +
         '<input type="file" id="backup-file" accept="application/json,.json" style="display:none"></div></div>' +
       '<div class="card"><h3 style="margin-bottom:6px">Dados de exemplo e limpeza</h3>' +
-        '<p class="small muted" style="margin-bottom:14px">Você pode voltar aos dados fictícios de demonstração ou apagar tudo para começar do zero.</p>' +
-        '<div class="row"><button type="button" class="btn btn-soft" data-act="restore-sample">' + icon("spark") + ' Restaurar dados de exemplo</button>' +
+        '<p class="small muted" style="margin-bottom:14px">Apagar tudo para começar do zero. Faça backup antes.</p>' +
+        '<div class="row">' +
         '<button type="button" class="btn btn-danger" data-act="wipe-all">' + icon("trash") + ' Apagar todos os dados</button></div></div>' +
       '<div class="card card-tint"><div class="row" style="align-items:flex-start">' + icon("shield") +
         '<div><strong>Privacidade</strong><div class="small muted" style="margin-top:4px">Os dados ficam salvos neste aparelho e, se você entrar na conta, sincronizam na sua conta privada. O app é uma ferramenta de apoio e não substitui o julgamento profissional.</div>' +
@@ -3200,7 +3201,7 @@
   function energyEstimateHTML(sex, weight, height, age, activityId) {
     const tmb = calcTMB(sex, weight, height, age);
     const act = activityId || "leve";
-    if (!tmb) return '<div class="info-box" id="energy-estimate" style="margin-top:8px">' + icon("info") + '<div><strong>Gasto calórico estimado</strong><div class="small muted">Preencha sexo, idade, altura e peso para ver TMB e GET (estimativa).</div></div></div>';
+    if (!tmb) return '<div class="info-box" id="energy-estimate" style="margin-top:8px">' + icon("info") + '<div><strong>Gasto calórico estimado</strong><div class="small muted">Preencha sexo, idade, altura e peso para ver TMB e GET (estimativa).</div><div class="field" style="margin-top:10px"><label for="f-activityLevel">Nível de atividade (para GET)</label><select id="f-activityLevel" name="activityLevel">' + ACTIVITY_FACTORS.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === act ? ' selected' : '') + '>' + esc(a.label) + ' (' + a.factor + ')</option>'; }).join('') + '</select></div></div></div>';
     const get = calcGET(tmb, act);
     return '<div class="card card-flat" id="energy-estimate" style="margin-top:8px">' +
       '<div class="row-between"><strong>Gasto calórico estimado</strong><span class="badge badge-brand">estimativa</span></div>' +

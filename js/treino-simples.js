@@ -742,7 +742,7 @@ function viewTreino() {
   }).join('') + '</div>';
 
   if (!list.length) {
-    return html + app.emptyState('Nenhum treino para ' + p.name, 'Crie um treino e adicione exercícios pré-definidos do MoveKit.', 'Criar treino', 'new-workout', ' data-id="' + app.esc(p.id) + '"') + creditsDetailsHTML();
+    return html + app.emptyState('Nenhum treino para ' + p.name, 'Crie um treino e adicione exercícios pré-definidos do MoveKit.', 'Criar treino', 'new-workout', ' data-id="' + app.esc(p.id) + '"');
   }
 
   html += '<div class="section">' + list.map(function (w) {
@@ -814,13 +814,13 @@ function openWorkoutExercisesModal(workoutId, initialGroup) {
   const grupoIds = Object.keys(grupos);
 
   let body = '<div class="ex-modal-body stack">';
-  body += '<div class="ex-modal-groups"><div class="eyebrow">Exercícios (MoveKit · CC BY 4.0)</div>' + creditsDetailsHTML() + '<input type="search" id="treino-busca" placeholder="Buscar exercício, músculo ou equipamento" aria-label="Buscar exercício" style="width:100%;min-height:44px;margin:8px 0">' +
+  body += '<div class="ex-modal-groups"><div class="eyebrow">Exercícios (MoveKit · CC BY 4.0)</div>' + '<input type="search" id="treino-busca" placeholder="Buscar exercício, músculo ou equipamento" aria-label="Buscar exercício" style="width:100%;min-height:44px;margin:8px 0">' +
     '<div class="treino-grupos">' + grupoIds.map(function (g) {
       return '<button type="button" class="treino-chip treino-chip-mini" data-act="treino-grupo-sel" data-grupo="' + app.esc(g) + '">' + exerciseIllustration(g) + '<span>' + app.esc(g) + '</span></button>';
     }).join('') + '</div></div>';
   body += '<div class="row-between"><strong id="treino-grupo-titulo"></strong><button type="button" class="btn btn-sm btn-soft" data-act="workout-new-exercise" data-w="' + app.esc(w.id) + '">+ Novo exercício</button></div>' +
     '<div id="treino-grupo-lista"></div>';
-  body += '<div class="row" style="gap:8px"><button type="button" class="btn btn-sm btn-soft" data-act="add-session" data-id="' + app.esc(w.id) + '">+ Sessão</button>' +
+  body += '<div class="row" style="gap:8px;flex-wrap:wrap">' + w.sessions.map(function (ss) { return '<span class="small muted">' + app.esc(ss.name || 'Sessão') + '</span><button type="button" class="btn btn-sm btn-ghost" data-act="del-session" data-id="' + app.esc(w.id) + '" data-si="' + app.esc(ss.id) + '" aria-label="Excluir sessão">Excluir</button>'; }).join('') + '<button type="button" class="btn btn-sm btn-soft" data-act="add-session" data-id="' + app.esc(w.id) + '">+ Sessão</button>' +
     '<button type="button" class="btn btn-sm btn-secondary" data-act="close-modal">Concluir</button></div></div>';
 
   const wrap = app.openModal('Exercícios — ' + w.name, body, '');
@@ -994,7 +994,7 @@ function openEditExerciseModal(wId, sId, eId) {
   const ex = asObjects(s.exercises).find(function (x) { return x.id === eId; }); if (!ex) return;
   const f = findExercise(ex);
   const body = '<div class="exercise-editor-intro">' + muscleIllustration(f, true) + '<div><strong>' + app.esc(ex.name || (f ? f.name : 'Exercício')) + '</strong><div class="small muted">' + app.esc(f ? f.grupo : '') + (f && f.musculos ? ' · ' + app.esc(f.musculos) : '') + '</div></div></div>' +
-    '<div class="execution-box">' + executionIllustration(f || ex) + '<div class="small"><strong>Como executar:</strong> ' + app.esc(executionCue(f || ex)) + '</div>' + creditsDetailsHTML() + '</div>' +
+    '<div class="execution-box">' + executionIllustration(f || ex) + '<div class="small"><strong>Como executar:</strong> ' + app.esc(executionCue(f || ex)) + '</div></div>' +
     '<form id="form-edit-ex" data-form="edit-ex" data-w="' + app.esc(wId) + '" data-s="' + app.esc(sId) + '" data-e="' + app.esc(eId) + '">' +
     app.fieldHTML("name", "Nome", ex.name || (f ? f.name : "")) +
     '<div class="grid-2">' + app.fieldHTML("sets", "Séries", ex.sets || "3") + app.fieldHTML("reps", "Repetições", ex.reps || "10-12") + '</div>' +
