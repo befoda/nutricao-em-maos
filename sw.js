@@ -1,5 +1,5 @@
-const CACHE = "nutrios-v105";
-const VERSION = "nutrios-v105";
+const CACHE = "nutrios-v106";
+const VERSION = "nutrios-v106";
 const ASSETS = [
   "./",
   "./index.html",
