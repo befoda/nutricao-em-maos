@@ -2906,3 +2906,41 @@ body.pdf-open #modal-root {
 html[data-theme="pulsetrack"]:not(:has(>body[data-mode="dark"])) .patient-habits { --on-ac: #14240a; }
 html[data-theme="fusion"]:not(:has(>body[data-mode="dark"])) .patient-habits { --on-ac: #1c0d02; }
 html[data-theme="aurora"]:not(:has(>body[data-mode="dark"])) .patient-habits { --on-ac: #160b33; }
+
+/* v98: treino do aluno estilo Hevy — sem card pesado, thumb circular,
+   nome + timer de descanso + tabela limpa Serie/KG/Reps/check */
+.portal-workout{gap:26px}
+.portal-ex{padding:0;background:transparent;box-shadow:none;border-radius:0;overflow:visible}
+.portal-ex.done{box-shadow:none}
+.portal-ex header{display:flex;align-items:center;gap:12px;margin:0 0 4px}
+.portal-ex-thumb{width:42px;height:42px;flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#fff;box-shadow:inset 0 0 0 1px var(--hair);color:var(--dim)}
+.portal-ex-thumb.dark{background:#1d2320}
+.portal-ex-thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.portal-ex-thumb svg{width:26px;height:26px}
+.portal-ex-thumb .portal-ex-fallback{display:none;width:100%;height:100%}
+.portal-ex-thumb.img-failed img{display:none}
+.portal-ex-thumb.img-failed .portal-ex-fallback{display:block}
+.portal-ex-thumb .portal-ex-fallback svg{width:100%;height:100%}
+.portal-ex-title{flex:1;min-width:0}
+.portal-ex header strong{color:var(--ac-strong,var(--ac,#0a84ff));font-size:1rem;line-height:1.25}
+.portal-rest-line{display:flex;align-items:center;gap:5px;color:var(--dim);font-size:.82rem;margin-top:2px}
+.portal-rest-line svg{width:14px;height:14px;flex:none}
+.portal-rest-line [data-portal-rest-label].running{color:var(--ice);font-weight:800;font-variant-numeric:tabular-nums}
+.portal-prev-line{color:var(--dim);font-size:.78rem}
+.portal-ex-done{width:30px;height:30px}
+.portal-set-head,.portal-set{display:grid;grid-template-columns:52px 1fr 1fr 44px;gap:8px;align-items:center}
+.portal-set-head{padding:8px 10px 4px;color:var(--dim);font-size:.68rem;font-weight:750;text-transform:uppercase;letter-spacing:.05em;text-align:center}
+.portal-set-head span:first-child{text-align:left}
+.portal-set{padding:4px 10px;border-top:0;border-radius:10px}
+.portal-set:nth-of-type(even){background:rgba(127,127,127,.10)}
+.portal-set-n{width:auto;height:auto;background:transparent;border-radius:0;font-weight:700;color:var(--ice);text-align:left}
+.portal-set input{width:100%;min-width:0;min-height:44px;text-align:center;font-size:16px;font-weight:650;background:transparent!important;border:0;border-radius:8px;color:var(--ice);font-variant-numeric:tabular-nums}
+.portal-set input:focus{background:rgba(127,127,127,.16)!important;outline:2px solid var(--ac,#0a84ff);outline-offset:-2px}
+.portal-check{width:36px;height:36px;justify-self:end;align-self:center;border:1px solid var(--hair);border-radius:10px;background:rgba(127,127,127,.12);color:var(--dim)}
+.portal-check svg{width:20px;height:20px}
+.portal-check.on{background:#16794c;color:#fff;border-color:transparent}
+.portal-how{margin-top:6px;padding-left:10px}
+.portal-how summary{color:var(--dim);font-size:.82rem;font-weight:700;cursor:pointer;min-height:32px}
+@media(max-width:560px){.portal-set-head{display:grid}.portal-set-head,.portal-set{grid-template-columns:44px 1fr 1fr 44px;gap:6px}}
+.patient-habits .portal-set input{background:transparent!important;color:var(--ice)!important}
+.patient-habits .portal-set input:focus{background:rgba(127,127,127,.16)!important}
