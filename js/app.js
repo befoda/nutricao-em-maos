@@ -927,8 +927,7 @@
     root.appendChild(wrap);
     ui.modalStack.push(wrap);
     enhancePickers(wrap);
-    const focusEl = wrap.querySelector("input:not([type=hidden]), textarea, .picker-btn, button:not([data-act='close-modal'])");
-    if (focusEl && !opts.noFocus) setTimeout(function () { focusEl.focus(); }, 40);
+    // Sem foco automático: teclado só abre quando ele toca no campo.
     return wrap;
   }
   function closeModal(modalEl) {
@@ -942,7 +941,8 @@
     }
     const lastClosed = modalEl || null;
     if (lastClosed && lastClosed._returnFocus && document.contains(lastClosed._returnFocus)) {
-      try { lastClosed._returnFocus.focus(); } catch (e) {}
+      const rf = lastClosed._returnFocus;
+      if (!/^(INPUT|TEXTAREA|SELECT)$/.test(rf.tagName) && !rf.isContentEditable) { try { rf.focus(); } catch (e) {} }
     }
     if (!root.querySelector(".modal-backdrop") && ui.recognition) {
       try { ui.recognition.stop(); } catch (e) {}
@@ -998,7 +998,7 @@
   }
   function markInvalid(form, name) {
     const f = form.querySelector('[data-field="' + name + '"]');
-    if (f) { f.classList.add("invalid"); if (f.scrollIntoView) f.scrollIntoView({ block: "center", behavior: "smooth" }); const inp = f.querySelector(".picker-btn") || f.querySelector("input,select,textarea"); if (inp) setTimeout(function () { inp.focus({ preventScroll: true }); }, 60); }
+    if (f) { f.classList.add("invalid"); if (f.scrollIntoView) f.scrollIntoView({ block: "center", behavior: "smooth" });  }
   }
   function clearInvalid(form) { form.querySelectorAll(".field.invalid").forEach(function (f) { f.classList.remove("invalid"); }); }
   function formNum(form, name, fallback) {
@@ -3420,8 +3420,6 @@
     openModal("Adicionar alimento · " + meal.name,
       '<div id="add-food-body">' + addFoodBodyHTML(plan, meal) + '</div>',
       '<button type="button" class="btn btn-secondary" data-act="close-modal">Fechar</button>');
-    const inp = document.getElementById("food-search-input");
-    if (inp) inp.focus();
   }
   function addFoodBodyHTML(plan, meal) {
     let s = '<div class="segmented" role="tablist" aria-label="Forma de adicionar">' +
@@ -4152,8 +4150,6 @@
       fieldHTML("unlockPin", "Digite seu PIN", "", { type: "password", placeholder: "••••", inputmode: "numeric", pattern: "[0-9]*", autocomplete: "one-time-code", maxlength: 8 }) +
       '<div class="small muted">Os dados estão protegidos por PIN local neste navegador.</div></form></div>' +
       '<div class="modal-foot"><button type="submit" form="form-unlock" class="btn">Desbloquear</button></div></div>';
-    const inp = overlay.querySelector("input");
-    if (inp) setTimeout(function () { inp.focus(); }, 80);
   }
   function hideLockScreen() {
     const overlay = document.getElementById("pin-lock-overlay");
@@ -5857,7 +5853,7 @@
     "portal-close-day": function (el) { portalCloseDay(el); },
     "kudos-quick": function (el) {
       const input = document.getElementById("kudos-msg");
-      if (input) { input.value = el.dataset.msg || ""; input.focus(); }
+      if (input) { input.value = el.dataset.msg || ""; }
     },
     "send-kudos": async function (el) {
       const input = document.getElementById("kudos-msg");
