@@ -147,6 +147,7 @@
       eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>',
       eyeOff: '<path d="M3 3l18 18M10.6 6.2A10.8 10.8 0 0 1 12 6c6.5 0 10 6 10 6a18 18 0 0 1-3.2 3.7M6.5 8.3A18 18 0 0 0 2 12s3.5 6 10 6c1.2 0 2.3-.2 3.3-.5"/>',
       cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 11.5h11L21 7H6"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
       dumbbell: '<path d="M6.5 6.5h1v11h-1a1.5 1.5 0 0 1 0-3H5v-5h1.5a1.5 1.5 0 0 1 0-3zm11 0h-1v11h1a1.5 1.5 0 0 0 0-3H19v-5h-1.5a1.5 1.5 0 0 0 0-3zM8 10h8v4H8z"/>'
     };
     return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || paths.info) + '</svg>';
@@ -2524,6 +2525,40 @@
       '<div id="portal-pain-note" class="portal-pain" hidden>Se a dor continuar ou piorar, procure um profissional habilitado (médico/fisioterapeuta) e avise ' + 'seu profissional. Aqui a gente registra, não diagnostica nem ajusta treino automaticamente.</div>' +
       '<input type="text" id="portal-feedback-note" maxlength="200" placeholder="Comentário do treino (opcional)" value="' + esc(draft.note || "") + '"></fieldset>';
   }
+  function portalExerciseImageHTML(e) {
+    let sources = null;
+    try { sources = (workoutModule && workoutModule.executionIllustrationSources) ? workoutModule.executionIllustrationSources(e) : null; } catch (err) { sources = null; }
+    if (!sources) return '<span class="portal-ex-thumb empty" aria-hidden="true">' + icon("dumbbell") + '</span>';
+    if (sources.images && sources.images.length) {
+      const im = sources.images[0];
+      return '<span class="portal-ex-thumb' + (sources.dark ? ' dark' : '') + '"><img src="' + esc(im.src) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add(\'img-failed\')">' +
+        (sources.fallbackSvg ? '<span class="portal-ex-fallback">' + sources.fallbackSvg + '</span>' : '') + '</span>';
+    }
+    return sources.svg ? '<span class="portal-ex-thumb svg">' + sources.svg + '</span>' : '<span class="portal-ex-thumb empty" aria-hidden="true">' + icon("dumbbell") + '</span>';
+  }
+  function portalRestSeconds(rest) {
+    const t = String(rest || "").toLowerCase();
+    const min = t.match(/(\d+)\s*min/); if (min) return parseInt(min[1], 10) * 60 + (parseInt((t.match(/min\s*(\d+)/) || [])[1], 10) || 0);
+    const nums = t.match(/\d+/g); if (!nums) return 0;
+    return parseInt(nums[nums.length - 1], 10) || 0;
+  }
+  let portalRestTimer = null;
+  function portalStartRest(el) {
+    const card = el.closest("[data-portal-exercise]"); if (!card) return;
+    const label = card.querySelector("[data-portal-rest-label]"); if (!label) return;
+    const total = portalRestSeconds(card.dataset.rest); if (!total) return;
+    if (portalRestTimer) clearInterval(portalRestTimer);
+    document.querySelectorAll("[data-portal-rest-label]").forEach(function (x) { x.textContent = x.dataset.portalRestLabel; x.classList.remove("running"); });
+    let left = total;
+    const tick = function () {
+      const m = Math.floor(left / 60), sec = left % 60;
+      label.textContent = "Descanso: " + m + ":" + String(sec).padStart(2, "0");
+      label.classList.add("running");
+      if (left <= 0) { clearInterval(portalRestTimer); portalRestTimer = null; label.textContent = "Descanso feito — próxima série"; label.classList.remove("running"); if (navigator.vibrate) navigator.vibrate([80, 40, 80]); return; }
+      left--;
+    };
+    tick(); portalRestTimer = setInterval(tick, 1000);
+  }
   function portalWorkoutHTML(invite) {
     const a = portalArrays(), day = portalDayState();
     if (ui.portalLoading || !ui.portalData) return '<section class="portal-workout"><span class="eyebrow">Hoje</span><h3>Seu treino</h3><p class="small muted">Carregando exercícios...</p></section>';
@@ -2550,22 +2585,24 @@
         const kg = d.kg != null ? d.kg : (p.kg != null ? p.kg : numFromText(e.load));
         const reps = d.reps != null ? d.reps : (p.reps != null ? p.reps : numFromText(e.reps));
         rows += '<div class="portal-set" data-exercise="' + esc(e.id) + '" data-index="' + i + '">' +
-          '<span class="portal-set-n">' + (i + 1) + '</span>' +
-          '<span class="portal-prev">' + (p.kg != null || p.reps != null ? esc((p.kg || "—") + "×" + (p.reps || "—")) : "—") + '</span>' +
-          '<label><span>kg</span><input inputmode="decimal" type="number" min="0" max="1000" step="0.5" value="' + esc(kg) + '" data-portal-kg aria-label="Peso série ' + (i + 1) + '"></label>' +
-          '<label><span>reps</span><input inputmode="numeric" type="number" min="0" max="200" step="1" value="' + esc(reps) + '" data-portal-reps aria-label="Repetições série ' + (i + 1) + '"></label>' +
+          '<span class="portal-set-n" aria-label="Série ' + (i + 1) + '">' + (i + 1) + '</span>' +
+          '<input inputmode="decimal" type="number" min="0" max="1000" step="0.5" value="' + esc(kg) + '" data-portal-kg aria-label="KG série ' + (i + 1) + '">' +
+          '<input inputmode="numeric" type="number" min="0" max="200" step="1" value="' + esc(reps) + '" data-portal-reps aria-label="Repetições série ' + (i + 1) + '">' +
           '<button type="button" class="portal-check' + (d.done ? ' on' : '') + '" data-act="portal-check" aria-pressed="' + !!d.done + '" aria-label="Marcar série ' + (i + 1) + ' feita">' + icon("check") + '</button></div>';
       }
-      return '<article class="portal-ex" data-portal-exercise="' + esc(e.id) + '" data-workout="' + esc(w.id) + '" data-session="' + esc(sess.id) + '" data-name="' + esc(e.name) + '">' +
-        '<header><div><strong>' + esc(e.name) + '</strong><small>' + total + '×' + esc(e.reps || "—") + (e.load ? ' · combinado ' + esc(e.load) : '') + (e.rest ? ' · descanso ' + esc(e.rest) : '') + '</small>' +
-        (prevTxt ? '<small class="portal-prev-line">Anterior (' + esc(dateBR(prev.log_date)) + '): ' + esc(prevTxt) + '</small>' : '<small class="portal-prev-line">Primeira vez registrada aqui</small>') +
-        (e.notes ? '<small>' + esc(e.notes) + '</small>' : '') +
+      const restLabel = 'Timer de descanso: ' + (e.rest || '—');
+      return '<article class="portal-ex" data-portal-exercise="' + esc(e.id) + '" data-workout="' + esc(w.id) + '" data-session="' + esc(sess.id) + '" data-name="' + esc(e.name) + '" data-rest="' + esc(e.rest || '') + '">' +
+        '<header>' + portalExerciseImageHTML(e) + '<div class="portal-ex-title"><strong>' + esc(e.name) + '</strong>' +
+        '<small class="portal-rest-line">' + icon("clock") + '<span data-portal-rest-label="' + esc(restLabel) + '">' + esc(restLabel) + '</span>' +
+        (e.load ? '<span class="portal-combinado"> · combinado ' + esc(e.load) + '</span>' : '') + '</small>' +
+        (prevTxt ? '<small class="portal-prev-line">Anterior: ' + esc(prevTxt) + '</small>' : '') +
         '<span class="portal-pr" data-portal-pr hidden></span></div><span class="portal-ex-done">' + icon("check") + '</span></header>' +
-        '<div class="portal-set-head"><span>Série</span><span>Anterior</span><span>Peso</span><span>Reps</span><span>Feito</span></div>' + rows + '</article>';
+        '<div class="portal-set-head" aria-hidden="true"><span>Série</span><span>KG</span><span>Reps</span><span></span></div>' + rows +
+        (e.notes ? '<details class="portal-how"><summary>Como fazer</summary><small>' + esc(e.notes) + '</small></details>' : '') + '</article>';
     }).join("");
     return '<section class="portal-workout"><div class="portal-workout-head"><div><span class="eyebrow">Hoje · treino</span><h3>' + esc(w.name) + '</h3></div>' +
       '<strong id="portal-progress">0%</strong></div><div class="portal-chips">' + chips + '</div>' +
-      '<div class="portal-bar"><span id="portal-bar-fill"></span></div>' + cards + portalFeedbackHTML() + restBtn +
+      '<div class="portal-bar"><span id="portal-bar-fill"></span></div>' + cards + '<small class="portal-dim">Imagens: RepDB (repdb.co) · Workout Guide/Bryl Lim · wger</small>' + portalFeedbackHTML() + restBtn +
       '<div id="portal-workout-result" class="small muted habit-result">Marque o check só das séries feitas. No fim, feche o dia no botão abaixo — um envio só.</div></section>';
   }
   function portalCollectDraft(invite) {
@@ -5568,6 +5605,7 @@
       const inv = habitInviteFromHash(); const on = !el.classList.contains("on");
       el.classList.toggle("on", on); el.setAttribute("aria-pressed", String(on));
       portalRefreshProgress(); if (inv) portalCollectDraft(inv);
+      if (on) portalStartRest(el);
       if (navigator.vibrate) navigator.vibrate(on ? 25 : 10);
     },
     "portal-water": function (el) {
@@ -6975,7 +7013,7 @@ var swipe=null;
 document.addEventListener('pointerdown',function(ev){
   if(swipe||(ev.pointerType==='mouse'&&ev.button!==0))return;
   if(ev.target.closest('button,input,select,textarea,a,[data-drag-handle]'))return;
-  var el=ev.target.closest&&ev.target.closest('.todo-item,.portal-set');
+  var el=ev.target.closest&&ev.target.closest('.todo-item');
   if(!el)return;
   swipe={el:el,id:ev.pointerId,x0:ev.clientX,y0:ev.clientY,dx:0,lock:false};
   el.classList.add('bz-swipe');
@@ -7066,7 +7104,7 @@ function enhanceLoad(input){
   });
 }
 function enhanceAll(){
-  document.querySelectorAll('input[data-portal-kg],#form-edit-ex input[name="load"]').forEach(enhanceLoad);
+  document.querySelectorAll('#form-edit-ex input[name="load"]').forEach(enhanceLoad);
 }
 enhanceAll();
 var mo=new MutationObserver(function(){enhanceAll();});
