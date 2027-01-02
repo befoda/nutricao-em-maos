@@ -1,5 +1,5 @@
-const CACHE = "nutrios-v104";
-const VERSION = "nutrios-v104";
+const CACHE = "nutrios-v105";
+const VERSION = "nutrios-v105";
 const ASSETS = [
   "./",
   "./index.html",
@@ -15,9 +15,9 @@ const ASSETS = [
   "./js/motion.js?v=" + VERSION,
   "./js/dash.js?v=" + VERSION,
   "./manifest.webmanifest?v=" + VERSION,
-  "./icons/icon.svg",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
+  "./icons/nutrios-icon-v105.svg?v=" + VERSION,
+  "./icons/nutrios-icon-192-v105.png?v=" + VERSION,
+  "./icons/nutrios-icon-512-v105.png?v=" + VERSION,
   "./assets/albert-sans-latin.woff2",
   "./assets/albert-sans-latin-ext.woff2",
   "./assets/scene-desktop.jpg",
