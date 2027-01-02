@@ -236,6 +236,12 @@
     parsed.plans.forEach(function (pl) {
       if (!Array.isArray(pl.meals)) pl.meals = [];
       pl.meals = pl.meals.filter(function (m) { return m && typeof m === "object"; });
+      if (!pl.days || typeof pl.days !== "object" || Array.isArray(pl.days)) pl.days = {};
+      Object.keys(pl.days).forEach(function (d) {
+        if (!Array.isArray(pl.days[d])) { delete pl.days[d]; return; }
+        pl.days[d] = pl.days[d].filter(function (m) { return m && typeof m === "object"; });
+        pl.days[d].forEach(function (m) { if (!Array.isArray(m.items)) m.items = []; m.items = m.items.filter(function (it) { return it && it.foodId; }); });
+      });
       pl.meals.forEach(function (m) {
         if (!Array.isArray(m.items)) m.items = [];
         m.items = m.items.filter(function (it) { return it && typeof it === "object" && it.foodId; });
@@ -668,6 +674,27 @@
       t.kcal += mt.kcal; t.p += mt.p; t.c += mt.c; t.fat += mt.fat;
     });
     return t;
+  }
+  const PLAN_DAYS = [["todos","Todos os dias"],["seg","Segunda"],["ter","Terça"],["qua","Quarta"],["qui","Quinta"],["sex","Sexta"],["sab","Sábado"],["dom","Domingo"]];
+  function planMeals(plan, day) {
+    day = day || ui.planDay || "todos";
+    if (day === "todos") return plan.meals || [];
+    return (plan.days && plan.days[day]) || [];
+  }
+  function allPlanMeals(plan) {
+    let out = (plan.meals || []).slice();
+    Object.keys(plan.days || {}).forEach(function (d) { out = out.concat(plan.days[d] || []); });
+    return out;
+  }
+  function cloneMeals(meals) {
+    return (meals || []).map(function (m) { return { id: uid("meal"), name: m.name, time: m.time || "", goalKcal: m.goalKcal || null, done: false,
+      items: (m.items || []).map(function (it) { return { id: uid("ali"), foodId: it.foodId, grams: it.grams, flagged: !!it.flagged }; }) }; });
+  }
+  function mealsTotals(meals) { const t={kcal:0,p:0,c:0,fat:0}; (meals||[]).forEach(function(m){const mt=mealTotals(m);t.kcal+=mt.kcal;t.p+=mt.p;t.c+=mt.c;t.fat+=mt.fat;}); return t; }
+  function mealGoal(meal, plan, meals) {
+    if (Number(meal.goalKcal) > 0) return Number(meal.goalKcal);
+    const target = normalizedTarget(plan.target);
+    return meals && meals.length ? Math.round(target.kcal / meals.length) : target.kcal;
   }
   function activePlan() {
     if (ui.planId) { const p = getPlan(ui.planId); if (p) return p; }
@@ -1627,7 +1654,9 @@
     const plan = activePlan();
     if (!plan) return "";
     const patient = getPatient(plan.patientId);
-    const t = planTotals(plan);
+    const day = ui.planDay || "todos";
+    const meals = planMeals(plan, day);
+    const t = mealsTotals(meals);
     const target = normalizedTarget(plan.target);
     const alg = patientAllergenKeys(patient);
     const pidForSelect = ui.selectedPlanPatient || (patient ? patient.id : state.patients[0].id);
@@ -1662,6 +1691,26 @@
         ' kcal para meta de ' + n(target.kcal, 0) + ' kcal. Use “Ajustar para a meta” ou revise as porções.</div></div></div>';
     }
 
+    html += '<div class="plan-days" role="tablist" aria-label="Dia da semana">' + PLAN_DAYS.map(function (d) {
+      const has = d[0] === "todos" || (plan.days && plan.days[d[0]] && plan.days[d[0]].length);
+      return '<button type="button" role="tab" aria-selected="' + (day === d[0]) + '" class="plan-day' + (day === d[0] ? " active" : "") + '" data-act="plan-day" data-day="' + d[0] + '">' + d[1] + (has && d[0] !== "todos" ? " •" : "") + '</button>';
+    }).join("") + '</div>';
+    if (day !== "todos" && !meals.length) {
+      html += '<div class="card" style="margin-bottom:14px"><strong>Este dia ainda segue “Todos os dias”.</strong><div class="small muted" style="margin:6px 0 10px">Copie a base para variar só este dia, ou escreva direto no editor abaixo.</div><button type="button" class="btn btn-sm" data-act="copy-day" data-id="' + esc(plan.id) + '">Copiar de Todos os dias</button></div>';
+    }
+    const docText = meals.map(function (m) {
+      return "# " + m.name + "\n" + (m.items || []).map(function (it) { const f = FOOD_MAP[it.foodId]; return f ? it.grams + "g " + f.name : ""; }).filter(Boolean).join("\n");
+    }).join("\n\n");
+    html += '<div class="card doc-editor-card" style="margin-bottom:14px"><div class="row-between"><div><div class="eyebrow">Editor-documento</div><strong>Escreva a dieta inteira</strong><div class="small muted">Uma linha por alimento. Título com #. Ex.: 2 ovos · 100g arroz · 1 colher de sopa de azeite</div></div></div>' +
+      '<textarea id="doc-editor" data-live="doc-editor" rows="10" spellcheck="false" placeholder="# Café da manhã\n2 ovos\n40g aveia\n\n# Almoço\n150g arroz cozido">' + esc(docText) + '</textarea>' +
+      '<div id="doc-editor-preview" class="small muted" style="margin-top:8px">Macros calculam enquanto você digita.</div>' +
+      '<div class="row" style="margin-top:10px"><button type="button" class="btn btn-sm" data-act="apply-doc" data-id="' + esc(plan.id) + '">Aplicar ao dia</button></div></div>';
+    if (meals.length) {
+      html += '<div class="card" style="margin-bottom:14px"><div class="eyebrow">Meta por refeição</div>' + meals.map(function (m) {
+        const mt = mealTotals(m), goal = mealGoal(m, plan, meals), pct = goal ? Math.min(100, Math.round(mt.kcal / goal * 100)) : 0;
+        return '<div class="meal-goal-row"><span>' + esc(m.name) + (m.done ? " ✓" : "") + '</span><strong class="num">' + n(mt.kcal,0) + " / " + n(goal,0) + ' kcal</strong><div class="meal-goal-bar"><i style="width:' + pct + '%"></i></div></div>';
+      }).join("") + '</div>';
+    }
     html += '<div class="card card-tint' + ((conflicts.length || overKcal > target.kcal * 0.05) ? ' card-danger' : '') + '" style="margin-bottom:14px"><div class="row-between">' +
       '<div><div class="eyebrow">Totais do dia</div><h2 class="num">' + n(t.kcal, 0) + ' kcal</h2>' +
       '<div class="small muted">Meta: ' + n(target.kcal, 0) + ' kcal · ' +
@@ -1676,15 +1725,21 @@
         '<button type="button" class="btn btn-sm btn-secondary" data-act="open-shopping-for" data-id="' + esc(plan.id) + '">' + icon("cart") + ' Compras</button>' +
       '</div></div>';
 
-    (plan.meals || []).forEach(function (meal) {
+    meals.forEach(function (meal) {
       const mt = mealTotals(meal);
+      const goal = mealGoal(meal, plan, meals);
+      const pct = goal ? Math.min(100, Math.round(mt.kcal / goal * 100)) : 0;
       html += '<div class="card meal-card"><div class="meal-head"><div><div class="meal-title">' + esc(meal.name) + '</div>' +
         '<div class="small muted num">' + n(mt.kcal, 0) + ' kcal · P ' + n(mt.p, 0) + 'g · C ' + n(mt.c, 0) + 'g · G ' + n(mt.fat, 0) + 'g</div></div>' +
         '<div class="row">' +
           '<button type="button" class="icon-btn" data-act="rename-meal" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '" aria-label="Renomear refeição">' + icon("edit") + '</button>' +
           '<button type="button" class="icon-btn" data-act="delete-meal" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '" aria-label="Excluir refeição">' + icon("trash") + '</button>' +
           '<button type="button" class="btn btn-sm btn-soft" data-act="add-food" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '">' + icon("plus") + ' Alimento</button>' +
-        '</div></div>';
+        '</div></div>' +
+        '<div class="meal-goal-edit"><label>Meta <input type="number" min="0" step="10" value="' + goal + '" data-meal-goal="' + esc(meal.id) + '" data-plan="' + esc(plan.id) + '" aria-label="Meta de kcal de ' + esc(meal.name) + '"> kcal</label>' +
+        '<span class="num small muted">' + n(mt.kcal,0) + " / " + n(goal,0) + " kcal · " + pct + '%</span>' +
+        '<button type="button" class="btn btn-sm ' + (meal.done ? "btn-soft" : "btn-secondary") + '" data-act="toggle-meal-done" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '">' + (meal.done ? "Concluída ✓" : "Concluir refeição") + '</button></div>' +
+        '<div class="meal-goal-bar" style="margin:8px 0"><i style="width:' + pct + '%"></i></div>';
       if (!meal.items.length) {
         html += '<div class="small muted" style="padding:8px 0">Nenhum alimento nesta refeição. Toque em "Alimento" para adicionar.</div>';
       } else {
@@ -3183,7 +3238,7 @@
   function findMealItem(planId, mealId, itemId) {
     const plan = getPlan(planId);
     if (!plan) return null;
-    const meal = (plan.meals || []).find(function (m) { return m.id === mealId; });
+    const meal = allPlanMeals(plan).find(function (m) { return m.id === mealId; });
     if (!meal) return null;
     const item = (meal.items || []).find(function (i) { return i.id === itemId; });
     return item ? { plan: plan, meal: meal, item: item } : null;
@@ -3264,7 +3319,7 @@
     ui.phraseText = "";
     ui.parsedItems = [];
     const plan = getPlan(planId);
-    const meal = plan && (plan.meals || []).find(function (m) { return m.id === mealId; });
+    const meal = plan && allPlanMeals(plan).find(function (m) { return m.id === mealId; });
     if (!plan || !meal) return;
     ui.addFoodContext = { planId: planId, mealId: mealId };
     openModal("Adicionar alimento · " + meal.name,
@@ -3755,6 +3810,32 @@
     });
     return out;
   }
+  function parseDoc(text) {
+    const meals = [], unknown = [];
+    let cur = null;
+    String(text || "").split(/\n/).forEach(function (raw) {
+      const line = raw.trim();
+      if (!line) return;
+      const head = line.match(/^#+\s*(.+)$/) || line.match(/^(.{2,40}):$/);
+      if (head) { cur = { name: head[1].trim(), items: [] }; meals.push(cur); return; }
+      if (!cur) { cur = { name: "Refeição 1", items: [] }; meals.push(cur); }
+      const parsed = parsePhrase(line);
+      if (!parsed.length) unknown.push(line);
+      parsed.forEach(function (p) { cur.items.push({ foodId: p.foodId, grams: p.grams }); });
+    });
+    return { meals: meals.filter(function (m) { return m.items.length; }), unknown: unknown };
+  }
+  function docPreviewHTML(text) {
+    const r = parseDoc(text);
+    if (!r.meals.length) return "Nenhum alimento reconhecido ainda." + (r.unknown.length ? " Não entendi: " + esc(r.unknown.join("; ")) : "");
+    let kcal = 0, p = 0, c = 0, fat = 0;
+    const lines = r.meals.map(function (m) {
+      const mt = sumMacros(m.items); kcal += mt.kcal; p += mt.p; c += mt.c; fat += mt.fat;
+      return "<strong>" + esc(m.name) + "</strong> " + n(mt.kcal,0) + " kcal";
+    });
+    return lines.join(" · ") + "<br><strong>Total " + n(kcal,0) + " kcal · P " + n(p,0) + "g C " + n(c,0) + "g G " + n(fat,0) + "g</strong>" +
+      (r.unknown.length ? '<br><span class="target-over">Não entendi: ' + esc(r.unknown.join("; ")) + "</span>" : "");
+  }
   function phrasePreviewHTML(plan) {
     if (!ui.parsedItems || !ui.parsedItems.length) return '<div class="small muted">Escreva ou dite a frase e toque em "Interpretar frase". Nada é adicionado sem sua confirmação.</div>';
     const patient = plan ? getPatient(plan.patientId) : null;
@@ -3812,7 +3893,7 @@
     const box = document.getElementById("add-food-body");
     if (!box || !ui.addFoodContext) return;
     const plan = getPlan(ui.addFoodContext.planId);
-    const meal = plan && (plan.meals || []).find(function (m) { return m.id === ui.addFoodContext.mealId; });
+    const meal = plan && allPlanMeals(plan).find(function (m) { return m.id === ui.addFoodContext.mealId; });
     if (!plan || !meal) return;
     box.innerHTML = addFoodBodyHTML(plan, meal);
   }
@@ -5817,6 +5898,37 @@
       const plan = getPlan(el.dataset.id);
       if (plan) copyText(shoppingText(plan, shoppingData(plan)));
     },
+    "plan-day": function (el) { ui.planDay = el.dataset.day; render(); },
+    "copy-day": function (el) {
+      const plan = getPlan(el.dataset.id); if (!plan) return;
+      if (!plan.days) plan.days = {};
+      plan.days[ui.planDay || "todos"] = cloneMeals(plan.meals);
+      saveState(); render(); toast("Base copiada para este dia.");
+    },
+    "apply-doc": function (el) {
+      const plan = getPlan(el.dataset.id); if (!plan) return;
+      const ta = document.getElementById("doc-editor"); if (!ta) return;
+      const r = parseDoc(ta.value);
+      if (!r.meals.length) { toast("Nenhum alimento reconhecido no documento.", true); return; }
+      const day = ui.planDay || "todos";
+      const old = planMeals(plan, day);
+      const patient = getPatient(plan.patientId);
+      const built = r.meals.map(function (m) {
+        const prev = old.find(function (x) { return norm(x.name) === norm(m.name); });
+        return { id: prev ? prev.id : uid("meal"), name: m.name, goalKcal: prev ? prev.goalKcal : null, done: prev ? !!prev.done : false,
+          items: m.items.map(function (it) { const f = FOOD_MAP[it.foodId]; return { id: uid("ali"), foodId: it.foodId, grams: it.grams, flagged: f ? allergenConflict(f, patient).length > 0 : false }; }) };
+      });
+      if (day === "todos") plan.meals = built;
+      else { if (!plan.days) plan.days = {}; plan.days[day] = built; }
+      saveState(); render();
+      toast("Dieta aplicada" + (r.unknown.length ? ". Não entendi: " + r.unknown.join("; ") : "."));
+    },
+    "toggle-meal-done": function (el) {
+      const plan = getPlan(el.dataset.plan);
+      const meal = plan && allPlanMeals(plan).find(function (m) { return m.id === el.dataset.meal; });
+      if (!meal) return;
+      meal.done = !meal.done; saveState(); render();
+    },
     "add-meal": function (el) {
       const plan = getPlan(el.dataset.id);
       if (!plan) return;
@@ -5828,7 +5940,7 @@
     },
     "rename-meal": function (el) {
       const plan = getPlan(el.dataset.plan);
-      const meal = plan && (plan.meals || []).find(function (m) { return m.id === el.dataset.meal; });
+      const meal = plan && allPlanMeals(plan).find(function (m) { return m.id === el.dataset.meal; });
       if (!meal) return;
       openModal("Renomear refeição",
         '<form id="form-rename-meal" data-form="rename-meal" data-plan="' + esc(plan.id) + '" data-meal="' + esc(meal.id) + '">' +
@@ -5838,10 +5950,11 @@
     },
     "delete-meal": function (el) {
       const plan = getPlan(el.dataset.plan);
-      const meal = plan && (plan.meals || []).find(function (m) { return m.id === el.dataset.meal; });
+      const meal = plan && allPlanMeals(plan).find(function (m) { return m.id === el.dataset.meal; });
       if (!plan || !meal) return;
       confirmAction("Excluir refeição", "Remover \"" + meal.name + "\" e todos os alimentos dela?", function () {
         plan.meals = plan.meals.filter(function (m) { return m.id !== meal.id; });
+        Object.keys(plan.days || {}).forEach(function (d) { plan.days[d] = plan.days[d].filter(function (m) { return m.id !== meal.id; }); });
         saveState(); render(); toast("Refeição removida.");
       }, { danger: true, okLabel: "Excluir refeição" });
     },
@@ -6419,17 +6532,20 @@
       const pl = getPlan(form.dataset.id);
       if (!pl) return;
       if (!validateRequired(form, ["name"])) return;
-      pl.meals.push({ id: uid("meal"), name: form.elements.name.value.trim(), items: [] });
+      const day = ui.planDay || "todos";
+      const nm = { id: uid("meal"), name: form.elements.name.value.trim(), items: [] };
+      if (day === "todos") pl.meals.push(nm);
+      else { if (!pl.days) pl.days = {}; if (!pl.days[day]) pl.days[day] = cloneMeals(pl.meals); pl.days[day].push(nm); }
       closeModal(); saveState(); render(); toast("Refeição adicionada.");
     } else if (kind === "rename-meal") {
       const pl = getPlan(form.dataset.plan);
-      const meal = pl && (pl.meals || []).find(function (m) { return m.id === form.dataset.meal; });
+      const meal = pl && allPlanMeals(pl).find(function (m) { return m.id === form.dataset.meal; });
       if (!meal || !validateRequired(form, ["name"])) return;
       meal.name = form.elements.name.value.trim();
       closeModal(); saveState(); render(); toast("Refeição renomeada.");
     } else if (kind === "food-item") {
       const pl = getPlan(form.dataset.plan);
-      const meal = pl && (pl.meals || []).find(function (m) { return m.id === form.dataset.meal; });
+      const meal = pl && allPlanMeals(pl).find(function (m) { return m.id === form.dataset.meal; });
       const food = FOOD_MAP[form.dataset.food];
       const unitKind = (food && food.unit) || "g";
       const gramsEl = form.elements.grams || form.querySelector("#fi-grams, #ei-grams, [name=grams]"); const rawQty = Number(gramsEl && gramsEl.value) || 0;
@@ -6871,6 +6987,12 @@
         el.value = "";
         return;
       }
+      if (el.dataset.mealGoal) {
+        const plan = getPlan(el.dataset.plan);
+        const meal = plan && allPlanMeals(plan).find(function (m) { return m.id === el.dataset.mealGoal; });
+        if (meal) { meal.goalKcal = Math.max(0, Number(el.value) || 0) || null; saveState(); render(); }
+        return;
+      }
       if (el.form) clearInvalid(el.form);
       const fn = el.dataset.act && CHANGES[el.dataset.act];
       if (fn) fn(el);
@@ -6909,6 +7031,9 @@
         } else if (box) box.innerHTML = foodSourceResultsHTML(ui.foodSearch);
       } else if (live === "usda-api-key") {
         ui.usdaApiKey = el.value;
+      } else if (live === "doc-editor") {
+        const box = document.getElementById("doc-editor-preview");
+        if (box) box.innerHTML = docPreviewHTML(el.value);
       } else if (el.id === "phrase-input") {
         ui.phraseText = el.value;
       } else if (el.form && el.form.dataset && el.form.dataset.form === "patient-measures" && ["weight", "neck", "waist", "hip", "arm", "thigh", "calf"].includes(el.name)) {
