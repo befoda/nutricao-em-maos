@@ -112,3 +112,15 @@ body:not([data-mode="dark"]) .macro-box .macro-val{color:#17201a!important}
 @keyframes bzTipoDown{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
 @keyframes bzTipoLine{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @media (prefers-reduced-motion:reduce){.bz-tipo,.bz-tipo-app,.bz-tipo-num span,.bz-tipo-melhor,.bz-tipo-dias,.bz-tipo-line,.bz-tipo-greet,.bz-tipo-date{animation:none!important;transition:none!important;opacity:1!important;transform:none!important}}
+
+/* v73: cobrancas usaveis no iPhone (toque, linha sem estourar) */
+.bz-cob summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:650}
+.bz-cob li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bz-cob .row input{width:auto!important;flex:1 1 140px}
+.bz-cob .row input[type=number]{flex:0 1 110px}
+.bz-cob button{min-height:44px}
+
+/* v106 auditoria humana: cobrancas discretas no tema, sem bloco preto duplicado; abertura visivel no tablet */
+.bz-dash{background:transparent!important;color:inherit!important;border:0!important;padding:0!important;margin:10px 0 0!important}
+.bz-dash details{margin:0}.bz-dash input,.bz-dash button{background:rgba(127,127,127,.12)!important;color:inherit!important;border:1px solid rgba(127,127,127,.35)!important}
+@media (hover:none) and (pointer:coarse) and (min-width:600px){.bz-tipo-app,.bz-tipo-num span,.bz-tipo-melhor,.bz-tipo-dias,.bz-tipo-greet,.bz-tipo-date{opacity:1!important;transform:none!important}.bz-tipo-line{transform:scaleX(1)!important}}

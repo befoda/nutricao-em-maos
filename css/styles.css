@@ -2250,7 +2250,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
 @media (max-width: 640px) { .treino-grupos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .treino-grupos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ex-modal-groups .treino-grupos { display: flex; }
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px) {
+@media (hover:none) and (pointer:coarse) and (min-width:600px)  {
   html[data-glass="on"] .treino-chip-card, html[data-glass="on"] .treino-ex-card,
   .treino-chip-card, .treino-ex-card {
     -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -2260,7 +2260,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
   .motion-rise { will-change: auto; }
   .scene .photo { animation: none; will-change: auto; }
 }
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px) {
+@media (hover:none) and (pointer:coarse) and (min-width:600px)  {
   html[data-glass="on"] .card, html[data-glass="on"] .dash-panel,
   html[data-glass="on"] .stat, html[data-glass="on"] .menu-card {
     -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -2269,7 +2269,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
 
 /* v45 anti-ghosting tablet: backdrop-filter + camadas animadas deixam
    rastro/buracos ao rolar no Chrome Android. Em toque: tudo sólido. */
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
+@media (hover:none) and (pointer:coarse) and (min-width:600px) {
   *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;will-change:auto!important}
   .scene .photo,.scene .halo,.scene .blob{display:none!important}
   .motion-rise,.dash-results,.chart-wrap svg,.progress>span{animation:none!important}
@@ -2284,7 +2284,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
    216 sombras grandes a cada frame de rolagem = fantasma/buraco.
    Em toque: cena vira cor sólida do tema, card sólido, sombra só
    hairline, sem filter/transição de pintura. Desktop intacto. */
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
+@media (hover:none) and (pointer:coarse) and (min-width:600px) {
   html{scroll-behavior:auto!important;--card-a:#ffffff}
   html[data-theme="noite-laranja"]{--card-a:#262422}
   html[data-theme="wise"]{--card-a:#2a2a34}
@@ -2313,7 +2313,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
    Em toque: sem cena, topbar estática, sombra vira borda, fundo sólido
    sem gradiente, overflow clip, svh, sem animação/transição/transform
    de toque. Desktop/iPhone com mouse: intacto. */
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
+@media (hover:none) and (pointer:coarse) and (min-width:600px) {
   html,body{overflow-x:clip!important}
   .scene{display:none!important}
   .app-shell{min-height:100svh!important}
@@ -2342,7 +2342,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
 }
 
 /* v49 marker: Redmi perf failsafe also in external CSS */
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){.scene{display:none!important}body{background-image:none!important}*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;animation:none!important;transition:none!important}}
+@media (hover:none) and (pointer:coarse) and (min-width:600px) {.scene{display:none!important}body{background-image:none!important}*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;animation:none!important;transition:none!important}}
 
 /* v49: Redmi Pad 2 256GB = 8GB RAM, Helio G100 Ultra (2xA76+6xA55),
    Mali-G57 MC2, tela 2560x1600 90Hz = 4,1 MP/frame. Gargalo e GPU/
@@ -2350,7 +2350,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
    (Redmi retrato/paisagem). iPhone 14 (390px) e notebook (mouse, qualquer
    largura) ficam FULL: vidro, cena, animacao e SVG completo intactos.
    No leve volta so movimento composto barato: pilula e press. */
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
+@media (hover:none) and (pointer:coarse) and (min-width:600px) {
   .nav-indicator{transition:transform .18s ease-out!important}
   .btn:active,.chip:active,.nav-item:active{transform:scale(.98)!important}
   .card,.stat,.dash-panel,.treino-ex-card,.item{contain:layout style}
@@ -2362,7 +2362,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
    gradiente (sem foto/grao/blend, pintada 1x), cards translucidos
    rgba+sheen+brilho de borda (so alpha blend, sem blur), blur real
    SO nas barras fixas pequenas (nav/topbar/modal). iPhone/notebook FULL. */
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
+@media (hover:none) and (pointer:coarse) and (min-width:600px) {
   .scene{display:block!important;background:linear-gradient(160deg,var(--scene-a,#f2f2f0),var(--scene-b,#dededb))!important}
   .scene .photo,.scene .sky-light,.scene .shade,.scene .grain{display:none!important}
   body{background:transparent!important}
@@ -2378,8 +2378,8 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
     box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 10px 24px -18px rgba(0,0,0,.6)!important;
   }
   .bottom-nav,.topbar,.modal{
-    background:var(--nav-bg,rgba(255,255,255,.82))!important;
-    -webkit-backdrop-filter:blur(10px) saturate(1.3)!important;backdrop-filter:blur(10px) saturate(1.3)!important;
+    background:var(--nav-bg,rgba(255,255,255,.96))!important;
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
     border:1px solid var(--hair)!important;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 14px 30px -20px rgba(0,0,0,.4)!important;
   }
@@ -2389,7 +2389,7 @@ html[data-theme="wise"] .target-over { color: #ff8a80; }
    sem foto/grao/blend/animacao no Redmi; iPhone/notebook mantem cena full
    com o mesmo mesh por baixo. */
 .scene{background:radial-gradient(58rem 34rem at 12% -8%,rgba(var(--rgb,95,114,99),.28),transparent 62%),radial-gradient(52rem 32rem at 102% 8%,rgba(245,166,35,.20),transparent 60%),radial-gradient(46rem 30rem at 78% 108%,rgba(var(--rgb,95,114,99),.18),transparent 62%),linear-gradient(155deg,var(--scene-a,#f4f6f3) 0%,var(--scene-b,#dde5de) 58%,var(--scene-a,#eef1ec) 100%)!important}
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
+@media (hover:none) and (pointer:coarse) and (min-width:600px) {
   .scene{display:block!important;background:radial-gradient(58rem 34rem at 12% -8%,rgba(var(--rgb,95,114,99),.28),transparent 62%),radial-gradient(52rem 32rem at 102% 8%,rgba(245,166,35,.20),transparent 60%),radial-gradient(46rem 30rem at 78% 108%,rgba(var(--rgb,95,114,99),.18),transparent 62%),linear-gradient(155deg,var(--scene-a,#f4f6f3) 0%,var(--scene-b,#dde5de) 58%,var(--scene-a,#eef1ec) 100%)!important}
   .scene .photo,.scene .sky-light,.scene .shade,.scene .grain{display:none!important}
   body{background:transparent!important}
@@ -2435,7 +2435,7 @@ html:is([data-theme="aurora"],[data-theme="crimson"],[data-theme="indigo"]) .fig
 html:is([data-theme="aurora"],[data-theme="crimson"],[data-theme="indigo"]) .figure-body{fill:#2b2b33;stroke:#fff}
 @media (prefers-reduced-transparency:reduce){html:is([data-theme="aurora"],[data-theme="oceano"],[data-theme="esmeralda"],[data-theme="terracota"],[data-theme="areia"],[data-theme="crimson"],[data-theme="indigo"],[data-theme="matcha"]) :is(.glass,.card){background:var(--card-a)}}
 /* faux glass escuro no Redmi pros temas dark novos */
-@media (hover:none) and (pointer:coarse) and (min-width:600px) and (min-height:600px){
+@media (hover:none) and (pointer:coarse) and (min-width:600px) {
   html:is([data-theme="aurora"],[data-theme="crimson"],[data-theme="indigo"]) :is(.card,.stat,.treino-ex-card){
     background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 42%),linear-gradient(180deg,var(--card-a),var(--card-b))!important;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 10px 24px -18px rgba(0,0,0,.6)!important;
@@ -2570,7 +2570,7 @@ section,.section{margin-top:var(--s4)}
 .bottom-nav,.topbar,header,nav,.mobile-bar,.tab-bar{backdrop-filter:var(--lg-blur);-webkit-backdrop-filter:var(--lg-blur);background:linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,.07) 45%,rgba(255,255,255,.14));border:1px solid rgba(255,255,255,.28);box-shadow:var(--lg-edge)}
 .bottom-nav,.tab-bar{border-radius:28px}
 .topbar,header{border-radius:0 0 24px 24px}
-.btn,button,.primary,.btn-primary,[type=submit]{position:relative;overflow:hidden;backdrop-filter:var(--lg-blur);-webkit-backdrop-filter:var(--lg-blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -8px 16px rgba(255,255,255,.08),0 8px 22px rgba(0,0,0,.22);transition:transform .22s var(--lg-spring),box-shadow .22s ease,opacity .18s ease;will-change:transform}
+.btn,button,.primary,.btn-primary,[type=submit]{position:relative;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -8px 16px rgba(255,255,255,.08),0 8px 22px rgba(0,0,0,.22);transition:transform .22s var(--lg-spring),box-shadow .22s ease,opacity .18s ease}
 .btn::after,button::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.35) 48%,transparent 62%);transform:translateX(-120%);opacity:0;pointer-events:none}
 .btn:active,button:active,[type=submit]:active{transform:scale(.94,.9) translateY(1px);box-shadow:inset 0 2px 10px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.65),0 3px 10px rgba(0,0,0,.2)}
 .btn:active::after,button:active::after{transform:translateX(120%);opacity:1;transition:transform .45s ease,opacity .2s ease}
@@ -3049,3 +3049,6 @@ html[data-theme="aurora"]:not(:has(>body[data-mode="dark"])) .patient-habits { -
 .meal-goal-bar i{display:block;height:100%;background:var(--ac);border-radius:99px;transition:width .3s}
 .meal-goal-edit{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
 .meal-goal-edit input{width:76px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}
+
+/* v106: sem crossfade infinito no tablet (ghosting/repaint) */
+@media (hover:none) and (pointer:coarse) and (min-width:600px){.repdb-fig .repdb-peak,.repdb-tag-peak{animation:none!important;opacity:0!important}}
