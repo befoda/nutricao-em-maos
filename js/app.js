@@ -4389,7 +4389,7 @@
   function pdfTextW(s, size, bold) {
     s = String(s == null ? '' : s);
     if (pdfMeasureCtx) {
-      pdfMeasureCtx.font = (bold ? '700 ' : '400 ') + size + 'px Arial, Helvetica, sans-serif';
+      pdfMeasureCtx.font = (bold ? '700 ' : '400 ') + size + 'px ' + (window.__pdfSerif ? 'Georgia, "Times New Roman", serif' : 'Arial, Helvetica, sans-serif');
       return pdfMeasureCtx.measureText(s).width;
     }
     return s.length * size * (bold ? 0.56 : 0.52);
@@ -4416,13 +4416,17 @@
     return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]
       .map(function (x) { return x.toFixed(3); }).join(' ');
   }
-  function makePdfDoc() {
-    var W = 595.28, H = 841.89, M = 40, pages = [[]], y = H - M;
-    var doc = { W: W, H: H, M: M, cw: W - M * 2 };
+  function makePdfDoc(st) {
+    st = st || {};
+    var W = 595.28, H = 841.89, M = st.margin || 40, pages = [[]], y = H - M;
+    var doc = { W: W, H: H, M: M, cw: W - M * 2, serif: !!st.serif, st: st };
+    try { window.__pdfSerif = !!st.serif; } catch (e) {}
+    function pageBg() { if (st.pageBg && st.pageBg !== '#ffffff') pages[pages.length-1].push(pdfColor(st.pageBg) + ' rg 0 0 ' + W + ' ' + H + ' re f'); }
+    pageBg();
     function ops() { return pages[pages.length - 1]; }
     doc.y = function () { return y; };
     doc.setY = function (v) { y = v; };
-    doc.newPage = function () { pages.push([]); y = H - M; };
+    doc.newPage = function () { pages.push([]); y = H - M; pageBg(); };
     doc.ensure = function (h) { if (y - h < M + 4) doc.newPage(); };
     doc.rect = function (x, top, w, h, fill, stroke) {
       var o = ops();
@@ -4438,7 +4442,7 @@
       var tx = x;
       if (align === 'right' && width) tx = x + width - pdfTextW(s, size, bold);
       if (align === 'center' && width) tx = x + (width - pdfTextW(s, size, bold)) / 2;
-      ops().push('BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf ' + pdfColor(color || '#171717') + ' rg ' +
+      ops().push('BT /' + (doc.serif ? (bold ? 'F4' : 'F3') : (bold ? 'F2' : 'F1')) + ' ' + size + ' Tf ' + pdfColor(color || '#171717') + ' rg ' +
         tx.toFixed(1) + ' ' + (top - size).toFixed(1) + ' Td (' + pdfEsc(s) + ') Tj ET');
     };
     // Parágrafo com quebra; devolve altura usada. Avança o cursor.
@@ -4455,12 +4459,14 @@
     doc.finish = function (title) {
       var total = pages.length;
       pages.forEach(function (p, i) {
-        p.push('BT /F1 8 Tf ' + pdfColor('#999999') + ' rg ' + M + ' 26 Td (nutriOS · Página ' + (i + 1) + ' de ' + total + ') Tj ET');
+        p.push('BT /F1 8 Tf ' + pdfColor(st.footer || '#999999') + ' rg ' + M + ' 26 Td (nutriOS · Página ' + (i + 1) + ' de ' + total + ') Tj ET');
       });
       var objects = [];
       function obj(body) { objects.push(body); return objects.length; }
       var fontR = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
       var fontB = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+      var fontS = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>');
+      var fontSB = obj('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>');
       var pageIds = [], contentIds = [];
       pages.forEach(function (p) {
         var stream = p.join('\n');
@@ -4470,7 +4476,7 @@
       var pagesId = objects.length + pageIds.length + 1;
       pages.forEach(function (p, i) {
         pageIds[i] = obj('<< /Type /Page /Parent ' + pagesId + ' 0 R /MediaBox [0 0 ' + W + ' ' + H + '] ' +
-          '/Resources << /Font << /F1 ' + fontR + ' 0 R /F2 ' + fontB + ' 0 R >> >> /Contents ' + contentIds[i] + ' 0 R >>');
+          '/Resources << /Font << /F1 ' + fontR + ' 0 R /F2 ' + fontB + ' 0 R /F3 ' + fontS + ' 0 R /F4 ' + fontSB + ' 0 R >> >> /Contents ' + contentIds[i] + ' 0 R >>');
       });
       obj('<< /Type /Pages /Kids [' + pageIds.map(function (id) { return id + ' 0 R'; }).join(' ') + '] /Count ' + total + ' >>');
       var infoId = obj('<< /Title (' + pdfEsc(title || 'nutriOS') + ') /Creator (nutriOS) >>');
@@ -4494,18 +4500,51 @@
     };
     return doc;
   }
+
+  // v93: PDF real respeita o template escolhido na prévia (6 estilos),
+  // não só a cor do tema. Mesma linguagem visual do pdfTemplateCSS.
+  function pdfRealStyle(th) {
+    var tpl = pdfTemplate();
+    var st = { tpl: tpl, margin: 40, k: 1, serif: false, title: 24, pageBg: '#ffffff',
+      text: th.text, muted: th.muted, border: th.border, soft: th.soft, card: '#ffffff',
+      accent: th.accent, accent2: th.accent2, headBg: th.headBg, headText: th.headText,
+      tableHead: th.soft, footer: '#999999', kpiCards: null };
+    if (tpl === 'editorial') { st.serif = true; st.headBg = '#ffffff'; st.headText = th.text; st.soft = '#ffffff'; st.tableHead = '#ffffff'; }
+    if (tpl === 'minimal') { st.headBg = '#ffffff'; st.headText = '#111111'; st.accent = '#111111'; st.accent2 = '#111111'; st.soft = '#ffffff'; st.tableHead = '#ffffff'; st.text = '#111111'; }
+    if (tpl === 'dark') { st.pageBg = th.dark; st.headBg = '#262626'; st.headText = '#f5f5f4'; st.text = '#f5f5f4'; st.muted = '#b8b8b2'; st.border = '#454545'; st.soft = '#242424'; st.card = '#202020'; st.tableHead = '#2b2b2b'; st.footer = '#9a9a94'; st.accent = th.accent2; }
+    if (tpl === 'compacto') { st.margin = 28; st.k = 0.84; st.title = 19; }
+    if (tpl === 'revista') { st.title = 33; st.kpiCards = [th.accent, th.dark, th.accent2, th.dark]; }
+    return st;
+  }
   function pdfCover(doc, th, brand, title, metaLines) {
-    var top = doc.y(), titleLines = pdfWrap(title, 24, true, doc.cw - 40);
-    var h = 34 + titleLines.length * 29 + metaLines.length * 15 + 16;
-    doc.rect(doc.M, top, doc.cw, h, th.headBg);
-    var yy = top - 16;
-    doc.text(doc.M + 20, yy, brand.toUpperCase(), 9, true, th.headText);
-    yy -= 12;
-    titleLines.forEach(function (ln) { doc.text(doc.M + 20, yy, ln, 24, true, th.headText); yy -= 29; });
+    var st = doc.st || pdfRealStyle(th);
+    var top = doc.y(), ts = st.title;
+    var titleLines = pdfWrap(title, ts, true, doc.cw - 40);
+    var lh = ts * 1.18, metaLh = 15 * st.k;
+    var h = (30 + titleLines.length * lh + metaLines.length * metaLh + 16) * (st.tpl === 'compacto' ? 0.9 : 1);
+    if (st.tpl === 'revista') {
+      var mix = function (a, b, t) { var pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+        var c = [16, 8, 0].map(function (sh) { return Math.round(((pa >> sh) & 255) + (((pb >> sh) & 255) - ((pa >> sh) & 255)) * t); });
+        return '#' + c.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''); };
+      for (var gi = 0; gi < 36; gi++) { var gt = gi / 35;
+        doc.rect(doc.M + doc.cw * gi / 36, top, doc.cw / 36 + 1, h, gt < .5 ? mix(th.accent, th.dark, gt * 2) : mix(th.dark, th.accent2, (gt - .5) * 2)); }
+    } else if (st.tpl === 'editorial' || st.tpl === 'minimal') {
+      doc.rect(doc.M, top, doc.cw, h, '#ffffff');
+      if (st.tpl === 'editorial') doc.rect(doc.M, top, 6, h, th.accent);
+      else doc.line(doc.M, top - h + 2, doc.M + doc.cw, '#111111', 2.4);
+    } else {
+      doc.rect(doc.M, top, doc.cw, h, st.headBg, st.tpl === 'dark' ? st.border : null);
+    }
+    var x = doc.M + (st.tpl === 'editorial' ? 22 : st.tpl === 'minimal' ? 0 : 20);
+    var yy = top - 15 * st.k;
+    doc.text(x, yy, brand.toUpperCase(), 9, true, st.tpl === 'editorial' ? th.accent : st.tpl === 'minimal' ? st.muted : st.headText);
+    yy -= 11;
+    titleLines.forEach(function (ln) { doc.text(x, yy, ln, ts, st.tpl !== 'editorial', st.headText); yy -= lh; });
     yy -= 2;
-    metaLines.forEach(function (ln) { doc.text(doc.M + 20, yy, ln, 10, false, th.headText); yy -= 15; });
-    doc.rect(doc.M, top - h + 5, doc.cw, 5, th.accent);
-    doc.setY(top - h - 12);
+    metaLines.forEach(function (ln) { doc.text(x, yy, ln, 10, false, st.headText); yy -= metaLh; });
+    if (st.tpl === 'classico' || st.tpl === 'compacto') doc.rect(doc.M, top - h + 5, doc.cw, 5, th.accent);
+    if (st.tpl === 'revista') doc.rect(doc.M, top - h + 8, doc.cw, 8, th.accent2);
+    doc.setY(top - h - 12 * st.k);
   }
   function pdfFileName(base, patient) {
     var clean = function (s) {
@@ -4516,7 +4555,7 @@
   }
   function planPdfBlob(plan) {
     var c = cfg(), patient = getPatient(plan.patientId), t = planTotals(plan), target = plan.target || {};
-    var th = pdfTheme(), doc = makePdfDoc();
+    var th = pdfTheme(), st = pdfRealStyle(th), doc = makePdfDoc(st);
     pdfCover(doc, th, 'nutriOS · Plano alimentar', plan.name, [
       'Paciente: ' + (patient ? patient.name : '—') + '    Profissional: ' + c.professionalName + (c.professionalRole ? ' · ' + c.professionalRole : ''),
       'Emitido em ' + dateBR(todayISO())
@@ -4531,37 +4570,39 @@
     var kw = (doc.cw - 24) / 4, ky = doc.y();
     kpis.forEach(function (k, i) {
       var x = doc.M + i * (kw + 8);
-      doc.rect(x, ky, kw, 58, th.soft, th.border);
-      doc.text(x + 10, ky - 8, k[0], 7.5, true, th.muted);
-      doc.text(x + 10, ky - 22, k[1], 15, true, th.text);
-      if (k[2]) doc.text(x + 10, ky - 42, k[2], 8.5, false, th.muted);
+      var kbg = st.kpiCards ? st.kpiCards[i] : st.soft;
+      var kink = st.kpiCards ? '#ffffff' : st.text, ksoft = st.kpiCards ? '#e8e8e8' : st.muted;
+      if (st.tpl === 'editorial') { doc.rect(x, ky, kw, 58, '#ffffff'); doc.line(x, ky - 2, x + kw, th.accent, 2); }
+      else doc.rect(x, ky, kw, 58, kbg, st.kpiCards ? null : st.border);
+      doc.text(x + 10, ky - 8, k[0], 7.5, true, ksoft);
+      doc.text(x + 10, ky - 22, k[1], 15, true, kink);
+      if (k[2]) doc.text(x + 10, ky - 42, k[2], 8.5, false, ksoft);
     });
     doc.setY(ky - 58 - 12);
-    var cols = [196, 58, 112, 42, 36, 36, 35]; // soma = cw (515)
+    var cols = [196, 58, 112, 42, 36, 36, 35].map(function (v) { return v * doc.cw / 515; });
     (plan.meals || []).forEach(function (m, mi) {
       var mt = mealTotals(m);
       doc.ensure(64);
-      doc.rect(doc.M, doc.y(), 26, 26, th.accent);
-      doc.text(doc.M, doc.y() - 5, String(mi + 1), 13, true, '#ffffff', 'center', 26);
-      doc.text(doc.M + 36, doc.y() - 1, m.name, 14, true, th.text);
-      doc.text(doc.M + 36, doc.y() - 19, (m.time ? m.time + ' · ' : '') + (m.items || []).length + ' itens', 9, false, th.muted);
-      doc.text(doc.M + doc.cw - 110, doc.y() - 1, n(mt.kcal, 0) + ' kcal', 15, true, th.accent, 'right', 110);
-      doc.gap(36);
+      if (st.tpl === 'editorial') { doc.rect(doc.M, doc.y(), 26, 26, '#ffffff', th.accent); doc.text(doc.M, doc.y() - 5, String(mi + 1), 13, true, th.accent, 'center', 26); } else { doc.rect(doc.M, doc.y(), 26, 26, st.accent); doc.text(doc.M, doc.y() - 5, String(mi + 1), 13, true, '#ffffff', 'center', 26); }
+      doc.text(doc.M + 36, doc.y() - 1, m.name, 14, true, st.text);
+      doc.text(doc.M + 36, doc.y() - 19, (m.time ? m.time + ' · ' : '') + (m.items || []).length + ' itens', 9, false, st.muted);
+      doc.text(doc.M + doc.cw - 110, doc.y() - 1, n(mt.kcal, 0) + ' kcal', 15, true, st.accent, 'right', 110);
+      doc.gap(36 * st.k);
       if (!(m.items || []).length) {
-        doc.para(doc.M, 'Sem alimentos cadastrados nesta refeição.', 10, false, th.muted, doc.cw);
-        doc.gap(10);
+        doc.para(doc.M, 'Sem alimentos cadastrados nesta refeição.', 10, false, st.muted, doc.cw);
+        doc.gap(10 * st.k);
         return;
       }
       var heads = ['ALIMENTO', 'QTD', 'MEDIDA CASEIRA', 'KCAL', 'P (g)', 'C (g)', 'G (g)'];
       doc.ensure(20);
       var hx = doc.M;
       heads.forEach(function (hd, ci) {
-        doc.text(hx, doc.y(), hd, 7.5, true, th.muted, ci >= 3 ? 'right' : 'left', cols[ci] - 6);
+        doc.text(hx, doc.y(), hd, 7.5, true, st.muted, ci >= 3 ? 'right' : 'left', cols[ci] - 6);
         hx += cols[ci];
       });
-      doc.gap(12);
-      doc.line(doc.M, doc.y(), doc.M + doc.cw, th.border, 1.4);
-      doc.gap(6);
+      doc.gap(12 * st.k);
+      doc.line(doc.M, doc.y(), doc.M + doc.cw, st.border, 1.4);
+      doc.gap(6 * st.k);
       (m.items || []).forEach(function (it) {
         var f = FOOD_MAP[it.foodId]; if (!f) return;
         var mm = itemMacros(it);
@@ -4570,53 +4611,53 @@
         var rows = Math.max(nameLines.length, measLines.length), rh = rows * 13 + 5;
         doc.ensure(rh + 4);
         var ry = doc.y();
-        nameLines.forEach(function (ln, li) { doc.text(doc.M, ry - li * 13, ln, 10, true, th.text); });
-        doc.text(doc.M + cols[0], ry, n(it.grams, 0) + ' g', 10, false, th.text);
-        measLines.forEach(function (ln, li) { doc.text(doc.M + cols[0] + cols[1], ry - li * 13, ln, 9.5, false, th.muted); });
+        nameLines.forEach(function (ln, li) { doc.text(doc.M, ry - li * 13, ln, 10, true, st.text); });
+        doc.text(doc.M + cols[0], ry, n(it.grams, 0) + ' g', 10, false, st.text);
+        measLines.forEach(function (ln, li) { doc.text(doc.M + cols[0] + cols[1], ry - li * 13, ln, 9.5, false, st.muted); });
         var nums = [n(mm.kcal, 0), n(mm.p, 1), n(mm.c, 1), n(mm.fat, 1)], nx = doc.M + cols[0] + cols[1] + cols[2];
         nums.forEach(function (v, ci) {
-          doc.text(nx, ry, v, 10, ci === 0, th.text, 'right', cols[3 + ci] - 6);
+          doc.text(nx, ry, v, 10, ci === 0, st.text, 'right', cols[3 + ci] - 6);
           nx += cols[3 + ci];
         });
         doc.gap(rh);
-        doc.line(doc.M, doc.y() + 3, doc.M + doc.cw, th.border, 0.6);
+        doc.line(doc.M, doc.y() + 3, doc.M + doc.cw, st.border, 0.6);
       });
       doc.ensure(30);
-      doc.rect(doc.M, doc.y(), doc.cw, 24, th.soft);
-      doc.text(doc.M + 10, doc.y() - 6, 'Total da refeição', 9.5, false, th.muted);
+      doc.rect(doc.M, doc.y(), doc.cw, 24, st.soft);
+      doc.text(doc.M + 10, doc.y() - 6, 'Total da refeição', 9.5, false, st.muted);
       doc.text(doc.M + doc.cw - 260, doc.y() - 6,
         n(mt.kcal, 0) + ' kcal · P ' + n(mt.p, 1) + ' g · C ' + n(mt.c, 1) + ' g · G ' + n(mt.fat, 1) + ' g',
-        9.5, true, th.text, 'right', 250);
-      doc.gap(24 + 12);
+        9.5, true, st.text, 'right', 250);
+      doc.gap((24 + 12) * st.k);
     });
     if (plan.guidance) {
       doc.ensure(40);
-      doc.text(doc.M, doc.y(), 'Orientações', 13, true, th.text); doc.gap(20);
-      doc.para(doc.M, plan.guidance, 10.5, false, th.text, doc.cw);
-      doc.gap(6);
+      doc.text(doc.M, doc.y(), 'Orientações', 13, true, st.text); doc.gap(20 * st.k);
+      doc.para(doc.M, plan.guidance, 10.5, false, st.text, doc.cw);
+      doc.gap(6 * st.k);
     }
-    if (plan.waterGoal) { doc.para(doc.M, 'Meta de água: ' + plan.waterGoal, 10.5, true, th.text, doc.cw); doc.gap(4); }
+    if (plan.waterGoal) { doc.para(doc.M, 'Meta de água: ' + plan.waterGoal, 10.5, true, st.text, doc.cw); doc.gap(4 * st.k); }
     doc.ensure(38);
-    doc.line(doc.M, doc.y(), doc.M + doc.cw, th.border, 1.2); doc.gap(8);
-    doc.para(doc.M, 'Elaborado por: ' + c.professionalName + (c.professionalRole ? ' — ' + c.professionalRole : ''), 9.5, true, th.text, doc.cw);
-    doc.para(doc.M, 'Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada.', 9, false, th.muted, doc.cw);
+    doc.line(doc.M, doc.y(), doc.M + doc.cw, st.border, 1.2); doc.gap(8 * st.k);
+    doc.para(doc.M, 'Elaborado por: ' + c.professionalName + (c.professionalRole ? ' — ' + c.professionalRole : ''), 9.5, true, st.text, doc.cw);
+    doc.para(doc.M, 'Material educativo de apoio ao acompanhamento nutricional. Não substitui avaliação profissional individualizada.', 9, false, st.muted, doc.cw);
     return { blob: doc.finish(plan.name), fileName: pdfFileName('Plano-alimentar-' + plan.name, patient), patient: patient };
   }
   function workoutPdfBlob(w) {
-    var c = cfg(), p = getPatient(w.patientId), th = pdfTheme(), doc = makePdfDoc();
+    var c = cfg(), p = getPatient(w.patientId), th = pdfTheme(), st = pdfRealStyle(th), doc = makePdfDoc(st);
     pdfCover(doc, th, 'nutriOS · Plano de treino', w.name, [
       'Paciente: ' + (p ? p.name : '—') + '    Objetivo: ' + (w.goal || '—'),
       'Emitido em ' + dateBR(todayISO()) + '    Profissional: ' + c.professionalName
     ]);
     (w.sessions || []).forEach(function (s, si) {
       doc.ensure(44);
-      doc.text(doc.M, doc.y(), 'Sessão ' + (si + 1) + ': ' + s.name, 14, true, th.accent);
-      doc.gap(20);
-      doc.line(doc.M, doc.y(), doc.M + doc.cw, th.border, 1.4);
-      doc.gap(12);
+      doc.text(doc.M, doc.y(), 'Sessão ' + (si + 1) + ': ' + s.name, 14, true, st.accent);
+      doc.gap(20 * st.k);
+      doc.line(doc.M, doc.y(), doc.M + doc.cw, st.border, 1.4);
+      doc.gap(12 * st.k);
       if (!(s.exercises || []).length) {
-        doc.para(doc.M, 'Sem exercícios cadastrados nesta sessão.', 10, false, th.muted, doc.cw);
-        doc.gap(10);
+        doc.para(doc.M, 'Sem exercícios cadastrados nesta sessão.', 10, false, st.muted, doc.cw);
+        doc.gap(10 * st.k);
       }
       (s.exercises || []).forEach(function (ex, i) {
         var f = window.EXERCICIOS_MOVEKIT && window.EXERCICIOS_MOVEKIT.find(function (e) { return e.id === (ex.movekitId || ex.delavierId); });
@@ -4624,45 +4665,45 @@
         if (!isFinite(total) || total < 1) total = 3;
         total = Math.min(total, 12);
         doc.ensure(76 + total * 19);
-        doc.para(doc.M, (i + 1) + '. ' + (ex.name || (f ? f.name : 'Exercício')), 12.5, true, th.text, doc.cw, 16);
-        if (f && f.musculos) doc.para(doc.M, f.musculos, 9.5, true, th.accent, doc.cw, 13);
+        doc.para(doc.M, (i + 1) + '. ' + (ex.name || (f ? f.name : 'Exercício')), 12.5, true, st.text, doc.cw, 16);
+        if (f && f.musculos) doc.para(doc.M, f.musculos, 9.5, true, st.accent, doc.cw, 13);
         doc.para(doc.M, (ex.sets || '3') + ' séries × ' + (ex.reps || '10-12') + ' · carga ' + (ex.load || '—') +
-          ' · descanso ' + (ex.descanso || ex.rest || '60-90s') + (f && f.equipamento ? ' · ' + f.equipamento : ''), 10.5, false, th.text, doc.cw, 14);
-        if (ex.notes) doc.para(doc.M, ex.notes, 9.5, false, th.muted, doc.cw, 13);
-        doc.gap(4);
-        var cols = [52, 96, 128, 128, 111];
+          ' · descanso ' + (ex.descanso || ex.rest || '60-90s') + (f && f.equipamento ? ' · ' + f.equipamento : ''), 10.5, false, st.text, doc.cw, 14);
+        if (ex.notes) doc.para(doc.M, ex.notes, 9.5, false, st.muted, doc.cw, 13);
+        doc.gap(4 * st.k);
+        var cols = [52, 96, 128, 128, 111].map(function (v) { return v * doc.cw / 515; });
         var heads = ['SÉRIE', 'REPS ALVO', 'PESO FEITO', 'REPS FEITAS', 'DESCANSO'];
         var hx = doc.M, hy = doc.y();
-        doc.rect(doc.M, hy, doc.cw, 20, th.soft, th.border);
+        doc.rect(doc.M, hy, doc.cw, 20, st.tableHead, st.border);
         heads.forEach(function (hd, ci) {
-          doc.text(hx + 8, hy - 5, hd, 8, true, th.text);
+          doc.text(hx + 8, hy - 5, hd, 8, true, st.text);
           hx += cols[ci];
         });
-        doc.gap(20);
+        doc.gap(20 * st.k);
         for (var r = 1; r <= total; r++) {
           doc.ensure(22);
           var ry = doc.y();
-          doc.rect(doc.M, ry, doc.cw, 19, null, th.border);
+          doc.rect(doc.M, ry, doc.cw, 19, null, st.border);
           var vx = doc.M;
           [String(r), String(ex.reps || '10-12'), '', '', String(ex.descanso || ex.rest || '60-90s')].forEach(function (v, ci) {
-            if (v) doc.text(vx + 8, ry - 4, v, 9.5, ci === 0, th.text);
-            if (ci > 0) doc.line(vx, ry, vx, th.border, 0.6);
+            if (v) doc.text(vx + 8, ry - 4, v, 9.5, ci === 0, st.text);
+            if (ci > 0) doc.line(vx, ry, vx, st.border, 0.6);
             vx += cols[ci];
           });
-          doc.gap(19);
+          doc.gap(19 * st.k);
         }
-        doc.gap(14);
+        doc.gap(14 * st.k);
       });
     });
     if (w.notes) {
       doc.ensure(40);
-      doc.text(doc.M, doc.y(), 'Orientações gerais', 13, true, th.text); doc.gap(20);
-      doc.para(doc.M, w.notes, 10.5, false, th.text, doc.cw);
-      doc.gap(10);
+      doc.text(doc.M, doc.y(), 'Orientações gerais', 13, true, st.text); doc.gap(20 * st.k);
+      doc.para(doc.M, w.notes, 10.5, false, st.text, doc.cw);
+      doc.gap(10 * st.k);
     }
     doc.ensure(40);
-    doc.line(doc.M, doc.y(), doc.M + doc.cw, th.border, 1.2); doc.gap(8);
-    doc.para(doc.M, 'Gerado pelo nutriOS — ferramenta de apoio ao profissional. Não substitui avaliação individualizada.', 9, false, th.muted, doc.cw);
+    doc.line(doc.M, doc.y(), doc.M + doc.cw, st.border, 1.2); doc.gap(8 * st.k);
+    doc.para(doc.M, 'Gerado pelo nutriOS — ferramenta de apoio ao profissional. Não substitui avaliação individualizada.', 9, false, st.muted, doc.cw);
     return { blob: doc.finish(w.name), fileName: pdfFileName('Treino-' + w.name, p), patient: p };
   }
   function pdfForKind(kind, id) {
